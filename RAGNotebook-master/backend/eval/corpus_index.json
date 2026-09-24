@@ -1,0 +1,247 @@
+{
+  "user_id": "evaluser0000000000000001",
+  "notes": [
+    {
+      "note_id": "ff2573da-0246-4425-ab83-b5d5fba0fa82",
+      "title": "读书复盘：《认知设计》第4章",
+      "category": "study",
+      "length": 170
+    },
+    {
+      "note_id": "f67776af-a57d-43f0-8023-507de3f4f40f",
+      "title": "消息队列幂等消费踩坑记录",
+      "category": "study",
+      "length": 303
+    },
+    {
+      "note_id": "59e40b32-3465-4f91-ac3a-87a659c8a081",
+      "title": "PostgreSQL EXPLAIN 实战笔记",
+      "category": "study",
+      "length": 392
+    },
+    {
+      "note_id": "a7b9d7a1-e0a1-4860-b56e-99578901204d",
+      "title": "CDN 缓存策略梳理",
+      "category": "study",
+      "length": 568
+    },
+    {
+      "note_id": "e0d90bd7-8be7-4e3e-b542-1b315a8547e0",
+      "title": "技术复盘模板 & 实例",
+      "category": "study",
+      "length": 538
+    },
+    {
+      "note_id": "0c7b418f-20a5-4e53-bb3b-d319b60d67d6",
+      "title": "数据库索引 vs 书籍索引：两种“检索结构”的思考",
+      "category": "study",
+      "length": 833
+    },
+    {
+      "note_id": "2bc9fb20-3e39-41c6-a2c0-6dc8242bed78",
+      "title": "《思考，快与慢》读书碎片",
+      "category": "study",
+      "length": 147
+    },
+    {
+      "note_id": "83949858-b043-43cb-a8a0-e95d4cfd8573",
+      "title": "费曼学习法实操记录：复盘 vs 复述",
+      "category": "study",
+      "length": 338
+    },
+    {
+      "note_id": "6496bfd1-fd8f-4524-a175-41c97ac38dc3",
+      "title": "主题阅读实践：如何高效利用书籍索引",
+      "category": "study",
+      "length": 369
+    },
+    {
+      "note_id": "9f9a52c4-ad80-43e0-b479-ed84c966da7d",
+      "title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+      "category": "study",
+      "length": 437
+    },
+    {
+      "note_id": "d9e325e2-ab24-4e0e-acb3-45ee0901ce9b",
+      "title": "深度整合：用系统思维串联读书方法论",
+      "category": "study",
+      "length": 937
+    },
+    {
+      "note_id": "8186b86f-de37-40e0-823a-cdd40cd53260",
+      "title": "快速笔记：系统一陷阱",
+      "category": "study",
+      "length": 180
+    },
+    {
+      "note_id": "fe92e6e8-77f3-4e6e-a755-24a124636e79",
+      "title": "Q3订单超时故障复盘草稿",
+      "category": "work",
+      "length": 211
+    },
+    {
+      "note_id": "62ffa189-6961-45f1-8916-3fd116c03b8b",
+      "title": "需求评审会 - 用户积分体系V2",
+      "category": "work",
+      "length": 302
+    },
+    {
+      "note_id": "a5133b04-5943-4593-8f8b-10fd83aaa259",
+      "title": "读书笔记：《认知心理学导论》Ch4 复盘",
+      "category": "work",
+      "length": 236
+    },
+    {
+      "note_id": "10927977-2baa-46db-a093-397c729de0fb",
+      "title": "2023 Q3 OKR 复盘 & Q4 目标对齐",
+      "category": "work",
+      "length": 410
+    },
+    {
+      "note_id": "9cb93b46-a6b1-42d4-a124-f2903d3fe28c",
+      "title": "碎片：索引问题速记",
+      "category": "work",
+      "length": 128
+    },
+    {
+      "note_id": "19fb791e-ecba-458b-aabf-8e93cabd402e",
+      "title": "从故障复盘到认知复盘：我的双轨学习法实践",
+      "category": "work",
+      "length": 1101
+    },
+    {
+      "note_id": "4ec650a5-d297-4a85-8f8d-e00377bb502f",
+      "title": "5月记账复盘 & 骑行装备清点",
+      "category": "life",
+      "length": 227
+    },
+    {
+      "note_id": "74ed4921-8192-4b09-8b16-4686738ad501",
+      "title": "家庭收纳心得：从“囤积症”到“一进一出”",
+      "category": "life",
+      "length": 267
+    },
+    {
+      "note_id": "06842616-6857-4aaf-8959-fd32d9a93662",
+      "title": "骑行事故后的系统性复盘（附装备改进清单）",
+      "category": "life",
+      "length": 564
+    },
+    {
+      "note_id": "0f062bb3-45d4-4a29-b401-1dd7136d536c",
+      "title": "记账App选型对比（随手记 vs MoneyWiz）",
+      "category": "life",
+      "length": 434
+    },
+    {
+      "note_id": "2cd7d2a1-b388-4b86-92b0-47eda73cdac0",
+      "title": "断舍离周记 #3：从衣柜到数据库",
+      "category": "life",
+      "length": 468
+    },
+    {
+      "note_id": "0b525269-1be0-40f8-b117-a8cba188442f",
+      "title": "读书笔记：《认知天性》与记账系统的交叉启发",
+      "category": "life",
+      "length": 736
+    },
+    {
+      "note_id": "953263cb-eda4-41ce-b703-1b6b5a861fa9",
+      "title": "今天超市买啥",
+      "category": "life",
+      "length": 79
+    },
+    {
+      "note_id": "665653c5-0b60-4947-84fb-b652136e0a2e",
+      "title": "周三流水账",
+      "category": "life",
+      "length": 88
+    },
+    {
+      "note_id": "b2486f18-8c00-434f-a3d0-21f2c11b246d",
+      "title": "天气好烦",
+      "category": "life",
+      "length": 59
+    },
+    {
+      "note_id": "9da59fc7-fded-4b9a-bf94-894f86ddc9e9",
+      "title": "随手记",
+      "category": "life",
+      "length": 38
+    },
+    {
+      "note_id": "c19759a9-aed3-4236-8e34-8cc3e1f324f6",
+      "title": "购物车清空失败",
+      "category": "life",
+      "length": 62
+    },
+    {
+      "note_id": "ad392694-d422-40b8-aade-7035406bddae",
+      "title": "早上碎碎念",
+      "category": "life",
+      "length": 70
+    },
+    {
+      "note_id": "19630cd6-4c10-42bb-833c-646514a7bed6",
+      "title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+      "category": "study",
+      "length": 2267
+    },
+    {
+      "note_id": "7e5e884a-cb1a-4e06-8bd7-b22ecedb37cc",
+      "title": "《思考，快与慢》精读笔记：系统一与系统二的日常博弈",
+      "category": "study",
+      "length": 1703
+    },
+    {
+      "note_id": "85a08bee-58fb-40b2-b514-5d9892cb5b05",
+      "title": "Q3 线上故障复盘：订单超时问题的根因与改进",
+      "category": "work",
+      "length": 1513
+    },
+    {
+      "note_id": "c82a747d-fa46-49c7-bec4-5ea69248b7b1",
+      "title": "家庭收纳革命：我的断舍离三个月实践与心得",
+      "category": "life",
+      "length": 1340
+    },
+    {
+      "note_id": "577cd6e6-f83f-4570-9208-bfaa21d144a3",
+      "title": "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑",
+      "category": "study",
+      "length": 1936
+    }
+  ],
+  "kb_docs": [
+    {
+      "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+      "source": "eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+      "chunk_count": 2
+    },
+    {
+      "title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
+      "source": "eval/HTTP 缓存机制详解：Cache-Control 与 ETag.md",
+      "chunk_count": 2
+    },
+    {
+      "title": "《思考，快与慢》核心概念梳理",
+      "source": "eval/《思考，快与慢》核心概念梳理.md",
+      "chunk_count": 2
+    },
+    {
+      "title": "费曼学习法实践指南",
+      "source": "eval/费曼学习法实践指南.md",
+      "chunk_count": 2
+    },
+    {
+      "title": "线上故障复盘的标准流程（Postmortem 模板）",
+      "source": "eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+      "chunk_count": 2
+    },
+    {
+      "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ",
+      "source": "eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+      "chunk_count": 3
+    }
+  ]
+}

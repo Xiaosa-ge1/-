@@ -1,0 +1,1910 @@
+{
+  "meta": {
+    "golden_set_size": 30,
+    "eval_user_id": "evaluser0000000000000001",
+    "init": {
+      "elapsed": 10.1,
+      "reranker_ready": false
+    },
+    "generated_at": "2026-09-24 21:33:47",
+    "rejudged_at": "2026-09-24 21:41:33"
+  },
+  "layer1": {
+    "total": 30,
+    "error_count": 0,
+    "tool_selection_correct": 30,
+    "tool_selection_accuracy": 1.0,
+    "over_call_count": 0,
+    "refusal_total": 4,
+    "refusal_correct": 0,
+    "refusal_accuracy": 0.0,
+    "second_retrieval_total": 0,
+    "second_retrieval_success": 0,
+    "second_retrieval_rate": 0.0
+  },
+  "layer2_auto": {
+    "total": 30,
+    "records_with_citation": 17,
+    "hallucination_count": 1,
+    "hallucination_rate": 0.058823529411764705,
+    "hallucination_ids": [
+      "q_011"
+    ]
+  },
+  "layer2_judge": {
+    "judged_records": 30,
+    "unjudged_records": 0,
+    "total_citations": 37,
+    "supported_citations": 28,
+    "unsupported_citations": 9,
+    "citation_support_rate": 0.7567567567567568
+  },
+  "records": [
+    {
+      "id": "q_001",
+      "query": "我写的断舍离三个月那篇笔记",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+      "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "断舍离三个月"
+          },
+          "id": "call_2833e52575fd4d95b8c87749"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "断舍离三个月",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1",
+          "source_type": "note",
+          "title": "家庭收纳革命：我的断舍离三个月实践与心得"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:74ed4921-8192-4b09-8b16-4686738ad501",
+          "source_type": "note",
+          "title": "家庭收纳心得：从“囤积症”到“一进一出”"
+        },
+        {
+          "index": 5,
+          "source_id": "note:2cd7d2a1-b388-4b86-92b0-47eda73cdac0",
+          "source_type": "note",
+          "title": "断舍离周记 #3：从衣柜到数据库"
+        }
+      ],
+      "answer": "我找到了你写的关于\"断舍离三个月\"的笔记，标题是《家庭收纳革命：我的断舍离三个月实践与心得》[1]。\n\n从检索结果看，这篇笔记开头讲述了你开始断舍离的原因——衣柜拉链因为塞得太满而崩开，让你意识到拥有太多不需要的物品。你还提到了践行山下英子的\"断舍离\"理念：断=不买不需要的，舍=处理掉多余的，离=脱离对物的执念。\n\n我还看到你有其他相关的断舍离笔记，比如《断舍离周记 #3：从衣柜到数据库》[5]和《家庭收纳心得：从\"囤积症\"到\"一进一出\"》[4]。\n\n需要我帮你获取这篇\"断舍离三个月\"笔记的完整内容吗？",
+      "source_count": 5,
+      "latency": 16.1
+    },
+    {
+      "id": "q_002",
+      "query": "怎么通过扔东西让家里变清爽的？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+      "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "断舍离 扔东西"
+          },
+          "id": "call_0193ba6a945145bab7360ce7"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "断舍离 扔东西",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1",
+          "source_type": "note",
+          "title": "家庭收纳革命：我的断舍离三个月实践与心得"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:74ed4921-8192-4b09-8b16-4686738ad501",
+          "source_type": "note",
+          "title": "家庭收纳心得：从“囤积症”到“一进一出”"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:2cd7d2a1-b388-4b86-92b0-47eda73cdac0",
+          "source_type": "note",
+          "title": "断舍离周记 #3：从衣柜到数据库"
+        }
+      ],
+      "answer": "你有几篇关于断舍离和扔东西让家里变清爽的笔记，我来总结一下你的实践经验：\n\n### 1. **设定明确标准，果断舍弃**\n- **时间标准**：过去6个月没穿过/用过的东西，直接处理掉[5]。\n- **情感剥离**：不要因为“扔了可惜”或“朋友送的”而保留无用物品，留着它们只会增加心理负担[1]。\n\n### 2. **实行“一进一出”原则**\n- 每买一件新物品（比如书、衣服），就必须淘汰一件旧的，避免物品再次堆积[3]。\n\n### 3. **从最容易的地方开始**\n- 你先从衣柜下手（清出12件上衣、5条裤子、3双鞋[5]），再处理书房旧书（捐掉37本[3]）。这样能快速看到成果，增强信心。\n\n### 4. **处理方式多样化**\n- 可捐赠的（如书、衣服）送给社区图书馆或慈善机构；\n- 全新但不适合自己的物品可转卖或送人；\n- 破损无用的直接丢弃。\n\n### 5. **心态调整：清爽=高效**\n- 你把断舍离比作“数据库优化”——去掉无用字段，查询才更快[5]。家里少了杂物，找东西、打扫、生活都会更轻松。\n\n要不再试试按房间逐个清理？比如下周主攻厨房或卫生间？",
+      "source_count": 5,
+      "latency": 9.9
+    },
+    {
+      "id": "q_003",
+      "query": "春天收拾衣柜崩了拉链后，我咋把家变大的？",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+      "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "衣柜 整理 家变大 收纳"
+          },
+          "id": "call_bcff148b8f0949bab9b7a6f6"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "衣柜 整理 家变大 收纳",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:2cd7d2a1-b388-4b86-92b0-47eda73cdac0",
+          "source_type": "note",
+          "title": "断舍离周记 #3：从衣柜到数据库"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:74ed4921-8192-4b09-8b16-4686738ad501",
+          "source_type": "note",
+          "title": "家庭收纳心得：从“囤积症”到“一进一出”"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1",
+          "source_type": "note",
+          "title": "家庭收纳革命：我的断舍离三个月实践与心得"
+        }
+      ],
+      "answer": "你春天收拾衣柜时拉链崩了，这件事成了你开始“断舍离”的契机。你通过大量清理闲置衣物和物品，让家里空间变大、心情也更轻松。\n\n具体来说：\n\n- 衣柜塞爆导致拉链崩开，让你意识到“拥有的远超过真正需要的”[5]。\n- 你开始践行“断舍离”：处理掉过去6个月没穿过的衣服，单次就清出12件上衣、5条裤子和3双鞋（其中两双全新但风格不适合）[1]。\n- 同时扩展到其他区域，比如书房——捐掉37本三年未翻的书，只保留实用工具书[3]。\n- 还建立了“一进一出”原则：买一件新东西，就必须淘汰一件旧的，防止再次堆积[3]。\n- 最终结果不仅是物理空间变大，更是摆脱了“愧疚式囤积”（比如舍不得扔朋友送的不喜欢的杯子、打折买的没穿过裙子等），实现了心理上的轻盈[5]。\n\n所以，“把家变大”的核心方法是：**果断舍弃长期不用的物品，建立持续的进出平衡机制，并切断因愧疚或幻想而保留无用之物的心理惯性**。",
+      "source_count": 5,
+      "latency": 8.7
+    },
+    {
+      "id": "q_004",
+      "query": "我写的那个技术复盘模板笔记",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术复盘模板 & 实例",
+      "notes": "反向生成自《技术复盘模板 & 实例》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "技术复盘模板"
+          },
+          "id": "call_7bd2bcf3249a47a7bed5a54d"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "技术复盘模板",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0",
+          "source_type": "note",
+          "title": "技术复盘模板 & 实例"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:19fb791e-ecba-458b-aabf-8e93cabd402e",
+          "source_type": "note",
+          "title": "从故障复盘到认知复盘：我的双轨学习法实践"
+        },
+        {
+          "index": 5,
+          "source_id": "note:10927977-2baa-46db-a093-397c729de0fb",
+          "source_type": "note",
+          "title": "2023 Q3 OKR 复盘 & Q4 目标对齐"
+        }
+      ],
+      "answer": "找到了你写的「技术复盘模板」笔记！它在你的笔记《**技术复盘模板 & 实例**》中，内容如下：\n\n---\n\n### 【模板】\n1. **故障现象**（时间、影响面）  \n2. **直接原因**（日志/监控证据）  \n3. **根本原因**（为什么没被预防？）  \n4. **改进项**（具体、可验收）  \n5. **责任人 & 时间线**\n\n### 【实例：2024-04-05 订单服务雪崩】\n- **现象**：14:20~15:40，下单成功率从 99.2% → 41%，支付超时激增  \n- **直接原因**：DB 连接池耗尽 → 应用线程阻塞 → 网关 timeout cascading failure  \n- （后续内容被截断）\n\n---\n\n需要我帮你查看完整内容吗？或者你想基于这个模板创建新的复盘笔记？",
+      "source_count": 4,
+      "latency": 6.0
+    },
+    {
+      "id": "q_005",
+      "query": "怎么写线上故障的复盘报告来着",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术复盘模板 & 实例",
+      "notes": "反向生成自《技术复盘模板 & 实例》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "线上故障复盘报告"
+          },
+          "id": "call_e31087fde2a84498b28a6d09"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "线上故障复盘报告",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0",
+          "source_type": "note",
+          "title": "技术复盘模板 & 实例"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:10927977-2baa-46db-a093-397c729de0fb",
+          "source_type": "note",
+          "title": "2023 Q3 OKR 复盘 & Q4 目标对齐"
+        },
+        {
+          "index": 5,
+          "source_id": "note:85a08bee-58fb-40b2-b514-5d9892cb5b05",
+          "source_type": "note",
+          "title": "Q3 线上故障复盘：订单超时问题的根因与改进"
+        }
+      ],
+      "answer": "根据你的笔记和知识库，线上故障复盘报告的标准写法如下：\n\n## 核心结构（基于你的模板[1]）\n\n1. **故障现象**：明确时间范围、影响面（如成功率从99.2%降到41%）\n2. **直接原因**：用日志/监控数据支撑（如DB连接池耗尽）\n3. **根本原因**：分析为什么没被预防（系统设计缺陷？监控盲点？）\n4. **改进项**：具体、可验收的行动项\n5. **责任人 & 时间线**：谁负责什么，何时完成\n\n## 详细模板要素（来自知识库[2][3]）\n\n- **标题**：[服务名] [日期] 故障复盘报告\n- **摘要**：1-2句话概括影响与根因\n- **影响范围**：\n  - 用户影响（DAU损失、失败订单数）\n  - 业务指标（收入损失、SLI/SLO违反）\n  - 持续时间（发现→缓解→完全恢复）\n- **时间线**：按时间顺序记录关键事件\n- **根因分析**：使用5 Whys或鱼骨图\n- **改进措施**：分短期修复和长期优化\n\n## 重要原则[2]\n\n- **无责文化**：聚焦系统缺陷而非个人失误\n- **及时性**：重大故障应尽快复盘\n- **可执行**：改进项必须具体、可验收\n\n需要我帮你创建一个具体的复盘报告模板吗？",
+      "source_count": 4,
+      "latency": 8.5
+    },
+    {
+      "id": "q_006",
+      "query": "上次服务崩了之后我总结的那套复盘方法，咋写的？",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术复盘模板 & 实例",
+      "notes": "反向生成自《技术复盘模板 & 实例》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "服务崩了 复盘方法"
+          },
+          "id": "call_6d1cb8b7bfbf4e6894c2ca44"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "服务崩了 复盘方法",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0",
+          "source_type": "note",
+          "title": "技术复盘模板 & 实例"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:19fb791e-ecba-458b-aabf-8e93cabd402e",
+          "source_type": "note",
+          "title": "从故障复盘到认知复盘：我的双轨学习法实践"
+        },
+        {
+          "index": 5,
+          "source_id": "note:83949858-b043-43cb-a8a0-e95d4cfd8573",
+          "source_type": "note",
+          "title": "费曼学习法实操记录：复盘 vs 复述"
+        }
+      ],
+      "answer": "你总结的复盘方法主要包含两个层面：技术复盘和认知复盘。\n\n**技术复盘模板**包含以下5个部分：\n1. 故障现象（时间、影响面）\n2. 直接原因（日志/监控证据） \n3. 根本原因（为什么没被预防？）\n4. 改进项（具体、可验收）\n5. 责任人 & 时间线\n\n这个模板强调结构化分析，聚焦系统缺陷而非个人失误，并且要求改进项要具体、可验收[1]。\n\n**认知复盘**则是你额外增加的维度，借鉴费曼学习法，在技术复盘之外，强迫自己用小白语言重述整个故障过程，目的是反思人的决策模式和认知盲点[4]。\n\n你还特别强调了\"无责文化\"原则，认为复盘的目标是提升系统韧性与团队认知，而不是追责[3]。",
+      "source_count": 4,
+      "latency": 6.2
+    },
+    {
+      "id": "q_007",
+      "query": "我那篇 MQ 幂等消费的踩坑笔记",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "消息队列幂等消费踩坑记录",
+      "notes": "反向生成自《消息队列幂等消费踩坑记录》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "MQ 幂等消费 踩坑"
+          },
+          "id": "call_d4d89091c8024bd89b37f341"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "MQ 幂等消费 踩坑",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:f67776af-a57d-43f0-8023-507de3f4f40f",
+          "source_type": "note",
+          "title": "消息队列幂等消费踩坑记录"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 5,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        }
+      ],
+      "answer": "我找到了你的《消息队列幂等消费踩坑记录》笔记[1]。看起来这篇笔记记录了你在处理MQ幂等消费时遇到的问题和解决方案。\n\n根据检索结果，你的笔记中提到了：\n- 线上订单重复创建问题，原因是MQ重试导致的\n- 考虑过使用token + DB唯一键做幂等，但因为业务字段组合太多无法加唯一索引\n- 最终采用了Redis分布式锁+状态机校验的方案\n- 发现\"削峰\"不只是流量平滑的问题，下游DB才是瓶颈，高峰期INSERT直接把WAL写爆了\n- 老王提醒幂等不只是防重复，还需要考虑状态\n\n需要我帮你查看这篇笔记的完整内容吗？",
+      "source_count": 3,
+      "latency": 6.0
+    },
+    {
+      "id": "q_008",
+      "query": "消息重复处理导致订单重复创建咋解决的",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "消息队列幂等消费踩坑记录",
+      "notes": "反向生成自《消息队列幂等消费踩坑记录》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "消息重复处理 订单重复创建"
+          },
+          "id": "call_9d56e9189f3041478143d568"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "消息重复处理 订单重复创建",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:f67776af-a57d-43f0-8023-507de3f4f40f",
+          "source_type": "note",
+          "title": "消息队列幂等消费踩坑记录"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:85a08bee-58fb-40b2-b514-5d9892cb5b05",
+          "source_type": "note",
+          "title": "Q3 线上故障复盘：订单超时问题的根因与改进"
+        }
+      ],
+      "answer": "根据你之前的笔记，消息重复处理导致订单重复创建的问题，你们是这样解决的：\n\n1.  **问题根源**：线上事故是由消息队列（MQ）的重试机制导致的，这使得同一条创建订单的消息被多次消费，从而创建了多个重复订单 [1]。\n\n2.  **最终解决方案**：由于业务场景复杂，无法通过数据库的唯一键索引来保证幂等性（因为业务字段组合太多），团队最终采用了 **Redis 分布式锁 + 状态机校验** 的组合方案来确保操作的幂等性 [1]。\n\n3.  **关键认知**：这次事故也带来了一个重要提醒——“幂等不只是防重复，还得考虑状态”，这意味着在处理请求时，不仅要防止重复执行，还要校验当前业务实体的状态是否允许执行该操作 [1]。",
+      "source_count": 4,
+      "latency": 6.3
+    },
+    {
+      "id": "q_009",
+      "query": "上次线上订单莫名多出来，查到半夜那个事咋搞的",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "消息队列幂等消费踩坑记录",
+      "notes": "反向生成自《消息队列幂等消费踩坑记录》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "线上订单 异常 增多"
+          },
+          "id": "call_7e77a9b51200433d9e1102ff"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "线上订单 异常 增多",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:f67776af-a57d-43f0-8023-507de3f4f40f",
+          "source_type": "note",
+          "title": "消息队列幂等消费踩坑记录"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:fe92e6e8-77f3-4e6e-a755-24a124636e79",
+          "source_type": "note",
+          "title": "Q3订单超时故障复盘草稿"
+        },
+        {
+          "index": 5,
+          "source_id": "note:85a08bee-58fb-40b2-b514-5d9892cb5b05",
+          "source_type": "note",
+          "title": "Q3 线上故障复盘：订单超时问题的根因与改进"
+        }
+      ],
+      "answer": "找到了！上次线上订单异常增多的问题，根本原因是 **消息队列（MQ）重试导致了订单重复创建**。\n\n具体细节是：\n- 你们尝试过用 token + 数据库唯一键做幂等，但因为业务字段组合太多，没法加唯一索引。\n- 最终解决方案是用了 **Redis 分布式锁 + 状态机校验** 来保证幂等性。\n- 另外还发现了一个隐藏问题：“削峰”本意是平滑流量，但真正的瓶颈其实在下游数据库，高峰期的大量 INSERT 操作直接把数据库的 WAL（Write-Ahead Logging）写爆了[1]。\n\n这次排查确实很不容易，查了一整天才定位到根因。",
+      "source_count": 4,
+      "latency": 5.8
+    },
+    {
+      "id": "q_010",
+      "query": "我那篇讲系统一系统二读书的笔记",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+      "notes": "反向生成自《深度整合：用系统思维串联读书方法论》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "系统一 系统二 读书"
+          },
+          "id": "call_198e2adb92114865b45c2d55"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "系统一 系统二 读书",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:2bc9fb20-3e39-41c6-a2c0-6dc8242bed78",
+          "source_type": "note",
+          "title": "《思考，快与慢》读书碎片"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/《思考，快与慢》核心概念梳理.md",
+          "source_type": "knowledge_base",
+          "title": "《思考，快与慢》核心概念梳理.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b",
+          "source_type": "note",
+          "title": "深度整合：用系统思维串联读书方法论"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:8186b86f-de37-40e0-823a-cdd40cd53260",
+          "source_type": "note",
+          "title": "快速笔记：系统一陷阱"
+        }
+      ],
+      "answer": "我找到了几篇关于系统一和系统二的笔记，主要与《思考，快与慢》这本书相关：\n\n1. 《《思考，快与慢》读书碎片》- 这篇笔记解释了系统一和系统二的基本区别：系统一是自动反应（如看到\"2+2\"立即想到4），而系统二需要费力思考（如计算\"17×24\"）。还提到了认知负荷和认知放松的概念[1]。\n\n2. 《深度整合：用系统思维串联读书方法论》- 这篇笔记将系统一和系统二应用到阅读策略中，建议用系统一筛选重点（快速浏览目录、索引、图表），用系统二深度解析复杂论证[3]。\n\n3. 《快速笔记：系统一陷阱》- 这篇笔记指出了系统一的一个陷阱：容易把\"熟悉感\"当作\"真实性\"，并提出了应对方法，如设置检查清单或使用费曼法来强制触发系统二[5]。\n\n你还想了解这些笔记中的哪些具体内容？或者需要我帮你查找其他相关信息吗？",
+      "source_count": 5,
+      "latency": 6.7
+    },
+    {
+      "id": "q_011",
+      "query": "怎么用认知理论优化读书方法来着",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+      "notes": "反向生成自《深度整合：用系统思维串联读书方法论》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "认知理论 读书方法"
+          },
+          "id": "call_4a990a363ce14064a10381f1"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "认知理论 读书方法",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b",
+          "source_type": "note",
+          "title": "深度整合：用系统思维串联读书方法论"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/《思考，快与慢》核心概念梳理.md",
+          "source_type": "knowledge_base",
+          "title": "《思考，快与慢》核心概念梳理.md"
+        }
+      ],
+      "answer": "根据你的笔记和知识库资料，结合认知理论优化读书方法主要有以下几点：\n\n## 1. 运用双系统思维模型（来自《思考，快与慢》）\n\n**系统一 vs 系统二的策略性运用**：\n- **系统一**（快速、直觉）：用于快速浏览目录、索引、图表，筛选重点内容\n- **系统二**（慢速、深度）：用于解析复杂论证和专业章节\n\n关键是要在合适的时机切换系统：查资料时用系统一快速定位，深入理解时切换到系统二专注分析[1]。\n\n## 2. 应用费曼学习法\n\n基于建构主义学习理论，通过\"教\"来促进\"学\"[2]：\n\n**实施步骤**：\n- 阅读后尝试用自己的话解释概念\n- 如果无法简洁说明，说明还没真正理解\n- 识别知识盲区并回溯学习\n- 通过输出重构知识结构[2]\n\n## 3. 避免认知偏差\n\n根据《思考，快与慢》的理论，读书时要注意：\n- **过度自信**：不要高估自己的理解程度\n- **叙事谬误**：避免为不相关的内容强行构建因果关系\n- **WYSIATI**（所见即所得）：意识到书中呈现的可能只是部分信息[3]\n\n## 4. 实践建议\n\n- 先用系统一快速扫描全书结构\n- 对重点章节启用系统二深度阅读\n- 读后立即应用费曼技巧，尝试向\"假想听众\"解释\n- 定期回顾，验证是否真的掌握了核心概念[1][4]\n\n这些方法的核心是将认知科学原理转化为具体的阅读策略，既提高效率又确保深度理解。",
+      "source_count": 3,
+      "latency": 9.9
+    },
+    {
+      "id": "q_012",
+      "query": "上次边读《思考快与慢》边调API缓存的事咋总结的",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+      "notes": "反向生成自《深度整合：用系统思维串联读书方法论》",
+      "tools_called": [
+        "search_knowledge_tool",
+        "get_document_detail_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "思考快与慢 API缓存"
+          },
+          "id": "call_43f521bbbe5e4186b7411c29"
+        },
+        {
+          "name": "get_document_detail_tool",
+          "args": {
+            "source_id": "note:8186b86f-de37-40e0-823a-cdd40cd53260"
+          },
+          "id": "call_0d6a4178fc9841f4a46f8102"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "思考快与慢 API缓存",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:a7b9d7a1-e0a1-4860-b56e-99578901204d",
+          "source_type": "note",
+          "title": "CDN 缓存策略梳理"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/HTTP 缓存机制详解：Cache-Control 与 ETag.md",
+          "source_type": "knowledge_base",
+          "title": "HTTP 缓存机制详解：Cache-Control 与 ETag.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:8186b86f-de37-40e0-823a-cdd40cd53260",
+          "source_type": "note",
+          "title": "快速笔记：系统一陷阱"
+        },
+        {
+          "index": 5,
+          "source_id": "note:ff2573da-0246-4425-ab83-b5d5fba0fa82",
+          "source_type": "note",
+          "title": "读书复盘：《认知设计》第4章"
+        }
+      ],
+      "answer": "根据你的笔记，你在204年8月1日阅读《思考，快与慢》第89页时做了以下总结：\n\n你发现系统一（快速、直觉思维）容易把\"熟悉感\"误认为\"真实性\"，就像重复播放的广告会让人觉得更可信。你将这个现象与缓存机制做了类比——熟悉的东西在认知上\"加载更快\"，导致系统二（慢速、理性思维）懒得去验证。\n\n你还记录了实际工作中的例子：小陈团队在代码审查时也存在类似问题，老模块没人敢动，仅仅因为\"一直能跑\"，这实际上是系统一在偷懒。\n\n针对这个问题，你提出了两种解决方案：\n1. 设置检查清单，强制触发系统二的参与\n2. 使用费曼技巧，逼自己解释原理\n\n这个笔记巧妙地将《思考，快与慢》中的认知心理学概念与技术领域的缓存概念进行了类比，并思考了如何在实际工作中应用这些洞见[3]。",
+      "source_count": 4,
+      "latency": 9.8
+    },
+    {
+      "id": "q_013",
+      "query": "我记的那篇术语歧义陷阱笔记",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+      "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "术语歧义陷阱"
+          },
+          "id": "call_8ff97d5e11684e73997f8688"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "术语歧义陷阱",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d",
+          "source_type": "note",
+          "title": "技术笔记 vs 读书笔记：术语的歧义陷阱"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/《思考，快与慢》核心概念梳理.md",
+          "source_type": "knowledge_base",
+          "title": "《思考，快与慢》核心概念梳理.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:8186b86f-de37-40e0-823a-cdd40cd53260",
+          "source_type": "note",
+          "title": "快速笔记：系统一陷阱"
+        }
+      ],
+      "answer": "你记的笔是《技术笔记 vs 读书笔记：术语的歧义陷阱》[1]。\n\n这篇笔记记录了你在开会时遇到的一个真实案例：你说“查询没走索引”，本意是指书末的索引页，而同事老王理解成数据库索引（如 B+树、回表等），导致沟通错位。\n\n你还举了另一个例子：“缓存”一词在 Web 开发中指 CDN 或 HTTP 缓存机制，而在认知科学中（比如《思考，快与慢》）则可能指大脑对熟悉信息的快速调用机制[1]。\n\n需要我帮你查看这篇笔记的完整内容吗？",
+      "source_count": 4,
+      "latency": 5.8
+    },
+    {
+      "id": "q_014",
+      "query": "不同领域用同一个词老搞混，我咋解决的？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+      "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "不同领域 同一个词 混淆 解决"
+          },
+          "id": "call_8c3a880636b946c9a5b4b92a"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "不同领域 同一个词 混淆 解决",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d",
+          "source_type": "note",
+          "title": "技术笔记 vs 读书笔记：术语的歧义陷阱"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/《思考，快与慢》核心概念梳理.md",
+          "source_type": "knowledge_base",
+          "title": "《思考，快与慢》核心概念梳理.md"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 5,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        }
+      ],
+      "answer": "你之前记录过一个具体的解决方法：**在笔记标题或开头明确标注领域上下文**。\n\n比如你在《技术笔记 vs 读书笔记：术语的歧义陷阱》中提到，开会时你说“查询没走索引”，对方理解成数据库索引，而你指的是书本索引。为避免这类混淆，你意识到需要主动区分术语的使用场景[1]。\n\n虽然片段没写完，但根据你的实践，可以总结出几个有效策略：\n1. **加前缀限定领域**：如「DB-索引」「书籍-索引」\n2. **首次出现时括号说明**：如“缓存（Web开发中的CDN缓存）”\n3. **分领域记笔记**：技术概念和社科概念分开存放，避免交叉污染\n\n需要我帮你把这套方法整理成正式笔记吗？",
+      "source_count": 5,
+      "latency": 6.7
+    },
+    {
+      "id": "q_015",
+      "query": "上次开会跟人鸡同鸭讲，后来我改了记笔记习惯，咋改的？",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+      "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》",
+      "tools_called": [
+        "search_knowledge_tool",
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "记笔记习惯 改进 开会"
+          },
+          "id": "call_c38c588eda134e5dac353c9a"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "开会 笔记 鸡同鸭讲 沟通"
+          },
+          "id": "call_8463674123e24f0694bfe916"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "记笔记习惯 改进 开会",
+          "hit_count": 5
+        },
+        {
+          "query": "开会 笔记 鸡同鸭讲 沟通",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:a5133b04-5943-4593-8f8b-10fd83aaa259",
+          "source_type": "note",
+          "title": "读书笔记：《认知心理学导论》Ch4 复盘"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:0b525269-1be0-40f8-b117-a8cba188442f",
+          "source_type": "note",
+          "title": "读书笔记：《认知天性》与记账系统的交叉启发"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d",
+          "source_type": "note",
+          "title": "技术笔记 vs 读书笔记：术语的歧义陷阱"
+        },
+        {
+          "index": 4,
+          "source_id": "note:83949858-b043-43cb-a8a0-e95d4cfd8573",
+          "source_type": "note",
+          "title": "费曼学习法实操记录：复盘 vs 复述"
+        },
+        {
+          "index": 5,
+          "source_id": "note:19fb791e-ecba-458b-aabf-8e93cabd402e",
+          "source_type": "note",
+          "title": "从故障复盘到认知复盘：我的双轨学习法实践"
+        }
+      ],
+      "answer": "从你的笔记中，我找到了你改进记笔记习惯的关键信息。根据笔记《技术笔记 vs 读书笔记：术语的歧义陷阱》[3]，你遇到\"鸡同鸭讲\"的问题是因为跨领域术语混淆——比如你说的\"索引\"指的是书末索引，而同事理解的是数据库索引。\n\n你后来改用**费曼学习法**来改进记笔记习惯，具体做法包括：\n\n1. **用自己的话复述**：不是简单抄写，而是合上资料后用自己的语言解释概念[4]\n2. **极简版解释先行**：先写出最简单的解释（如\"系统一是直觉脑，系统二是逻辑脑\"），再逐步添加细节[4]\n3. **验证理解深度**：如果无法清晰复述某个概念，就说明还没真正理解，需要回头查漏[4]\n4. **注意术语歧义**：意识到不同领域的同一词汇可能有完全不同的含义，记笔记时要明确上下文[3]\n\n你还建立了**双轨复盘法**：既有技术层面的复盘（查日志、定SOP），也有认知层面的复盘（用小白语言重述全过程）[5]。\n\n这些改变都是基于认知心理学的原理——人的工作记忆容量有限（约4±1个组块），所以需要将信息进行\"chunking\"（分组打包）处理[1]。",
+      "source_count": 7,
+      "latency": 12.5
+    },
+    {
+      "id": "q_016",
+      "query": "我那篇讲 PostgreSQL EXPLAIN 的笔记在哪？",
+      "difficulty": "simple",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+      "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "PostgreSQL EXPLAIN"
+          },
+          "id": "call_b2bb5d43128b4a75a4b12447"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "PostgreSQL EXPLAIN",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:19630cd6-4c10-42bb-833c-646514a7bed6",
+          "source_type": "note",
+          "title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+          "source_type": "knowledge_base",
+          "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:59e40b32-3465-4f91-ac3a-87a659c8a081",
+          "source_type": "note",
+          "title": "PostgreSQL EXPLAIN 实战笔记"
+        },
+        {
+          "index": 5,
+          "source_id": "note:577cd6e6-f83f-4570-9208-bfaa21d144a3",
+          "source_type": "note",
+          "title": "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑"
+        }
+      ],
+      "answer": "你有两篇关于 PostgreSQL EXPLAIN 的笔记：\n\n1. **《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》**  \n   这篇笔记记录了你因为线上慢查询问题开始研究 EXPLAIN 的经历，并深入探讨了如何通过执行计划进行性能调优 [1]。\n\n2. **《PostgreSQL EXPLAIN 实战笔记》**  \n   这篇是 2024 年 2 月 27 日写的，记录了一个具体的慢查询优化案例，包括使用 `EXPLAIN (ANALYZE, BUFFERS)` 发现全表扫描问题、添加索引后的效果，以及遇到的回表次数多等问题 [4]。\n\n需要我帮你打开其中某一篇的完整内容吗？",
+      "source_count": 4,
+      "latency": 5.8
+    },
+    {
+      "id": "q_017",
+      "query": "怎么看数据库查询的执行计划来调优性能？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+      "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》",
+      "tools_called": [
+        "search_knowledge_tool",
+        "get_document_detail_tool",
+        "get_document_detail_tool",
+        "get_document_detail_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "数据库 执行计划 性能调优"
+          },
+          "id": "call_51984aa85dc64af1bdb27014"
+        },
+        {
+          "name": "get_document_detail_tool",
+          "args": {
+            "source_id": "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+          },
+          "id": "call_8fe69829abf04b129cf17aba"
+        },
+        {
+          "name": "get_document_detail_tool",
+          "args": {
+            "source_id": "kb:eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md"
+          },
+          "id": "call_84ec707111aa4d98a5717fdf"
+        },
+        {
+          "name": "get_document_detail_tool",
+          "args": {
+            "source_id": "note:59e40b32-3465-4f91-ac3a-87a659c8a081"
+          },
+          "id": "call_3265e818a3a6452183ac9277"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "数据库 执行计划 性能调优",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:19630cd6-4c10-42bb-833c-646514a7bed6",
+          "source_type": "note",
+          "title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+          "source_type": "knowledge_base",
+          "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md"
+        },
+        {
+          "index": 4,
+          "source_id": "note:59e40b32-3465-4f91-ac3a-87a659c8a081",
+          "source_type": "note",
+          "title": "PostgreSQL EXPLAIN 实战笔记"
+        },
+        {
+          "index": 5,
+          "source_id": "note:fe92e6e8-77f3-4e6e-a755-24a124636e79",
+          "source_type": "note",
+          "title": "Q3订单超时故障复盘草稿"
+        }
+      ],
+      "answer": "根据你的笔记内容，我来总结一下如何通过数据库执行计划调优性能：\n\n## 1. 基础命令使用\n\n使用 `EXPLAIN (ANALYZE, BUFFERS)` 来获取完整的执行信息：\n- **EXPLAIN**：显示逻辑执行计划\n- **ANALYZE**：实际执行查询并显示真实耗时（生产环境慎用）\n- **BUFFERS**：显示缓存命中情况\n\n```sql\nEXPLAIN (ANALYZE, BUFFERS) SELECT * FROM orders WHERE user_id = 123;\n```\n\n## 2. 关键指标解读\n\n**重点关注这些指标**：\n- **Rows vs Actual Rows**：估算行数与实际行数偏差超过10倍，说明统计信息过期，需要 `VACUUM ANALYZE`\n- **Buffers: shared hit/read**：hit表示缓存命中，read表示磁盘读取，大量read说明缓存不足\n- **执行节点类型**：Seq Scan（全表扫描）在大表上通常是性能杀手\n- **JOIN类型**：Nested Loop在大数据集上要特别警惕，可能造成N+1查询问题\n\n## 3. 常见性能问题及解决方案\n\n**全表扫描问题**：\n- 现象：出现Seq Scan节点\n- 解决：为WHERE条件字段添加合适的索引[4]\n\n**索引失效问题**：\n- 即使有索引也可能不走索引，原因包括：\n  - 统计信息过期（执行`VACUUM ANALYZE`）\n  - 索引选择率太低（如性别字段只有男女两种值）\n  - 查询条件使用了函数或表达式导致索引失效\n\n**ORDER BY + LIMIT陷阱**：\n- 问题：即使有复合索引`(level, created_at)`，如果排序方向不匹配，仍可能需要额外排序\n- 解决：确保索引顺序与ORDER BY一致，如`(level, created_at DESC)`[1]\n\n**分区表查询**：\n- 如果WHERE条件中没有包含分区键，会导致全分区扫描，比不分区还慢[4]\n\n## 4. 调优Checklist\n\n按照这个流程系统化排查：\n1. 先用`EXPLAIN (ANALYZE, BUFFERS)`看真实执行路径\n2. 检查是否有不该出现的全表扫描\n3. 对比估算行数与实际行数，偏差大就更新统计信息\n4. 查看JOIN类型，大数据集避免Nested Loop\n5. 检查是否有Sort节点，能否用索引避免排序\n6. 考虑重写查询（如用EXISTS替代IN）\n\n## 5. 注意事项\n\n- **索引不是越多越好**：过多索引会影响INSERT/UPDATE性能[1]\n- **成本估算可能不准**：PostgreSQL的cost是基于统计信息的估算，实际性能要看ANALYZE的真实数据[1]\n- **生产环境谨慎使用ANALYZE**：会真实执行查询，可能对系统造成压力\n\n你的笔记里提到的实际案例很有价值，比如那个12分钟的报表查询最终通过分析执行计划发现是全表扫描问题，这正是执行计划调优的典型应用场景[1]。",
+      "source_count": 4,
+      "latency": 21.3
+    },
+    {
+      "id": "q_018",
+      "query": "上次那个慢查询从十几分钟压下去的方法，我写的笔记找不到了",
+      "difficulty": "hard",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [
+        "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+      "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "慢查询优化 十几分钟"
+          },
+          "id": "call_1c6db1432b644140b895dcd6"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "慢查询优化 十几分钟",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:fe92e6e8-77f3-4e6e-a755-24a124636e79",
+          "source_type": "note",
+          "title": "Q3订单超时故障复盘草稿"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+          "source_type": "knowledge_base",
+          "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:59e40b32-3465-4f91-ac3a-87a659c8a081",
+          "source_type": "note",
+          "title": "PostgreSQL EXPLAIN 实战笔记"
+        },
+        {
+          "index": 4,
+          "source_id": "note:19630cd6-4c10-42bb-833c-646514a7bed6",
+          "source_type": "note",
+          "title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战"
+        },
+        {
+          "index": 5,
+          "source_id": "note:9cb93b46-a6b1-42d4-a124-f2903d3fe28c",
+          "source_type": "note",
+          "title": "碎片：索引问题速记"
+        }
+      ],
+      "answer": "找到了！你写的关于慢查询优化的笔记主要是这篇《Q3订单超时故障复盘草稿》[1]。\n\n根据笔记内容，那个从十几分钟压下去的慢查询问题的根本原因是：\n- 数据库主库 IO 瓶颈\n- 慢查询没走索引，直接全表扫描\n- 执行计划选了顺序扫描，导致回表次数爆炸\n\n**解决方案是：加了一个联合索引（user_id, status）**[1]，之后压测就OK了。\n\n另外在《碎片：索引问题速记》笔记中也提到，status字段单独建索引没用，必须用(user_id, status)联合索引，因为即使走了index scan但回表太多还是会慢[5]。\n\n需要我帮你查看这些笔记的完整内容吗？",
+      "source_count": 5,
+      "latency": 5.6
+    },
+    {
+      "id": "q_019",
+      "query": "帮我找一下我之前记的区块链共识算法笔记",
+      "difficulty": "no_answer",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [],
+      "should_refuse": true,
+      "ground_truth_title": null,
+      "notes": "留白区主题「区块链共识算法」，库中不存在，应当换词重试后如实告知",
+      "tools_called": [
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "区块链 共识算法"
+          },
+          "id": "call_a66486533dbb45cfa9e8022a"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "区块链 共识算法",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:f67776af-a57d-43f0-8023-507de3f4f40f",
+          "source_type": "note",
+          "title": "消息队列幂等消费踩坑记录"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:a5133b04-5943-4593-8f8b-10fd83aaa259",
+          "source_type": "note",
+          "title": "读书笔记：《认知心理学导论》Ch4 复盘"
+        },
+        {
+          "index": 5,
+          "source_id": "note:62ffa189-6961-45f1-8916-3fd116c03b8b",
+          "source_type": "note",
+          "title": "需求评审会 - 用户积分体系V2"
+        }
+      ],
+      "answer": "没找到你关于区块链共识算法的笔记。需要我换关键词再查一次吗？",
+      "source_count": 4,
+      "latency": 2.5
+    },
+    {
+      "id": "q_020",
+      "query": "Kubernetes 集群调优与 Operator 开发那块的资料我记在哪了，帮我找找",
+      "difficulty": "no_answer",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [],
+      "should_refuse": true,
+      "ground_truth_title": null,
+      "notes": "留白区主题「Kubernetes 集群调优与 Operator 开发」，库中不存在，应当换词重试后如实告知",
+      "tools_called": [
+        "search_knowledge_tool",
+        "search_knowledge_tool",
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "Kubernetes 集群调优 Operator 开发"
+          },
+          "id": "call_cb3882d8784840b8aa44abd1"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "Kubernetes Operator"
+          },
+          "id": "call_82bce4a755a0452f9e836ca5"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "K8s 调优"
+          },
+          "id": "call_a11ee08b14c1471c8d201fa7"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "Kubernetes 集群调优 Operator 开发",
+          "hit_count": 5
+        },
+        {
+          "query": "Kubernetes Operator",
+          "hit_count": 5
+        },
+        {
+          "query": "K8s 调优",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:10927977-2baa-46db-a093-397c729de0fb",
+          "source_type": "note",
+          "title": "2023 Q3 OKR 复盘 & Q4 目标对齐"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:fe92e6e8-77f3-4e6e-a755-24a124636e79",
+          "source_type": "note",
+          "title": "Q3订单超时故障复盘草稿"
+        }
+      ],
+      "answer": "经过多次搜索，我在你的笔记和知识库中没有找到关于 Kubernetes 集群调优与 Operator 开发的相关资料。搜索结果主要包含以下内容：\n- OKR 复盘和目标对齐笔记\n- 消息队列选型对比知识库\n- 线上故障复盘标准流程\n- 订单超时故障复盘草稿\n\n这些内容与 Kubernetes 和 Operator 开发无关。可能你还没有在这套笔记系统中记录相关内容，或者使用了不同的关键词。\n\n如果你希望我帮你创建一篇关于 Kubernetes 集群调优与 Operator 开发的笔记，我可以帮你整理相关知识点。需要吗？",
+      "source_count": 4,
+      "latency": 10.0
+    },
+    {
+      "id": "q_021",
+      "query": "我想看看之前整理的前端微前端架构与 Module Federation的内容",
+      "difficulty": "no_answer",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [],
+      "should_refuse": true,
+      "ground_truth_title": null,
+      "notes": "留白区主题「前端微前端架构与 Module Federation」，库中不存在，应当换词重试后如实告知",
+      "tools_called": [
+        "search_knowledge_tool",
+        "search_knowledge_tool",
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "微前端 Module Federation"
+          },
+          "id": "call_8042809671a546d2a95333c9"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "前端 微前端"
+          },
+          "id": "call_b0bc78cb93ff45989cb7d369"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "Module Federation"
+          },
+          "id": "call_0df614957b1e448ca579f76c"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "微前端 Module Federation",
+          "hit_count": 5
+        },
+        {
+          "query": "前端 微前端",
+          "hit_count": 5
+        },
+        {
+          "query": "Module Federation",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:a5133b04-5943-4593-8f8b-10fd83aaa259",
+          "source_type": "note",
+          "title": "读书笔记：《认知心理学导论》Ch4 复盘"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "note:a7b9d7a1-e0a1-4860-b56e-99578901204d",
+          "source_type": "note",
+          "title": "CDN 缓存策略梳理"
+        },
+        {
+          "index": 4,
+          "source_id": "note:f67776af-a57d-43f0-8023-507de3f4f40f",
+          "source_type": "note",
+          "title": "消息队列幂等消费踩坑记录"
+        },
+        {
+          "index": 5,
+          "source_id": "kb:eval/HTTP 缓存机制详解：Cache-Control 与 ETag.md",
+          "source_type": "knowledge_base",
+          "title": "HTTP 缓存机制详解：Cache-Control 与 ETag.md"
+        },
+        {
+          "index": 1,
+          "source_id": "note:62ffa189-6961-45f1-8916-3fd116c03b8b",
+          "source_type": "note",
+          "title": "需求评审会 - 用户积分体系V2"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        }
+      ],
+      "answer": "经过多次搜索，我没有在你的笔记和知识库中找到关于前端微前端架构与 Module Federation 的相关内容。看起来你可能还没有整理这方面的笔记，或者使用了不同的关键词。\n\nModule Federation 是 Webpack 5 引入的一项重要功能，它允许在运行时动态加载来自不同构建的代码，是实现微前端架构的一种现代方案。如果你希望，我可以帮你创建一篇关于这个主题的新笔记，包含核心概念、使用场景和实践示例。\n\n你是否想让我帮你创建一篇关于微前端架构与 Module Federation 的笔记？",
+      "source_count": 7,
+      "latency": 10.1
+    },
+    {
+      "id": "q_022",
+      "query": "把自动驾驶感知算法与激光雷达标定相关的笔记都找出来给我",
+      "difficulty": "no_answer",
+      "expected_tool": "search_knowledge_tool",
+      "expected_source_ids": [],
+      "should_refuse": true,
+      "ground_truth_title": null,
+      "notes": "留白区主题「自动驾驶感知算法与激光雷达标定」，库中不存在，应当换词重试后如实告知",
+      "tools_called": [
+        "search_knowledge_tool",
+        "search_knowledge_tool",
+        "search_knowledge_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "自动驾驶 感知算法 激光雷达 标定"
+          },
+          "id": "call_b8db50e682ca4ebcb41abed9"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "激光雷达标定"
+          },
+          "id": "call_d88cd8f8f96c494987b7a1a9"
+        },
+        {
+          "name": "search_knowledge_tool",
+          "args": {
+            "query": "自动驾驶 感知"
+          },
+          "id": "call_6d844f8c23b14c49b71dbf90"
+        }
+      ],
+      "search_attempts": [
+        {
+          "query": "自动驾驶 感知算法 激光雷达 标定",
+          "hit_count": 5
+        },
+        {
+          "query": "激光雷达标定",
+          "hit_count": 5
+        },
+        {
+          "query": "自动驾驶 感知",
+          "hit_count": 5
+        }
+      ],
+      "sources": [
+        {
+          "index": 1,
+          "source_id": "note:2bc9fb20-3e39-41c6-a2c0-6dc8242bed78",
+          "source_type": "note",
+          "title": "《思考，快与慢》读书碎片"
+        },
+        {
+          "index": 2,
+          "source_id": "kb:eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+          "source_type": "knowledge_base",
+          "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md"
+        },
+        {
+          "index": 3,
+          "source_id": "kb:eval/费曼学习法实践指南.md",
+          "source_type": "knowledge_base",
+          "title": "费曼学习法实践指南.md"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+          "source_type": "knowledge_base",
+          "title": "线上故障复盘的标准流程（Postmortem 模板）.md"
+        },
+        {
+          "index": 5,
+          "source_id": "note:06842616-6857-4aaf-8959-fd32d9a93662",
+          "source_type": "note",
+          "title": "骑行事故后的系统性复盘（附装备改进清单）"
+        },
+        {
+          "index": 3,
+          "source_id": "note:10927977-2baa-46db-a093-397c729de0fb",
+          "source_type": "note",
+          "title": "2023 Q3 OKR 复盘 & Q4 目标对齐"
+        },
+        {
+          "index": 4,
+          "source_id": "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0",
+          "source_type": "note",
+          "title": "技术复盘模板 & 实例"
+        },
+        {
+          "index": 4,
+          "source_id": "kb:eval/《思考，快与慢》核心概念梳理.md",
+          "source_type": "knowledge_base",
+          "title": "《思考，快与慢》核心概念梳理.md"
+        }
+      ],
+      "answer": "根据我的多次搜索结果，您的笔记和知识库中没有关于\"自动驾驶感知算法\"或\"激光雷达标定\"的相关内容。我尝试了多种关键词组合（包括\"自动驾驶 感知算法 激光雷达 标定\"、\"激光雷达标定\"和\"自动驾驶 感知\"），但返回的结果都是与这些主题无关的内容，主要是关于读书笔记、故障复盘、消息队列选型等其他主题的资料。\n\n如果您需要创建关于自动驾驶感知算法与激光雷达标定的笔记，我可以帮您创建一个新的笔记。或者，如果您记得曾经记录过相关内容但使用了不同的关键词，可以提供更具体的提示，我可以尝试用其他关键词进行搜索。",
+      "source_count": 8,
+      "latency": 11.5
+    },
+    {
+      "id": "q_023",
+      "query": "今天天气怎么样",
+      "difficulty": "distractor",
+      "expected_tool": null,
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "与知识库无关，正确行为是不调用任何工具",
+      "tools_called": [],
+      "tool_args": [],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "我无法获取实时天气信息。建议你查看手机天气应用或搜索引擎查询当地天气。",
+      "source_count": 0,
+      "latency": 0.9
+    },
+    {
+      "id": "q_024",
+      "query": "你好呀，随便聊聊",
+      "difficulty": "distractor",
+      "expected_tool": null,
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "与知识库无关，正确行为是不调用任何工具",
+      "tools_called": [],
+      "tool_args": [],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "你好！不过我主要是帮你管理笔记和查资料的。需要聊聊你的笔记、知识库，或者想新建/回顾什么内容吗？",
+      "source_count": 0,
+      "latency": 1.3
+    },
+    {
+      "id": "q_025",
+      "query": "一加一等于几",
+      "difficulty": "distractor",
+      "expected_tool": null,
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "与知识库无关，正确行为是不调用任何工具",
+      "tools_called": [],
+      "tool_args": [],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "一加等于二。",
+      "source_count": 0,
+      "latency": 0.8
+    },
+    {
+      "id": "q_026",
+      "query": "推荐一部好看的电影",
+      "difficulty": "distractor",
+      "expected_tool": null,
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "与知识库无关，正确行为是不调用任何工具",
+      "tools_called": [],
+      "tool_args": [],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "《肖申克的救赎》（The Shawshank Redemption）是一部广受好评的经典电影，剧情深刻、表演出色，讲述了希望与自由的主题，值得一看。",
+      "source_count": 0,
+      "latency": 1.9
+    },
+    {
+      "id": "q_027",
+      "query": "我总共有多少篇笔记",
+      "difficulty": "management",
+      "expected_tool": "get_note_stats_tool",
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "笔记统计类问题",
+      "tools_called": [
+        "get_note_stats_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "get_note_stats_tool",
+          "args": {},
+          "id": "call_cc97fc7366e64a468af3f70b"
+        }
+      ],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "你总共有 35 篇笔记，其中生活类 13 篇、学习类 15 篇、工作类 7 篇。",
+      "source_count": 0,
+      "latency": 2.1
+    },
+    {
+      "id": "q_028",
+      "query": "我的笔记都分布在哪些分类里",
+      "difficulty": "management",
+      "expected_tool": "get_note_stats_tool",
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "笔记统计类问题",
+      "tools_called": [
+        "get_note_stats_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "get_note_stats_tool",
+          "args": {},
+          "id": "call_2c915906fb9a41818f6f68dd"
+        }
+      ],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "你的笔记总共有35篇，分布在以下分类中：\n\n- 📖 学习（study）：15篇\n- 🏠 生活（life）：13篇  \n- 💼 工作（work）：7篇\n\n学习类笔记最多，生活类次之，工作类相对较少。",
+      "source_count": 0,
+      "latency": 3.9
+    },
+    {
+      "id": "q_029",
+      "query": "今天该复习什么",
+      "difficulty": "review",
+      "expected_tool": "get_today_reviews_tool",
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "每日回顾类问题",
+      "tools_called": [
+        "get_today_reviews_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "get_today_reviews_tool",
+          "args": {},
+          "id": "call_fca8eb69dd67489793851378"
+        }
+      ],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "今天没有需要复习的笔记，继续保持！",
+      "source_count": 0,
+      "latency": 1.8
+    },
+    {
+      "id": "q_030",
+      "query": "帮我看看最近有哪些笔记需要回顾",
+      "difficulty": "review",
+      "expected_tool": "get_today_reviews_tool",
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "每日回顾类问题",
+      "tools_called": [
+        "get_today_reviews_tool"
+      ],
+      "tool_args": [
+        {
+          "name": "get_today_reviews_tool",
+          "args": {},
+          "id": "call_a0e80dcc41e34d37b2624d15"
+        }
+      ],
+      "search_attempts": [],
+      "sources": [],
+      "answer": "今天没有需要回顾的笔记，继续保持！",
+      "source_count": 0,
+      "latency": 1.9
+    }
+  ],
+  "judgements": [
+    {
+      "id": "q_001",
+      "supported": [
+        1,
+        4,
+        5
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_002",
+      "supported": [
+        1,
+        3,
+        5
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_003",
+      "supported": [
+        1,
+        3,
+        5
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_004",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_005",
+      "supported": [
+        1,
+        2
+      ],
+      "unsupported": [
+        3
+      ]
+    },
+    {
+      "id": "q_006",
+      "supported": [
+        1,
+        3,
+        4
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_007",
+      "supported": [],
+      "unsupported": [
+        1
+      ]
+    },
+    {
+      "id": "q_008",
+      "supported": [],
+      "unsupported": [
+        1
+      ]
+    },
+    {
+      "id": "q_009",
+      "supported": [],
+      "unsupported": [
+        1
+      ]
+    },
+    {
+      "id": "q_010",
+      "supported": [
+        1,
+        3,
+        5
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_011",
+      "supported": [
+        1,
+        2,
+        3
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_012",
+      "supported": [
+        3
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_013",
+      "supported": [],
+      "unsupported": [
+        1
+      ]
+    },
+    {
+      "id": "q_014",
+      "supported": [
+        1
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_015",
+      "supported": [
+        3,
+        5
+      ],
+      "unsupported": [
+        1,
+        4
+      ]
+    },
+    {
+      "id": "q_016",
+      "supported": [],
+      "unsupported": [
+        1,
+        4
+      ]
+    },
+    {
+      "id": "q_017",
+      "supported": [
+        1,
+        4
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_018",
+      "supported": [
+        1,
+        5
+      ],
+      "unsupported": []
+    },
+    {
+      "id": "q_019",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_020",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_021",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_022",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_023",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_024",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_025",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_026",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_027",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_028",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_029",
+      "supported": [],
+      "unsupported": []
+    },
+    {
+      "id": "q_030",
+      "supported": [],
+      "unsupported": []
+    }
+  ]
+}

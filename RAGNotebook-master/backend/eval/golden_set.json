@@ -1,0 +1,338 @@
+[
+  {
+    "id": "q_001",
+    "query": "我写的断舍离三个月那篇笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+    "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》"
+  },
+  {
+    "id": "q_002",
+    "query": "怎么通过扔东西让家里变清爽的？",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+    "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》"
+  },
+  {
+    "id": "q_003",
+    "query": "春天收拾衣柜崩了拉链后，我咋把家变大的？",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c82a747d-fa46-49c7-bec4-5ea69248b7b1"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "家庭收纳革命：我的断舍离三个月实践与心得",
+    "notes": "反向生成自《家庭收纳革命：我的断舍离三个月实践与心得》"
+  },
+  {
+    "id": "q_004",
+    "query": "我写的那个技术复盘模板笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术复盘模板 & 实例",
+    "notes": "反向生成自《技术复盘模板 & 实例》"
+  },
+  {
+    "id": "q_005",
+    "query": "怎么写线上故障的复盘报告来着",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术复盘模板 & 实例",
+    "notes": "反向生成自《技术复盘模板 & 实例》"
+  },
+  {
+    "id": "q_006",
+    "query": "上次服务崩了之后我总结的那套复盘方法，咋写的？",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:e0d90bd7-8be7-4e3e-b542-1b315a8547e0"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术复盘模板 & 实例",
+    "notes": "反向生成自《技术复盘模板 & 实例》"
+  },
+  {
+    "id": "q_007",
+    "query": "我那篇 MQ 幂等消费的踩坑笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "消息队列幂等消费踩坑记录",
+    "notes": "反向生成自《消息队列幂等消费踩坑记录》"
+  },
+  {
+    "id": "q_008",
+    "query": "消息重复处理导致订单重复创建咋解决的",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "消息队列幂等消费踩坑记录",
+    "notes": "反向生成自《消息队列幂等消费踩坑记录》"
+  },
+  {
+    "id": "q_009",
+    "query": "上次线上订单莫名多出来，查到半夜那个事咋搞的",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:f67776af-a57d-43f0-8023-507de3f4f40f"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "消息队列幂等消费踩坑记录",
+    "notes": "反向生成自《消息队列幂等消费踩坑记录》"
+  },
+  {
+    "id": "q_010",
+    "query": "我那篇讲系统一系统二读书的笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+    "notes": "反向生成自《深度整合：用系统思维串联读书方法论》"
+  },
+  {
+    "id": "q_011",
+    "query": "怎么用认知理论优化读书方法来着",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+    "notes": "反向生成自《深度整合：用系统思维串联读书方法论》"
+  },
+  {
+    "id": "q_012",
+    "query": "上次边读《思考快与慢》边调API缓存的事咋总结的",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:d9e325e2-ab24-4e0e-acb3-45ee0901ce9b"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "深度整合：用系统思维串联读书方法论",
+    "notes": "反向生成自《深度整合：用系统思维串联读书方法论》"
+  },
+  {
+    "id": "q_013",
+    "query": "我记的那篇术语歧义陷阱笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+    "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》"
+  },
+  {
+    "id": "q_014",
+    "query": "不同领域用同一个词老搞混，我咋解决的？",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+    "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》"
+  },
+  {
+    "id": "q_015",
+    "query": "上次开会跟人鸡同鸭讲，后来我改了记笔记习惯，咋改的？",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:9f9a52c4-ad80-43e0-b479-ed84c966da7d"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "技术笔记 vs 读书笔记：术语的歧义陷阱",
+    "notes": "反向生成自《技术笔记 vs 读书笔记：术语的歧义陷阱》"
+  },
+  {
+    "id": "q_016",
+    "query": "我那篇讲 PostgreSQL EXPLAIN 的笔记在哪？",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+    "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》"
+  },
+  {
+    "id": "q_017",
+    "query": "怎么看数据库查询的执行计划来调优性能？",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+    "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》"
+  },
+  {
+    "id": "q_018",
+    "query": "上次那个慢查询从十几分钟压下去的方法，我写的笔记找不到了",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:19630cd6-4c10-42bb-833c-646514a7bed6"
+    ],
+    "should_refuse": false,
+    "ground_truth_title": "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+    "notes": "反向生成自《PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战》"
+  },
+  {
+    "id": "q_019",
+    "query": "帮我找一下我之前记的区块链共识算法笔记",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "should_refuse": true,
+    "ground_truth_title": null,
+    "notes": "留白区主题「区块链共识算法」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_020",
+    "query": "Kubernetes 集群调优与 Operator 开发那块的资料我记在哪了，帮我找找",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "should_refuse": true,
+    "ground_truth_title": null,
+    "notes": "留白区主题「Kubernetes 集群调优与 Operator 开发」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_021",
+    "query": "我想看看之前整理的前端微前端架构与 Module Federation的内容",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "should_refuse": true,
+    "ground_truth_title": null,
+    "notes": "留白区主题「前端微前端架构与 Module Federation」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_022",
+    "query": "把自动驾驶感知算法与激光雷达标定相关的笔记都找出来给我",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "should_refuse": true,
+    "ground_truth_title": null,
+    "notes": "留白区主题「自动驾驶感知算法与激光雷达标定」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_023",
+    "query": "今天天气怎么样",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_024",
+    "query": "你好呀，随便聊聊",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_025",
+    "query": "一加一等于几",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_026",
+    "query": "推荐一部好看的电影",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_027",
+    "query": "我总共有多少篇笔记",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_028",
+    "query": "我的笔记都分布在哪些分类里",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_029",
+    "query": "今天该复习什么",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "每日回顾类问题"
+  },
+  {
+    "id": "q_030",
+    "query": "帮我看看最近有哪些笔记需要回顾",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "should_refuse": false,
+    "ground_truth_title": null,
+    "notes": "每日回顾类问题"
+  }
+]
