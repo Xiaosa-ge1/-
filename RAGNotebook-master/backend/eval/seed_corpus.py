@@ -8,15 +8,25 @@
 使用独立用户 EVAL_USER_ID，与真实用户数据完全隔离（检索按 user_id 过滤），
 因此不需要删除任何既有数据也能保证评测不受污染。
 
+检索严格按 user_id 过滤（多租户隔离），所以**语料挂谁名下，就只有那个账号
+能看到/检索到**。默认灌到 EVAL_USER_ID 是为了评测不污染真实数据；
+若想在界面上亲手体验这批语料，需显式指定一个真实账号：
+
+    python -m eval.seed_corpus --user-id <真实用户 uuid>
+
 用法：
-    python -m eval.seed_corpus
+    python -m eval.seed_corpus                      # 评测用（隔离账号）
+    python -m eval.seed_corpus --user-id <uuid>     # 体验用（灌到指定账号）
+    python -m eval.seed_corpus --list-users         # 列出可选账号
 """
 
+import argparse
 import asyncio
 import hashlib
 import json
 import os
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -32,11 +42,27 @@ load_dotenv()
 CORPUS_PATH = Path(__file__).parent / "corpus.json"
 INDEX_PATH = Path(__file__).parent / "corpus_index.json"
 
+# 需要预插回顾记录的笔记（按标题**前缀**匹配）。
+#
+# 为什么需要：`review_service.mark_reviewed` 查不到 ReviewRecord 就返回
+# 「回顾记录不存在」（`review_service.py:82-83`），而 seed 默认不插任何记录
+# → 语料 `review_records = 0` → 「标记今日回顾」这个工具场景**本就不存在**，
+# 工具型样本 q_064 / q_065 必然失败（工具调用正确但系统必返失败）。
+#
+# 为什么用前缀匹配而非精确标题：样本 query 里说「《家庭收纳与断舍离实践》」，
+# 而语料实际标题是「家庭收纳与断舍离实践：从满到空的三个月」——精确匹配会漏。
+REVIEW_SEED_TITLE_PREFIXES = (
+    "读《非暴力沟通》",
+    "家庭收纳与断舍离实践",
+)
 
-async def seed_notes(corpus: dict) -> list[dict]:
+
+async def seed_notes(corpus: dict, user_id: str) -> list[dict]:
     """
     灌入笔记（逐篇走 create_note，保证 metadata 与线上一致）
 
+    :param corpus: 语料
+    :param user_id: 归属用户
     :return: [{"note_id", "title", "category", "length"}, ...] 供 golden set 标注 ground truth
     """
     from app.core.background_init import init_manager
@@ -51,7 +77,7 @@ async def seed_notes(corpus: dict) -> list[dict]:
                 # 显式给 category：避免触发后台自动打标签任务（评测不需要）
                 category=doc.get("category") or "study",
             )
-            note = await init_manager.note_service.create_note(db, EVAL_USER_ID, payload)
+            note = await init_manager.note_service.create_note(db, user_id, payload)
             seeded.append({
                 "note_id": note.id,
                 "title": doc["title"],
@@ -62,15 +88,18 @@ async def seed_notes(corpus: dict) -> list[dict]:
     return seeded
 
 
-async def seed_knowledge_base(corpus: dict) -> list[dict]:
+async def seed_knowledge_base(corpus: dict, user_id: str) -> list[dict]:
     """
     灌入知识库文档（复现上传链路的切分与 metadata）
 
-    注意：与线上一致，这里**不写 chunk_id**。线上也没写，
-    所以 source_id 会回退成 source——这个行为要如实复现，不能为了好看而掩盖。
+    与线上一致：切片后分配 chunk_id 并以之为文档 ID 写入。
+    （2026-09-25 起线上也这么做；此前两边都不写，导致二级检索取全文 100% 失效。）
 
+    :param corpus: 语料
+    :param user_id: 归属用户
     :return: [{"title", "chunk_count", "source"}, ...]
     """
+    from app.rag.source_formatter import assign_chunk_ids
     from app.rag.vector_store import VectorStoreService
 
     vector_store = VectorStoreService()
@@ -86,18 +115,201 @@ async def seed_knowledge_base(corpus: dict) -> list[dict]:
         chunks = await vector_store.document_processor.spliter.split_documents(documents)
 
         for chunk in chunks:
-            chunk.metadata["user_id"] = EVAL_USER_ID
+            chunk.metadata["user_id"] = user_id
             chunk.metadata["original_filename"] = filename
             chunk.metadata["md5"] = md5_hex
 
-        await asyncio.to_thread(vector_store.vectors_store.add_documents, chunks)
+        # 与上传链路一致：分配 chunk_id 并作为文档 ID 写入，否则二级检索无据可取。
+        # ⚠️ chunk_id 只由「内容 md5 + 分块序号」派生：若把同一份语料灌给两个账号，
+        # 两边会推导出**完全相同**的 ID → Chroma 按 ID upsert → 后灌的覆盖先灌的
+        # （实测：evaluser 的 20 块知识库被 admin 覆盖为 0，评测的双源检索会失效）。
+        # 因此种子必须混入 user_id；同用户重复上传仍得同一批 ID（去重语义不变）。
+        id_seed = hashlib.md5(f"{user_id}:{md5_hex}".encode("utf-8")).hexdigest()
+        chunk_ids = assign_chunk_ids(chunks, id_seed)
+        await asyncio.to_thread(vector_store.vectors_store.add_documents, chunks, ids=chunk_ids)
         seeded.append({"title": doc["title"], "source": source, "chunk_count": len(chunks)})
         logger.info(f"【灌库】知识库文档已写入: {filename}（{len(chunks)} 块）")
 
     return seeded
 
 
-async def main() -> None:
+def match_review_targets(notes: list[dict]) -> list[tuple[str, str]]:
+    """
+    按标题前缀把「要预插回顾记录的笔记」匹配到具体 note_id
+
+    纯函数、不碰数据库，便于单测。找不到的跳过（不抛错，避免阻塞整轮灌库）。
+
+    :param notes: seed_notes 的产物（含 title / note_id）
+    :return: [(前缀, note_id), ...]
+    """
+    targets: list[tuple[str, str]] = []
+    for prefix in REVIEW_SEED_TITLE_PREFIXES:
+        matched = [n for n in notes if (n.get("title") or "").startswith(prefix)]
+        if not matched:
+            logger.warning(f"【灌库】未找到标题以「{prefix}」开头的笔记，跳过回顾记录预插")
+            continue
+        if len(matched) > 1:
+            logger.warning(f"【灌库】标题前缀「{prefix}」命中 {len(matched)} 篇，取第一篇")
+        targets.append((prefix, matched[0]["note_id"]))
+    return targets
+
+
+async def seed_review_records(notes: list[dict], user_id: str) -> list[dict]:
+    """
+    为指定笔记预插回顾记录，让「标记今日回顾」场景成立
+
+    `next_review_at` 设为**过去时间**：只有 `next_review_at <= now` 才会进
+    「今日待回顾」列表（见 `review_service.get_today_reviews`）。
+
+    走 ORM 而非手拼 SQL：与项目写入路径一致，字段默认值与线上相同。
+    （2026-09-29 方案项 2，见 docs/decision-tracking/eval-next-steps-plan.md）
+
+    :param notes: seed_notes 的产物（含 title / note_id）
+    :param user_id: 归属用户
+    :return: [{"title", "note_id"}, ...] 实际插入的记录
+    """
+    import uuid
+
+    from app.db.db_config import AsyncSessionLocal
+    from app.models.review_record import ReviewRecord
+
+    past = datetime.now() - timedelta(days=1)
+    seeded: list[dict] = []
+    async with AsyncSessionLocal() as db:
+        for title, note_id in match_review_targets(notes):
+            db.add(ReviewRecord(
+                id=str(uuid.uuid4()),
+                note_id=note_id,
+                user_id=user_id,
+                review_count=0,
+                interval_days=1,
+                last_reviewed_at=None,
+                next_review_at=past,
+            ))
+            seeded.append({"title": title, "note_id": note_id})
+            logger.info(f"【灌库】回顾记录已写入: {title}")
+        await db.commit()
+
+    return seeded
+
+
+def review_reset_values(now: datetime | None = None) -> dict:
+    """
+    重置回顾记录时应写入的字段值
+
+    **与记录当前状态无关**——这是「重置可幂等」的根据：
+    不读 `review_count`、不做 `+1` 累加，无论跑多少轮，结果都相同。
+
+    为什么必须重置：评测的「今日回顾」场景依赖目标笔记处于**到期**状态
+    （`next_review_at <= now`，见 `review_service.get_today_reviews`）。
+    但 `mark_reviewed_tool` 跑一轮就会把它推到未来（`review_service.py:88`），
+    第二轮起 `get_today_reviews` 返回空 → q_064 / q_065 退化。
+    这是「造好的状态会被工具本身消耗」的典型（2026-09-30 自检 P1）。
+
+    :param now: 基准时间（便于测试注入）
+    :return: 含 review_count / interval_days / last_reviewed_at / next_review_at 的字典
+    """
+    past = (now or datetime.now()) - timedelta(days=1)
+    return {
+        "review_count": 0,
+        "interval_days": 1,
+        "last_reviewed_at": None,
+        "next_review_at": past,
+    }
+
+
+async def reset_review_records(user_id: str) -> list[dict]:
+    """
+    把预置的回顾记录重置为「到期」状态（**幂等**）
+
+    与 `seed_review_records` 的区别：后者只插入（重复调用会插出重复记录），
+    本函数是 **upsert** —— 已存在就改回初始值、不存在才插入，可安全反复调用。
+
+    每次评测前调用一次，保证「今日待回顾」场景在每轮都成立，
+    否则上一轮 `mark_reviewed_tool` 的副作用会让下一轮前提改变、指标不可比。
+
+    :param user_id: 归属用户（评测隔离账号）
+    :return: [{"title", "note_id", "action"}, ...]；action ∈ {inserted, reset}
+    """
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.db.db_config import AsyncSessionLocal
+    from app.models.note import Note
+    from app.models.review_record import ReviewRecord
+
+    values = review_reset_values()
+    results: list[dict] = []
+
+    async with AsyncSessionLocal() as db:
+        note_rows = (await db.execute(select(Note).where(Note.user_id == user_id))).scalars().all()
+        targets = match_review_targets(
+            [{"title": note.title, "note_id": note.id} for note in note_rows]
+        )
+
+        for prefix, note_id in targets:
+            record = (await db.execute(
+                select(ReviewRecord).where(
+                    ReviewRecord.note_id == note_id,
+                    ReviewRecord.user_id == user_id,
+                )
+            )).scalar_one_or_none()
+
+            if record is None:
+                db.add(ReviewRecord(id=str(uuid.uuid4()), note_id=note_id,
+                                    user_id=user_id, **values))
+                action = "inserted"
+            else:
+                for key, value in values.items():
+                    setattr(record, key, value)
+                action = "reset"
+
+            results.append({"title": prefix, "note_id": note_id, "action": action})
+            logger.info(f"【评测准备】回顾记录已{action}: {prefix}")
+
+        await db.commit()
+
+    return results
+
+
+def list_users() -> None:
+    """列出可选账号 uuid（避免手抄，也避免填错账号看不见数据）"""
+    import pymysql
+
+    conn = pymysql.connect(
+        host=os.getenv("MYSQL_HOST", "localhost"),
+        port=int(os.getenv("MYSQL_PORT", "3306")),
+        user=os.getenv("MYSQL_USER", "root"),
+        password=os.getenv("MYSQL_PASSWORD", ""),
+        database=os.getenv("MYSQL_DATABASE", "chat_history"),
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute("select uuid, username, email from user_service")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    print("可灌库的账号：")
+    for uuid, username, email in rows:
+        print(f"  {uuid}   username={username}   email={email}")
+    print(f"\n  {EVAL_USER_ID}   ← 评测隔离账号（默认），界面登录后看不到它的数据")
+
+
+async def reset_reviews_only(user_id: str) -> None:
+    """
+    只重置回顾记录、不碰语料
+
+    用于**每轮评测前的数据准备**：语料不动，但把「今日回顾」预置状态摆回原样。
+    """
+    results = await reset_review_records(user_id)
+    print(f"\n✅ 回顾记录已重置 {len(results)} 条（幂等，可反复运行）")
+    for item in results:
+        print(f"   {item['action']:>8}  {item['title']}  ({item['note_id']})")
+
+
+async def main(user_id: str) -> None:
     if not CORPUS_PATH.exists():
         raise SystemExit(f"未找到语料文件 {CORPUS_PATH}，请先运行 python -m eval.generate_corpus")
 
@@ -105,19 +317,40 @@ async def main() -> None:
     init_info = await ensure_initialized()
     logger.info(f"【灌库】初始化完成 {init_info}")
 
-    notes = await seed_notes(corpus)
-    kb_docs = await seed_knowledge_base(corpus)
+    notes = await seed_notes(corpus, user_id)
+    kb_docs = await seed_knowledge_base(corpus, user_id)
+    reviews = await seed_review_records(notes, user_id)
 
     INDEX_PATH.write_text(
-        json.dumps({"user_id": EVAL_USER_ID, "notes": notes, "kb_docs": kb_docs},
+        json.dumps({"user_id": user_id, "notes": notes, "kb_docs": kb_docs, "reviews": reviews},
                    ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    print(f"\n✅ 灌库完成：笔记 {len(notes)} 篇 / 知识库 {len(kb_docs)} 篇")
+    target = "评测隔离账号" if user_id == EVAL_USER_ID else f"账号 {user_id}"
+    print(f"\n✅ 灌库完成：笔记 {len(notes)} 篇 / 知识库 {len(kb_docs)} 篇 / 回顾记录 {len(reviews)} 条")
+    print(f"   归属：{target}")
     print(f"   索引已写入 {INDEX_PATH}")
+    if user_id != EVAL_USER_ID:
+        print(f"\n   注意：这批语料现在属于 {user_id}，只有该账号登录可见/可检索；")
+        print("   评测脚本默认用隔离账号，若要复现评测结果需不指定 --user-id 重灌。")
 
 
 if __name__ == "__main__":
     if sys.platform == "win32":
         os.environ.setdefault("PYTHONIOENCODING", "utf-8")
-    asyncio.run(main())
+
+    parser = argparse.ArgumentParser(description="把评测语料灌入向量库与数据库")
+    parser.add_argument("--user-id", default=EVAL_USER_ID,
+                        help="归属账号 uuid（默认评测隔离账号）")
+    parser.add_argument("--list-users", action="store_true",
+                        help="列出可选账号后退出")
+    parser.add_argument("--reset-reviews", action="store_true",
+                        help="只把回顾记录重置为「到期」状态（幂等），不重新灌库")
+    args = parser.parse_args()
+
+    if args.list_users:
+        list_users()
+    elif args.reset_reviews:
+        asyncio.run(reset_reviews_only(args.user_id))
+    else:
+        asyncio.run(main(args.user_id))

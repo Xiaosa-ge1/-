@@ -1,0 +1,682 @@
+{
+  "candidates": [
+    {
+      "id": "q_031",
+      "query": "Q3履约超时事故的复盘文档在哪？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "2023 Q3 OKR 复盘 & Q4 目标对齐"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "2023 Q3 OKR 复盘 & Q4 目标对齐",
+      "notes": "反向生成自《2023 Q3 OKR 复盘 & Q4 目标对齐》"
+    },
+    {
+      "id": "q_032",
+      "query": "星火平台静态资源加载慢该怎么调缓存策略？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "CDN 缓存策略梳理"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "CDN 缓存策略梳理",
+      "notes": "反向生成自《CDN 缓存策略梳理》"
+    },
+    {
+      "id": "q_033",
+      "query": "浏览器怎么判断缓存还能不能用？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "HTTP 缓存机制详解：Cache-Control 与 ETag"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
+      "notes": "反向生成自《HTTP 缓存机制详解：Cache-Control 与 ETag》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_034",
+      "query": "之前那个慢查询为啥走了全表扫描，明明条件字段有值？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "PostgreSQL EXPLAIN 实战笔记"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL EXPLAIN 实战笔记",
+      "notes": "反向生成自《PostgreSQL EXPLAIN 实战笔记》"
+    },
+    {
+      "id": "q_035",
+      "query": "PostgreSQL 执行计划里那些字段都代表啥意思？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+      "notes": "反向生成自《PostgreSQL 官方文档导读：EXPLAIN 输出字段含义》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_036",
+      "query": "PostgreSQL里怎么给查询字段加索引才不会拖慢写入？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑",
+      "notes": "反向生成自《PostgreSQL 索引策略实战：何时建、建什么、怎么避坑》"
+    },
+    {
+      "id": "q_037",
+      "query": "之前那个订单超时的线上事故，根本原因是什么来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "Q3 线上故障复盘：订单超时问题的根因与改进"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "Q3 线上故障复盘：订单超时问题的根因与改进",
+      "notes": "反向生成自《Q3 线上故障复盘：订单超时问题的根因与改进》"
+    },
+    {
+      "id": "q_038",
+      "query": "那本讲人怎么做决定容易犯错的书里，两个思维模式是啥来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "《思考，快与慢》核心概念梳理"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "《思考，快与慢》核心概念梳理",
+      "notes": "反向生成自《《思考，快与慢》核心概念梳理》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_039",
+      "query": "那本讲大脑两种思维模式的书里，提到哪些常见判断错误来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "《思考，快与慢》精读笔记：系统一与系统二的日常博弈"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "《思考，快与慢》精读笔记：系统一与系统二的日常博弈",
+      "notes": "反向生成自《《思考，快与慢》精读笔记：系统一与系统二的日常博弈》"
+    },
+    {
+      "id": "q_040",
+      "query": "主题阅读时怎么用书后面的索引快速找概念？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "主题阅读实践：如何高效利用书籍索引"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "主题阅读实践：如何高效利用书籍索引",
+      "notes": "反向生成自《主题阅读实践：如何高效利用书籍索引》"
+    },
+    {
+      "id": "q_041",
+      "query": "我之前写的那个结合技术事故和认知偏差的复盘方法叫啥来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "从故障复盘到认知复盘：我的双轨学习法实践"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "从故障复盘到认知复盘：我的双轨学习法实践",
+      "notes": "反向生成自《从故障复盘到认知复盘：我的双轨学习法实践》"
+    },
+    {
+      "id": "q_042",
+      "query": "书房旧书处理和一进一出收纳法那篇笔记怎么写的？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "家庭收纳心得：从“囤积症”到“一进一出”"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "家庭收纳心得：从“囤积症”到“一进一出”",
+      "notes": "反向生成自《家庭收纳心得：从“囤积症”到“一进一出”》"
+    },
+    {
+      "id": "q_043",
+      "query": "数据库和书后面的索引有啥根本区别来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "数据库索引 vs 书籍索引：两种“检索结构”的思考"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "数据库索引 vs 书籍索引：两种“检索结构”的思考",
+      "notes": "反向生成自《数据库索引 vs 书籍索引：两种“检索结构”的思考》"
+    },
+    {
+      "id": "q_044",
+      "query": "数据库里没用的字段怎么影响查询速度来着？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "断舍离周记 #3：从衣柜到数据库"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "断舍离周记 #3：从衣柜到数据库",
+      "notes": "反向生成自《断舍离周记 #3：从衣柜到数据库》"
+    },
+    {
+      "id": "q_045",
+      "query": "Kafka、RabbitMQ 和 RocketMQ 该怎么选？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "消息队列选型对比：Kafka / RabbitMQ / RocketMQ"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ",
+      "notes": "反向生成自《消息队列选型对比：Kafka / RabbitMQ / RocketMQ》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_046",
+      "query": "线上出问题后，团队该怎么复盘才有效？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "线上故障复盘的标准流程（Postmortem 模板）"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "线上故障复盘的标准流程（Postmortem 模板）",
+      "notes": "反向生成自《线上故障复盘的标准流程（Postmortem 模板）》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_047",
+      "query": "记账软件里怎么让分类统计更快点？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "记账App选型对比（随手记 vs MoneyWiz）"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "记账App选型对比（随手记 vs MoneyWiz）",
+      "notes": "反向生成自《记账App选型对比（随手记 vs MoneyWiz）》"
+    },
+    {
+      "id": "q_048",
+      "query": "怎么给笔记建个能快速查主题的索引结构？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "读书笔记：《认知天性》与记账系统的交叉启发"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "读书笔记：《认知天性》与记账系统的交叉启发",
+      "notes": "反向生成自《读书笔记：《认知天性》与记账系统的交叉启发》"
+    },
+    {
+      "id": "q_049",
+      "query": "读书时怎么用复述来检验自己真懂没？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "费曼学习法实操记录：复盘 vs 复述"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "费曼学习法实操记录：复盘 vs 复述",
+      "notes": "反向生成自《费曼学习法实操记录：复盘 vs 复述》"
+    },
+    {
+      "id": "q_050",
+      "query": "怎么用教别人的方式学懂一个复杂概念？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "费曼学习法实践指南"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "费曼学习法实践指南",
+      "notes": "反向生成自《费曼学习法实践指南》（知识库文档，测双源检索）"
+    },
+    {
+      "id": "q_051",
+      "query": "兑换历史页查太慢咋办，记得提过用物化视图或缓存？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "需求评审会 - 用户积分体系V2"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "需求评审会 - 用户积分体系V2",
+      "notes": "反向生成自《需求评审会 - 用户积分体系V2》"
+    },
+    {
+      "id": "q_052",
+      "query": "骑车在温榆河绿道摔了之后做了哪些改进措施？",
+      "difficulty": "medium",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "骑行事故后的系统性复盘（附装备改进清单）"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "骑行事故后的系统性复盘（附装备改进清单）",
+      "notes": "反向生成自《骑行事故后的系统性复盘（附装备改进清单）》"
+    },
+    {
+      "id": "q_053",
+      "query": "PostgreSQL 索引那篇别只给我片段，全文发我",
+      "difficulty": "retrieval_detail",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "get_document_detail_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool"
+    },
+    {
+      "id": "q_054",
+      "query": "《CDN 缓存策略梳理》相关的笔记还有哪些",
+      "difficulty": "related",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "get_related_notes_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → get_related_notes_tool"
+    },
+    {
+      "id": "q_055",
+      "query": "《CDN 缓存策略梳理》这篇我复习完了",
+      "difficulty": "mark_reviewed",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "mark_reviewed_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → mark_reviewed_tool"
+    },
+    {
+      "id": "q_056",
+      "query": "《从故障复盘到认知复盘》我只看到摘要，全文给我",
+      "difficulty": "retrieval_detail",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "get_document_detail_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool"
+    },
+    {
+      "id": "q_057",
+      "query": "《思考，快与慢》我记过哪几篇",
+      "difficulty": "multi_source",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "《思考，快与慢》读书碎片",
+        "《思考，快与慢》精读笔记：系统一与系统二的日常博弈"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "《思考，快与慢》读书碎片",
+      "notes": "多来源样本，期望命中 2 篇。期望组 = 标题含书名的 2 篇。正文提及该书但非专记的不算（如《深度整合》《费曼学习法实操记录》）。"
+    },
+    {
+      "id": "q_058",
+      "query": "帮我把今天跟老王对齐的积分体系排期记下来",
+      "difficulty": "create_note",
+      "expected_tool": "create_note_tool",
+      "expected_tool_sequence": [
+        "create_note_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 create_note_tool"
+    },
+    {
+      "id": "q_059",
+      "query": "我那套复盘模板和双轨复盘那篇，都找出来",
+      "difficulty": "multi_source",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "技术复盘模板 & 实例",
+        "从故障复盘到认知复盘：我的双轨学习法实践"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "技术复盘模板 & 实例",
+      "notes": "多来源样本，期望命中 2 篇。期望组 = 语料中唯二讲复盘「方法论」的。其余含「复盘」的 4 篇（Q3 线上故障复盘 / Q3订单超时故障复盘草稿 / 骑行事故复盘 / Q3 OKR 复盘）都是单次事件实例，不回答「方法」，不算。"
+    },
+    {
+      "id": "q_060",
+      "query": "把《CDN 缓存策略梳理》那篇完整内容给我看看",
+      "difficulty": "retrieval_detail",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "get_document_detail_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool"
+    },
+    {
+      "id": "q_061",
+      "query": "以索引为主题的笔记有哪些，都列出来",
+      "difficulty": "multi_source",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "数据库索引 vs 书籍索引：两种“检索结构”的思考",
+        "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑",
+        "主题阅读实践：如何高效利用书籍索引"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "数据库索引 vs 书籍索引：两种“检索结构”的思考",
+      "notes": "多来源样本，期望命中 3 篇。期望组 = 标题含「索引」且正文 ≥250 字的 3 篇。两处排除均已确认：①《碎片：索引问题速记》仅 128 字，短文本向量化天然吃亏，当多来源答案对检索系统不公平；②《PostgreSQL 查询计划深度解析》正文「索引」出现 13 次但主题是 EXPLAIN，不算以索引为主题。"
+    },
+    {
+      "id": "q_062",
+      "query": "断舍离那篇今天回顾过了，帮我标记一下",
+      "difficulty": "mark_reviewed",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "mark_reviewed_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → mark_reviewed_tool"
+    },
+    {
+      "id": "q_063",
+      "query": "记个笔记，标题就叫「消息队列选型待办」",
+      "difficulty": "create_note",
+      "expected_tool": "create_note_tool",
+      "expected_tool_sequence": [
+        "create_note_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 create_note_tool"
+    },
+    {
+      "id": "q_064",
+      "query": "记账相关的笔记都找出来",
+      "difficulty": "multi_source",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool"
+      ],
+      "expected_source_ids": [],
+      "expected_source_titles": [
+        "记账App选型对比（随手记 vs MoneyWiz）",
+        "读书笔记：《认知天性》与记账系统的交叉启发",
+        "5月记账复盘 & 骑行装备清点"
+      ],
+      "should_refuse": false,
+      "ground_truth_title": "记账App选型对比（随手记 vs MoneyWiz）",
+      "notes": "多来源样本，期望命中 3 篇。期望组 = 标题含「记账」的全部 3 篇。"
+    },
+    {
+      "id": "q_065",
+      "query": "跟记账系统那篇思路接近的笔记，帮我找几篇",
+      "difficulty": "related",
+      "expected_tool": "search_knowledge_tool",
+      "expected_tool_sequence": [
+        "search_knowledge_tool",
+        "get_related_notes_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 search_knowledge_tool → get_related_notes_tool"
+    },
+    {
+      "id": "q_066",
+      "query": "这条值得存一下：CDN 缓存命中率低的时候先查 Cache-Control",
+      "difficulty": "create_note",
+      "expected_tool": "create_note_tool",
+      "expected_tool_sequence": [
+        "create_note_tool"
+      ],
+      "expected_source_ids": [],
+      "should_refuse": false,
+      "ground_truth_title": null,
+      "notes": "工具型样本，期望调用链 create_note_tool"
+    }
+  ],
+  "rejected": [],
+  "distractor_candidates_for_review": {
+    "PostgreSQL EXPLAIN 实战笔记": [
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "读书笔记：《认知天性》与记账系统的交叉启发",
+      "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+    ],
+    "CDN 缓存策略梳理": [
+      "HTTP 缓存机制详解：Cache-Control 与 ETag"
+    ],
+    "数据库索引 vs 书籍索引：两种“检索结构”的思考": [
+      "碎片：索引问题速记"
+    ],
+    "费曼学习法实操记录：复盘 vs 复述": [
+      "Q3订单超时故障复盘草稿",
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "2023 Q3 OKR 复盘 & Q4 目标对齐",
+      "从故障复盘到认知复盘：我的双轨学习法实践",
+      "5月记账复盘 & 骑行装备清点",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "Q3 线上故障复盘：订单超时问题的根因与改进",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "主题阅读实践：如何高效利用书籍索引": [
+      "碎片：索引问题速记"
+    ],
+    "需求评审会 - 用户积分体系V2": [],
+    "2023 Q3 OKR 复盘 & Q4 目标对齐": [
+      "读书复盘：《认知设计》第4章",
+      "技术复盘模板 & 实例",
+      "费曼学习法实操记录：复盘 vs 复述",
+      "5月记账复盘 & 骑行装备清点",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "从故障复盘到认知复盘：我的双轨学习法实践": [
+      "读书复盘：《认知设计》第4章",
+      "技术复盘模板 & 实例",
+      "费曼学习法实操记录：复盘 vs 复述",
+      "5月记账复盘 & 骑行装备清点",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "家庭收纳心得：从“囤积症”到“一进一出”": [],
+    "骑行事故后的系统性复盘（附装备改进清单）": [
+      "读书复盘：《认知设计》第4章",
+      "技术复盘模板 & 实例",
+      "费曼学习法实操记录：复盘 vs 复述",
+      "深度整合：用系统思维串联读书方法论",
+      "快速笔记：系统一陷阱",
+      "Q3订单超时故障复盘草稿",
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "2023 Q3 OKR 复盘 & Q4 目标对齐",
+      "从故障复盘到认知复盘：我的双轨学习法实践",
+      "《思考，快与慢》精读笔记：系统一与系统二的日常博弈",
+      "Q3 线上故障复盘：订单超时问题的根因与改进",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "记账App选型对比（随手记 vs MoneyWiz）": [],
+    "断舍离周记 #3：从衣柜到数据库": [],
+    "读书笔记：《认知天性》与记账系统的交叉启发": [
+      "读书复盘：《认知设计》第4章",
+      "PostgreSQL EXPLAIN 实战笔记",
+      "《思考，快与慢》读书碎片",
+      "技术笔记 vs 读书笔记：术语的歧义陷阱",
+      "深度整合：用系统思维串联读书方法论",
+      "快速笔记：系统一陷阱",
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "《思考，快与慢》精读笔记：系统一与系统二的日常博弈"
+    ],
+    "《思考，快与慢》精读笔记：系统一与系统二的日常博弈": [
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "读书笔记：《认知天性》与记账系统的交叉启发",
+      "《思考，快与慢》核心概念梳理"
+    ],
+    "Q3 线上故障复盘：订单超时问题的根因与改进": [
+      "读书复盘：《认知设计》第4章",
+      "技术复盘模板 & 实例",
+      "费曼学习法实操记录：复盘 vs 复述",
+      "5月记账复盘 & 骑行装备清点",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑": [
+      "碎片：索引问题速记",
+      "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+    ],
+    "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义": [
+      "PostgreSQL EXPLAIN 实战笔记",
+      "PostgreSQL 查询计划深度解析：从 EXPLAIN 到性能调优实战",
+      "PostgreSQL 索引策略实战：何时建、建什么、怎么避坑",
+      "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+    ],
+    "HTTP 缓存机制详解：Cache-Control 与 ETag": [
+      "CDN 缓存策略梳理",
+      "HTTP 缓存机制详解：Cache-Control 与 ETag"
+    ],
+    "《思考，快与慢》核心概念梳理": [
+      "《思考，快与慢》读书碎片",
+      "《思考，快与慢》精读笔记：系统一与系统二的日常博弈",
+      "《思考，快与慢》核心概念梳理"
+    ],
+    "费曼学习法实践指南": [],
+    "线上故障复盘的标准流程（Postmortem 模板）": [
+      "读书复盘：《认知设计》第4章",
+      "技术复盘模板 & 实例",
+      "费曼学习法实操记录：复盘 vs 复述",
+      "Q3订单超时故障复盘草稿",
+      "读书笔记：《认知心理学导论》Ch4 复盘",
+      "2023 Q3 OKR 复盘 & Q4 目标对齐",
+      "从故障复盘到认知复盘：我的双轨学习法实践",
+      "5月记账复盘 & 骑行装备清点",
+      "骑行事故后的系统性复盘（附装备改进清单）",
+      "Q3 线上故障复盘：订单超时问题的根因与改进",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "消息队列选型对比：Kafka / RabbitMQ / RocketMQ": []
+  }
+}

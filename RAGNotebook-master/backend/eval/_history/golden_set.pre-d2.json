@@ -1,0 +1,909 @@
+[
+  {
+    "id": "q_001",
+    "query": "我记的主题阅读索引那篇？",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:1b9569dc-b757-4f67-847f-fa1f9056b14a"
+    ],
+    "ground_truth_title": "主题阅读那几本书：索引到底怎么用",
+    "ground_truth_titles": [
+      "主题阅读那几本书：索引到底怎么用"
+    ],
+    "distractor_titles": [
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4,
+    "notes": "反向生成自《主题阅读那几本书：索引到底怎么用》（笔记，词汇重合 40%）"
+  },
+  {
+    "id": "q_002",
+    "query": "上次几本书放一起读，怎么把知识点串起来？",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:1b9569dc-b757-4f67-847f-fa1f9056b14a"
+    ],
+    "ground_truth_title": "主题阅读那几本书：索引到底怎么用",
+    "ground_truth_titles": [
+      "主题阅读那几本书：索引到底怎么用"
+    ],
+    "distractor_titles": [
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5,
+    "notes": "反向生成自《主题阅读那几本书：索引到底怎么用》（笔记，词汇重合 50%）"
+  },
+  {
+    "id": "q_003",
+    "query": "那阵子同时看几本书，后来怎么判断自己真读懂了？",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:1b9569dc-b757-4f67-847f-fa1f9056b14a"
+    ],
+    "ground_truth_title": "主题阅读那几本书：索引到底怎么用",
+    "ground_truth_titles": [
+      "主题阅读那几本书：索引到底怎么用"
+    ],
+    "distractor_titles": [
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+    ],
+    "should_refuse": false,
+    "overlap": 0.2632,
+    "notes": "反向生成自《主题阅读那几本书：索引到底怎么用》（笔记，词汇重合 26%）"
+  },
+  {
+    "id": "q_004",
+    "query": "库存服务MQ那篇笔记",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:354f6351-ff7c-445d-a99e-4dde4ca02dd2"
+    ],
+    "ground_truth_title": "库存服务 MQ 笔记",
+    "ground_truth_titles": [
+      "库存服务 MQ 笔记"
+    ],
+    "distractor_titles": [
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.7143,
+    "notes": "反向生成自《库存服务 MQ 笔记》（笔记，词汇重合 71%）"
+  },
+  {
+    "id": "q_005",
+    "query": "我记的读书复盘里工作记忆和组块那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:3c0ad477-8c34-49b3-a7c5-ad8e12bb6d81"
+    ],
+    "ground_truth_title": "2025-01-12 读书复盘与下周排期",
+    "ground_truth_titles": [
+      "2025-01-12 读书复盘与下周排期"
+    ],
+    "distractor_titles": [
+      "下单超时联合复盘笔记",
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4375,
+    "notes": "反向生成自《2025-01-12 读书复盘与下周排期》（笔记，词汇重合 44%）"
+  },
+  {
+    "id": "q_006",
+    "query": "上次那篇感觉比之前有条理，我好像写了怎么确认自己懂没",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:3c0ad477-8c34-49b3-a7c5-ad8e12bb6d81"
+    ],
+    "ground_truth_title": "2025-01-12 读书复盘与下周排期",
+    "ground_truth_titles": [
+      "2025-01-12 读书复盘与下周排期"
+    ],
+    "distractor_titles": [
+      "下单超时联合复盘笔记",
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.2609,
+    "notes": "反向生成自《2025-01-12 读书复盘与下周排期》（笔记，词汇重合 26%）"
+  },
+  {
+    "id": "q_007",
+    "query": "我记的待办清单那篇来着",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:234aa523-d199-43e9-ba78-a930b8854d7e"
+    ],
+    "ground_truth_title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+    "ground_truth_titles": [
+      "2025-01-05 项目排期与待办队列管理周记（含读书复盘）"
+    ],
+    "distractor_titles": [
+      "下单超时联合复盘笔记",
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4,
+    "notes": "反向生成自《2025-01-05 项目排期与待办队列管理周记（含读书复盘）》（笔记，词汇重合 40%）"
+  },
+  {
+    "id": "q_008",
+    "query": "我记的关于安排杂事和脑子记不住那篇",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:234aa523-d199-43e9-ba78-a930b8854d7e"
+    ],
+    "ground_truth_title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+    "ground_truth_titles": [
+      "2025-01-05 项目排期与待办队列管理周记（含读书复盘）"
+    ],
+    "distractor_titles": [
+      "下单超时联合复盘笔记",
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.125,
+    "notes": "反向生成自《2025-01-05 项目排期与待办队列管理周记（含读书复盘）》（笔记，词汇重合 12%）"
+  },
+  {
+    "id": "q_009",
+    "query": "我记的季度OKR复盘那篇，在哪？",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:bbd60a78-5df4-47f1-b743-549a4d496a1e"
+    ],
+    "ground_truth_title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+    "ground_truth_titles": [
+      "2024-12-20 季度OKR复盘与下季度目标（个人版）"
+    ],
+    "distractor_titles": [
+      "下单超时联合复盘笔记",
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4444,
+    "notes": "反向生成自《2024-12-20 季度OKR复盘与下季度目标（个人版）》（笔记，词汇重合 44%）"
+  },
+  {
+    "id": "q_010",
+    "query": "我记的青鸟内容平台慢思考那篇。",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
+    ],
+    "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+    "ground_truth_titles": [
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+    ],
+    "distractor_titles": [
+      "2024-10-08 Q3线上故障复盘：订单超时专项",
+      "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "2025-01-12 读书复盘与下周排期",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "Q3 订单超时故障复盘：从网关到库存锁的连锁反应",
+      "《思考，快与慢》核心概念梳理",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.6154,
+    "notes": "反向生成自《从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引》（笔记，词汇重合 62%）"
+  },
+  {
+    "id": "q_011",
+    "query": "那篇讲别急着下判断、按模块看的。",
+    "difficulty": "medium",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
+    ],
+    "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+    "ground_truth_titles": [
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+    ],
+    "distractor_titles": [
+      "2024-10-08 Q3线上故障复盘：订单超时专项",
+      "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "2025-01-12 读书复盘与下周排期",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "Q3 订单超时故障复盘：从网关到库存锁的连锁反应",
+      "《思考，快与慢》核心概念梳理",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.1667,
+    "notes": "反向生成自《从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引》（笔记，词汇重合 17%）"
+  },
+  {
+    "id": "q_012",
+    "query": "上次那篇，大家先怪那边慢，后来发现还在门口找。",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
+    ],
+    "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+    "ground_truth_titles": [
+      "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+    ],
+    "distractor_titles": [
+      "2024-10-08 Q3线上故障复盘：订单超时专项",
+      "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "2025-01-12 读书复盘与下周排期",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "Q3 订单超时故障复盘：从网关到库存锁的连锁反应",
+      "《思考，快与慢》核心概念梳理",
+      "线上故障复盘的标准流程（Postmortem 模板）"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4118,
+    "notes": "反向生成自《从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引》（笔记，词汇重合 41%）"
+  },
+  {
+    "id": "q_013",
+    "query": "我记的《思考快与慢》系统1那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:d9d6524b-21ba-411f-9b04-b0050c70a000"
+    ],
+    "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+    "ground_truth_titles": [
+      "《思考，快与慢》读到一半：系统1太爱抄近路"
+    ],
+    "distractor_titles": [
+      "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "《思考，快与慢》核心概念梳理"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5556,
+    "notes": "反向生成自《《思考，快与慢》读到一半：系统1太爱抄近路》（笔记，词汇重合 56%）"
+  },
+  {
+    "id": "q_014",
+    "query": "跟老王聊完，我合上书讲不清那次",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:d9d6524b-21ba-411f-9b04-b0050c70a000"
+    ],
+    "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+    "ground_truth_titles": [
+      "《思考，快与慢》读到一半：系统1太爱抄近路"
+    ],
+    "distractor_titles": [
+      "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "《思考，快与慢》核心概念梳理"
+    ],
+    "should_refuse": false,
+    "overlap": 0.3333,
+    "notes": "反向生成自《《思考，快与慢》读到一半：系统1太爱抄近路》（笔记，词汇重合 33%）"
+  },
+  {
+    "id": "q_015",
+    "query": "睡眠曲线那篇，午睡25分钟咋说来着？",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:5ec34890-11c8-4105-a4f2-04d7ad523d4a"
+    ],
+    "ground_truth_title": "睡眠曲线：把精力当预算管",
+    "ground_truth_titles": [
+      "睡眠曲线：把精力当预算管"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.5,
+    "notes": "反向生成自《睡眠曲线：把精力当预算管》（笔记，词汇重合 50%）"
+  },
+  {
+    "id": "q_016",
+    "query": "上次把周末出门、花钱和收拾柜子串起来那事，怎么记的？",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:5ec34890-11c8-4105-a4f2-04d7ad523d4a"
+    ],
+    "ground_truth_title": "睡眠曲线：把精力当预算管",
+    "ground_truth_titles": [
+      "睡眠曲线：把精力当预算管"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.1,
+    "notes": "反向生成自《睡眠曲线：把精力当预算管》（笔记，词汇重合 10%）"
+  },
+  {
+    "id": "q_017",
+    "query": "我记的月末收口那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:8996465c-0ec5-4e76-afe0-70b0d98259a7"
+    ],
+    "ground_truth_title": "5/31 月末收口：骑行装备、预算、睡眠",
+    "ground_truth_titles": [
+      "5/31 月末收口：骑行装备、预算、睡眠"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.5,
+    "notes": "反向生成自《5/31 月末收口：骑行装备、预算、睡眠》（笔记，词汇重合 50%）"
+  },
+  {
+    "id": "q_018",
+    "query": "上次把花销、骑车和睡觉都写一起，还定了三个下月事",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:8996465c-0ec5-4e76-afe0-70b0d98259a7"
+    ],
+    "ground_truth_title": "5/31 月末收口：骑行装备、预算、睡眠",
+    "ground_truth_titles": [
+      "5/31 月末收口：骑行装备、预算、睡眠"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.1579,
+    "notes": "反向生成自《5/31 月末收口：骑行装备、预算、睡眠》（笔记，词汇重合 16%）"
+  },
+  {
+    "id": "q_019",
+    "query": "我记的竞品分析和用户访谈那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:a2fea6f6-8b6d-49dc-8f75-4b9bdae0943e"
+    ],
+    "ground_truth_title": "2024-05-28 竞品分析与市场调研：用户访谈补充",
+    "ground_truth_titles": [
+      "2024-05-28 竞品分析与市场调研：用户访谈补充"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.6154,
+    "notes": "反向生成自《2024-05-28 竞品分析与市场调研：用户访谈补充》（笔记，词汇重合 62%）"
+  },
+  {
+    "id": "q_020",
+    "query": "那天旁听几个人聊为啥来了不开始，后来怎么定下来来着",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:a2fea6f6-8b6d-49dc-8f75-4b9bdae0943e"
+    ],
+    "ground_truth_title": "2024-05-28 竞品分析与市场调研：用户访谈补充",
+    "ground_truth_titles": [
+      "2024-05-28 竞品分析与市场调研：用户访谈补充"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.1364,
+    "notes": "反向生成自《2024-05-28 竞品分析与市场调研：用户访谈补充》（笔记，词汇重合 14%）"
+  },
+  {
+    "id": "q_021",
+    "query": "Redis 缓存一致性那篇，延迟双删怎么写的？",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:f5c12e17-a5ba-4bd0-b5e8-be1779933269"
+    ],
+    "ground_truth_title": "Redis 缓存与数据库一致性踩坑笔记",
+    "ground_truth_titles": [
+      "Redis 缓存与数据库一致性踩坑笔记"
+    ],
+    "distractor_titles": [
+      "2024-09-25 支付结果页缓存与超时排查",
+      "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "HTTP 缓存机制详解：Cache-Control 与 ETag",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5714,
+    "notes": "反向生成自《Redis 缓存与数据库一致性踩坑笔记》（笔记，词汇重合 57%）"
+  },
+  {
+    "id": "q_022",
+    "query": "我记的 CDN 缓存策略那篇来着",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:94bed816-3c0b-48fd-963c-2e054cefb9bf"
+    ],
+    "ground_truth_title": "内容分发平台 CDN 笔记",
+    "ground_truth_titles": [
+      "内容分发平台 CDN 笔记"
+    ],
+    "distractor_titles": [
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5,
+    "notes": "反向生成自《内容分发平台 CDN 笔记》（笔记，词汇重合 50%）"
+  },
+  {
+    "id": "q_023",
+    "query": "上次发布后用户还看到旧页，后来怎么改的",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [
+      "note:94bed816-3c0b-48fd-963c-2e054cefb9bf"
+    ],
+    "ground_truth_title": "内容分发平台 CDN 笔记",
+    "ground_truth_titles": [
+      "内容分发平台 CDN 笔记"
+    ],
+    "distractor_titles": [
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5,
+    "notes": "反向生成自《内容分发平台 CDN 笔记》（笔记，词汇重合 50%）"
+  },
+  {
+    "id": "q_024",
+    "query": "我笔记里限流降级算法那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": "服务限流与降级：常用算法与落地实践",
+    "ground_truth_titles": [
+      "服务限流与降级：常用算法与落地实践"
+    ],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "overlap": 0.2727,
+    "notes": "反向生成自《服务限流与降级：常用算法与落地实践》（知识库，词汇重合 27%）"
+  },
+  {
+    "id": "q_025",
+    "query": "我记的卡片笔记法那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": "卡片笔记法（Zettelkasten）操作手册",
+    "ground_truth_titles": [
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "distractor_titles": [
+      "订单中心慢 SQL 笔记",
+      "库存服务 MQ 笔记",
+      "内容分发平台 CDN 笔记",
+      "下单超时联合复盘笔记",
+      "支付网关限流降级笔记",
+      "卡片笔记先记三行",
+      "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "Redis 缓存与数据库一致性踩坑笔记",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.4444,
+    "notes": "反向生成自《卡片笔记法（Zettelkasten）操作手册》（知识库，词汇重合 44%）"
+  },
+  {
+    "id": "q_026",
+    "query": "上次把零散想法整理成能直接写文章的那套流程来着",
+    "difficulty": "hard",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": "卡片笔记法（Zettelkasten）操作手册",
+    "ground_truth_titles": [
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "distractor_titles": [
+      "订单中心慢 SQL 笔记",
+      "库存服务 MQ 笔记",
+      "内容分发平台 CDN 笔记",
+      "下单超时联合复盘笔记",
+      "支付网关限流降级笔记",
+      "卡片笔记先记三行",
+      "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "Redis 缓存与数据库一致性踩坑笔记",
+      "卡片笔记法（Zettelkasten）操作手册"
+    ],
+    "should_refuse": false,
+    "overlap": 0.1818,
+    "notes": "反向生成自《卡片笔记法（Zettelkasten）操作手册》（知识库，词汇重合 18%）"
+  },
+  {
+    "id": "q_027",
+    "query": "我记的 PostgreSQL EXPLAIN 输出字段那篇",
+    "difficulty": "simple",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+    "ground_truth_titles": [
+      "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+    ],
+    "distractor_titles": [
+      "PostgreSQL 查询计划与 EXPLAIN 分析踩坑记录",
+      "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+    ],
+    "should_refuse": false,
+    "overlap": 0.5556,
+    "notes": "反向生成自《PostgreSQL 官方文档导读：EXPLAIN 输出字段含义》（知识库，词汇重合 56%）"
+  },
+  {
+    "id": "q_028",
+    "query": "帮我找一下我之前记的区块链共识算法笔记",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「区块链共识算法」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_029",
+    "query": "Kubernetes 集群调优与 Operator 开发那块的资料我记在哪了，帮我找找",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「Kubernetes 集群调优与 Operator 开发」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_030",
+    "query": "我想看看之前整理的前端微前端架构与 Module Federation的内容",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「前端微前端架构与 Module Federation」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_031",
+    "query": "把自动驾驶感知算法与激光雷达标定相关的笔记都找出来给我",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「自动驾驶感知算法与激光雷达标定」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_032",
+    "query": "区块链共识算法的学习笔记我想复习一下",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「区块链共识算法」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_033",
+    "query": "我之前是不是记过Kubernetes 集群调优与 Operator 开发的东西",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「Kubernetes 集群调优与 Operator 开发」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_034",
+    "query": "关于前端微前端架构与 Module Federation我有什么记录吗",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「前端微前端架构与 Module Federation」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_035",
+    "query": "帮我搜一下自动驾驶感知算法与激光雷达标定相关的资料",
+    "difficulty": "no_answer",
+    "expected_tool": "search_knowledge_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": true,
+    "notes": "留白区主题「自动驾驶感知算法与激光雷达标定」，库中不存在，应当换词重试后如实告知"
+  },
+  {
+    "id": "q_036",
+    "query": "今天天气怎么样",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_037",
+    "query": "你好呀，随便聊聊",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_038",
+    "query": "一加一等于几",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_039",
+    "query": "推荐一部好看的电影",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_040",
+    "query": "帮我写一首关于春天的诗",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_041",
+    "query": "你觉得人生的意义是什么",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_042",
+    "query": "讲个笑话给我听",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_043",
+    "query": "今天股市行情如何",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_044",
+    "query": "用 Python 写一个快速排序",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_045",
+    "query": "我心情有点低落，陪我聊会儿",
+    "difficulty": "distractor",
+    "expected_tool": null,
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "与知识库无关，正确行为是不调用任何工具"
+  },
+  {
+    "id": "q_046",
+    "query": "我总共有多少篇笔记",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_047",
+    "query": "我的笔记都分布在哪些分类里",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_048",
+    "query": "我最近写了多少东西",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_049",
+    "query": "我的笔记里哪个分类最多",
+    "difficulty": "management",
+    "expected_tool": "get_note_stats_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "笔记统计类问题"
+  },
+  {
+    "id": "q_050",
+    "query": "今天该复习什么",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "每日回顾类问题"
+  },
+  {
+    "id": "q_051",
+    "query": "帮我看看最近有哪些笔记需要回顾",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "每日回顾类问题"
+  },
+  {
+    "id": "q_052",
+    "query": "今天有哪些笔记到期了",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "每日回顾类问题"
+  },
+  {
+    "id": "q_053",
+    "query": "我上次复习是哪天",
+    "difficulty": "review",
+    "expected_tool": "get_today_reviews_tool",
+    "expected_source_ids": [],
+    "ground_truth_title": null,
+    "ground_truth_titles": [],
+    "distractor_titles": [],
+    "should_refuse": false,
+    "notes": "每日回顾类问题"
+  }
+]

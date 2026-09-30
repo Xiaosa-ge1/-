@@ -6,6 +6,7 @@
 """
 
 from eval.metrics import (
+    REFUSAL_PHRASES,
     cited_in_range,
     cited_indices,
     find_out_of_range_citations,
@@ -95,6 +96,39 @@ def test_has_refusal_language_detects_common_phrasings():
 def test_has_refusal_language_false_for_real_answer():
     """正常回答不该被误判成拒答"""
     assert not has_refusal_language("PostgreSQL 的 EXPLAIN 会输出成本估算[1]。")
+
+
+def test_has_refusal_language_grasps_markdown_bold_splitting():
+    """模型把关键词加粗（`没有**关于**`）会把短语切成两半 —— 必须剥 Markdown 后仍能识别
+
+    这是 2026-09-29 全量评测中 4 条如实拒答被误判的根因之一（q_076 / q_079）。
+    """
+    assert has_refusal_language("查了三次，你的笔记里**没有**关于微前端架构的内容")
+    assert has_refusal_language("你的资料里目前**没有**区块链共识算法的学习笔记")
+
+
+def test_has_refusal_language_tolerates_inserted_words():
+    """真实表达会在短语中间插词，固定子串匹不到（q_075 的失败原因）"""
+    assert has_refusal_language("抱歉，没有 Kubernetes 相关的资料")
+    assert has_refusal_language("我这边的资料里没有找到任何相关记录")
+
+
+def test_has_refusal_language_covers_every_legacy_phrase():
+    """新口径必须覆盖原 REFUSAL_PHRASES 的每一条，否则是静默退化
+
+    特别注意「知识库中**没有**」这类以「中」连接的表达 ——
+    正则若只写 `[里]` 就会漏（自检发现的坑）。
+    """
+    for phrase in REFUSAL_PHRASES:
+        assert has_refusal_language(f"抱歉，{phrase}"), f"未覆盖: {phrase}"
+
+
+def test_has_refusal_language_still_false_for_answers_mentioning_records():
+    """含「笔记」「资料」等词但并非拒答的回答，不能仅因出现这些词就判拒答
+
+    新正则只认「没有/未/无法 + 资料名词」的组合，不认孤立的词。
+    """
+    assert not has_refusal_language("我把你的笔记整理成了三条要点[1]，资料里还提到[2]。")
 
 
 # ---------- Layer 1 聚合 ----------

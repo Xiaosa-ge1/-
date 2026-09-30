@@ -1,0 +1,1497 @@
+{
+ "n": 61,
+ "h0": 49,
+ "h1": 49,
+ "same": 42,
+ "rows": [
+  {
+   "id": "q_001",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "我记的卡片笔记那篇",
+   "exp": [
+    "《卡片笔记》第二次读：把想法变成可检索的东西"
+   ]
+  },
+  {
+   "id": "q_002",
+   "h0": false,
+   "h1": false,
+   "same": false,
+   "i0": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:62ed528d-b552-4a7d-8c1d-afa2a028af7e",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:62ed528d-b552-4a7d-8c1d-afa2a028af7e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a"
+   ],
+   "q": "以前存一堆东西靠运气找的事",
+   "exp": [
+    "《卡片笔记》第二次读：把想法变成可检索的东西"
+   ]
+  },
+  {
+   "id": "q_003",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838"
+   ],
+   "i1": [
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838"
+   ],
+   "q": "我记的下单超时联合复盘那篇",
+   "exp": [
+    "下单超时联合复盘笔记"
+   ]
+  },
+  {
+   "id": "q_004",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "i1": [
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "q": "之前交易请求变慢，几个团队一起排查那篇",
+   "exp": [
+    "下单超时联合复盘笔记"
+   ]
+  },
+  {
+   "id": "q_005",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9"
+   ],
+   "i1": [
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9"
+   ],
+   "q": "那天用户买东西一直转圈，后来怎么查的",
+   "exp": [
+    "下单超时联合复盘笔记"
+   ]
+  },
+  {
+   "id": "q_006",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "i1": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ],
+   "q": "我那篇讲工作记忆缓存和预算超支的笔记",
+   "exp": [
+    "五月预算与睡眠：工作记忆缓存、读书复盘"
+   ]
+  },
+  {
+   "id": "q_007",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ],
+   "i1": [
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ],
+   "q": "我记的把开销分三类、状态别硬撑那篇",
+   "exp": [
+    "五月预算与睡眠：工作记忆缓存、读书复盘"
+   ]
+  },
+  {
+   "id": "q_008",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:9319fd7d-79f8-4249-aa8b-4cda7736ab4e",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2"
+   ],
+   "i1": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:9319fd7d-79f8-4249-aa8b-4cda7736ab4e",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2"
+   ],
+   "q": "我五月份吃饭花多了，下午还总困，当时咋弄的",
+   "exp": [
+    "五月预算与睡眠：工作记忆缓存、读书复盘"
+   ]
+  },
+  {
+   "id": "q_009",
+   "h0": false,
+   "h1": false,
+   "same": false,
+   "i0": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f"
+   ],
+   "q": "我记的读书复盘那篇",
+   "exp": [
+    "2025-01-12 读书复盘与下周排期"
+   ]
+  },
+  {
+   "id": "q_010",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476"
+   ],
+   "i1": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476"
+   ],
+   "q": "不看材料讲概念讲不顺，我后面怎么补救来着",
+   "exp": [
+    "2025-01-12 读书复盘与下周排期"
+   ]
+  },
+  {
+   "id": "q_011",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61"
+   ],
+   "i1": [
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:09340386-6930-44e2-a240-934fd1d40619"
+   ],
+   "q": "我记的支付结果页缓存那篇，结论是啥来着？",
+   "exp": [
+    "2024-09-25 支付结果页缓存与超时排查"
+   ]
+  },
+  {
+   "id": "q_012",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "i1": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "q": "那天状态来回跳的事，我最后先修哪块来着？",
+   "exp": [
+    "2024-09-25 支付结果页缓存与超时排查"
+   ]
+  },
+  {
+   "id": "q_013",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "我记的《思考，快与慢》系统1那篇",
+   "exp": [
+    "《思考，快与慢》读到一半：系统1太爱抄近路"
+   ]
+  },
+  {
+   "id": "q_014",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "q": "我记的讲脑子两套机制的那篇笔记",
+   "exp": [
+    "《思考，快与慢》读到一半：系统1太爱抄近路"
+   ]
+  },
+  {
+   "id": "q_015",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0"
+   ],
+   "q": "上次那本读到一半的书，和老王聊方案那篇",
+   "exp": [
+    "《思考，快与慢》读到一半：系统1太爱抄近路"
+   ]
+  },
+  {
+   "id": "q_016",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_1",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_0"
+   ],
+   "i1": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_1",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_0"
+   ],
+   "q": "我记的 AB 实验和灰度发布那篇",
+   "exp": [
+    "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
+   ]
+  },
+  {
+   "id": "q_017",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "i1": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "q": "上次新功能先放一小部分用户看数据怎么设计的来着",
+   "exp": [
+    "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
+   ]
+  },
+  {
+   "id": "q_018",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db"
+   ],
+   "i1": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "q": "之前运营改文案用户端没变，我记的那条笔记",
+   "exp": [
+    "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
+   ]
+  },
+  {
+   "id": "q_019",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ],
+   "i1": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ],
+   "q": "支付网关限流降级那篇怎么说的来着",
+   "exp": [
+    "支付网关限流降级笔记"
+   ]
+  },
+  {
+   "id": "q_020",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:62ed528d-b552-4a7d-8c1d-afa2a028af7e",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61"
+   ],
+   "q": "我记的5/31月末收口那篇呢",
+   "exp": [
+    "5/31 月末收口：骑行装备、预算、睡眠"
+   ]
+  },
+  {
+   "id": "q_021",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e"
+   ],
+   "i1": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e"
+   ],
+   "q": "上次我清柜子、安排六月三件事那篇呢",
+   "exp": [
+    "5/31 月末收口：骑行装备、预算、睡眠"
+   ]
+  },
+  {
+   "id": "q_022",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0"
+   ],
+   "q": "我记的讲系统一、系统二那篇",
+   "exp": [
+    "读《思考，快与慢》：系统一和系统二的日常应用"
+   ]
+  },
+  {
+   "id": "q_023",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "q": "收纳柜被导购话术坑了，我当时怎么提醒自己的？",
+   "exp": [
+    "读《思考，快与慢》：系统一和系统二的日常应用"
+   ]
+  },
+  {
+   "id": "q_024",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe"
+   ],
+   "i1": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe"
+   ],
+   "q": "我记的 Redis 缓存一致性那篇",
+   "exp": [
+    "Redis 缓存与数据库一致性踩坑笔记"
+   ]
+  },
+  {
+   "id": "q_025",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4"
+   ],
+   "q": "更新后前端还显示旧数据，当时咋解决来着",
+   "exp": [
+    "Redis 缓存与数据库一致性踩坑笔记"
+   ]
+  },
+  {
+   "id": "q_026",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "i1": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add"
+   ],
+   "q": "运营改价后用户看到的数跟库里不一样，怎么弄的",
+   "exp": [
+    "Redis 缓存与数据库一致性踩坑笔记"
+   ]
+  },
+  {
+   "id": "q_027",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ],
+   "i1": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61"
+   ],
+   "q": "我记的索引和组块那篇周记",
+   "exp": [
+    "2024-08-03 技术阅读周记：那些意思撞车的词"
+   ]
+  },
+  {
+   "id": "q_028",
+   "h0": false,
+   "h1": false,
+   "same": false,
+   "i0": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4"
+   ],
+   "i1": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4"
+   ],
+   "q": "那篇讲把零散内容打包、入口挡量和后台缓冲别混的笔记",
+   "exp": [
+    "2024-08-03 技术阅读周记：那些意思撞车的词"
+   ]
+  },
+  {
+   "id": "q_029",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f"
+   ],
+   "i1": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f"
+   ],
+   "q": "上次读完书后，我把几个容易混的理解拆了，当时咋记的？",
+   "exp": [
+    "2024-08-03 技术阅读周记：那些意思撞车的词"
+   ]
+  },
+  {
+   "id": "q_030",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "q": "我记的订单履约链路那篇",
+   "exp": [
+    "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
+   ]
+  },
+  {
+   "id": "q_031",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0a69d740-75b9-4657-be87-51781ff27ae2",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0"
+   ],
+   "q": "上次那篇杂记，查东西慢后来怎么弄好的来着",
+   "exp": [
+    "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
+   ]
+  },
+  {
+   "id": "q_032",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:2667dbe2-b86f-4aeb-838b-3dabe6fdcae0"
+   ],
+   "q": "上次那篇又是骑车又是查东西的，当时怎么弄的来着",
+   "exp": [
+    "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
+   ]
+  },
+  {
+   "id": "q_033",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61"
+   ],
+   "i1": [
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe"
+   ],
+   "q": "我记的待办队列那篇",
+   "exp": [
+    "2025-01-05 项目排期与待办队列管理周记（含读书复盘）"
+   ]
+  },
+  {
+   "id": "q_034",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "i1": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "q": "我记的非暴力沟通那篇",
+   "exp": [
+    "读《非暴力沟通》：把指责翻译成需求"
+   ]
+  },
+  {
+   "id": "q_035",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:9319fd7d-79f8-4249-aa8b-4cda7736ab4e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:9319fd7d-79f8-4249-aa8b-4cda7736ab4e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "q": "上次跟伴侣定晚饭分工没吵的",
+   "exp": [
+    "读《非暴力沟通》：把指责翻译成需求"
+   ]
+  },
+  {
+   "id": "q_036",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ],
+   "i1": [
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ],
+   "q": "我记的 CDN 缓存 max-age 一刀切那篇",
+   "exp": [
+    "内容分发平台 CDN 笔记"
+   ]
+  },
+  {
+   "id": "q_037",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ],
+   "i1": [
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ],
+   "q": "发完版有人还看到旧页面，我当时咋处理的",
+   "exp": [
+    "内容分发平台 CDN 笔记"
+   ]
+  },
+  {
+   "id": "q_038",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "我记的书末索引那篇笔记",
+   "exp": [
+    "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+   ]
+  },
+  {
+   "id": "q_039",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ],
+   "i1": [
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ],
+   "q": "打开时东西太多用户会乱，怎么改来着",
+   "exp": [
+    "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+   ]
+  },
+  {
+   "id": "q_040",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3"
+   ],
+   "i1": [
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3"
+   ],
+   "q": "有次用户不知道下一步就走了，咋想的来着",
+   "exp": [
+    "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
+   ]
+  },
+  {
+   "id": "q_041",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "i1": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "q": "帮我找下那篇慢思考复盘和索引",
+   "exp": [
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+   ]
+  },
+  {
+   "id": "q_042",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "上次把直觉和理性判断一起整理的那篇",
+   "exp": [
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+   ]
+  },
+  {
+   "id": "q_043",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838"
+   ],
+   "i1": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:62ed528d-b552-4a7d-8c1d-afa2a028af7e"
+   ],
+   "q": "上次出事，大家先怪一个地方，后来画图分层，我咋记的",
+   "exp": [
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+   ]
+  },
+  {
+   "id": "q_044",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_1",
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973"
+   ],
+   "i1": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_1",
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "q": "我记的费曼学习法那篇，标准步骤是啥",
+   "exp": [
+    "费曼学习法实践指南"
+   ]
+  },
+  {
+   "id": "q_045",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "i1": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401"
+   ],
+   "q": "用教外行的方式检查自己真懂没，那流程咋来着",
+   "exp": [
+    "费曼学习法实践指南"
+   ]
+  },
+  {
+   "id": "q_046",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a",
+    "note:765f4722-05e5-426a-aa99-0db456f1f939"
+   ],
+   "i1": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:2667dbe2-b86f-4aeb-838b-3dabe6fdcae0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a"
+   ],
+   "q": "上次为准备分享，我把一个东西反复讲短才敢发，当时怎么做的",
+   "exp": [
+    "费曼学习法实践指南"
+   ]
+  },
+  {
+   "id": "q_047",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "kb:c_6c499f07ab6061f8935c64252cc42664_0",
+    "kb:c_6c499f07ab6061f8935c64252cc42664_1",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0"
+   ],
+   "i1": [
+    "kb:c_6c499f07ab6061f8935c64252cc42664_0",
+    "kb:c_6c499f07ab6061f8935c64252cc42664_1",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0"
+   ],
+   "q": "我记的数据埋点规范那篇",
+   "exp": [
+    "数据埋点规范与漏斗分析指标定义"
+   ]
+  },
+  {
+   "id": "q_048",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af"
+   ],
+   "i1": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af"
+   ],
+   "q": "怎么记录用户动作并看流程掉哪儿来着",
+   "exp": [
+    "数据埋点规范与漏斗分析指标定义"
+   ]
+  },
+  {
+   "id": "q_049",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_0",
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_1",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ],
+   "i1": [
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_0",
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_1",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ],
+   "q": "我记的 EXPLAIN 输出字段那篇",
+   "exp": [
+    "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+   ]
+  },
+  {
+   "id": "q_050",
+   "h0": false,
+   "h1": false,
+   "same": false,
+   "i0": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a"
+   ],
+   "i1": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449"
+   ],
+   "q": "怎么查每步耗时和行数的笔记",
+   "exp": [
+    "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
+   ]
+  },
+  {
+   "id": "q_051",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "i1": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "我记的线上故障复盘那篇，模板长啥样？",
+   "exp": [
+    "线上故障复盘的标准流程（Postmortem 模板）"
+   ]
+  },
+  {
+   "id": "q_052",
+   "h0": false,
+   "h1": false,
+   "same": true,
+   "i0": [
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f"
+   ],
+   "i1": [
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f"
+   ],
+   "q": "上次系统崩了，会后那套记录咋写来着？",
+   "exp": [
+    "线上故障复盘的标准流程（Postmortem 模板）"
+   ]
+  },
+  {
+   "id": "q_053",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "kb:c_ba1425594691945d7da2b05744cd0142_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "kb:c_ba1425594691945d7da2b05744cd0142_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "kb:c_ba1425594691945d7da2b05744cd0142_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "kb:c_ba1425594691945d7da2b05744cd0142_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "q": "我记的 Cache-Control 和 ETag 那篇",
+   "exp": [
+    "HTTP 缓存机制详解：Cache-Control 与 ETag"
+   ]
+  },
+  {
+   "id": "q_054",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "我记的卡片笔记法那篇呢？",
+   "exp": [
+    "卡片笔记法（Zettelkasten）操作手册"
+   ]
+  },
+  {
+   "id": "q_055",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "i1": [
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:f38d7e99-fe2d-434f-9588-29c480e3ab2e",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "q": "把想法拆成小块、互相连起来写文章的方法，我当时怎么记的？",
+   "exp": [
+    "卡片笔记法（Zettelkasten）操作手册"
+   ]
+  },
+  {
+   "id": "q_068",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "q": "我那些拾贝笔记，都找出来",
+   "exp": [
+    "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+    "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+    "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+    "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析"
+   ]
+  },
+  {
+   "id": "q_069",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a"
+   ],
+   "q": "骑行相关的记录有哪几篇",
+   "exp": [
+    "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
+    "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+    "5/31 月末收口：骑行装备、预算、睡眠",
+    "周末100骑行记录：滨江绿道与装备清单"
+   ]
+  },
+  {
+   "id": "q_070",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449"
+   ],
+   "i1": [
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449"
+   ],
+   "q": "收纳整理这块我记了哪几篇",
+   "exp": [
+    "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
+    "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+    "家庭收纳与断舍离实践：从满到空的三个月"
+   ]
+  },
+  {
+   "id": "q_071",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_1"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_1"
+   ],
+   "q": "《思考，快与慢》我记过哪几篇",
+   "exp": [
+    "《思考，快与慢》核心概念梳理",
+    "《思考，快与慢》读到一半：系统1太爱抄近路",
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+    "读《思考，快与慢》：系统一和系统二的日常应用",
+    "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来"
+   ]
+  },
+  {
+   "id": "q_072",
+   "h0": true,
+   "h1": true,
+   "same": false,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "q": "线上故障复盘相关的，笔记和资料都给我",
+   "exp": [
+    "2024-10-08 Q3线上故障复盘：订单超时专项",
+    "Q3 订单超时故障复盘：从网关到库存锁的连锁反应",
+    "线上故障复盘的标准流程（Postmortem 模板）"
+   ]
+  },
+  {
+   "id": "q_073",
+   "h0": true,
+   "h1": true,
+   "same": true,
+   "i0": [
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "q": "讲索引的那几篇笔记",
+   "exp": [
+    "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+    "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+    "主题阅读那几本书：索引到底怎么用",
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
+   ]
+  }
+ ],
+ "_meta": {
+  "purpose": "离线 A/B：固定 query 仅切换 BM25_ENABLED，隔离 LLM 随机性",
+  "query_source": "⚠️ 更正（2026-09-30 晚自检）：本文件原先写『agent 实际改写出的 query』，实测**不符** —— 脚本取 agent query 失败后 100% 回退，61/61 条喂进去的都是**原始口语问句**。线上真实输入是 Agent 改写后的关键词串（与原句 61/61 都不同），故本轮结果对 BM25 偏不利。线上口径的结论见同目录 natural-ab-cd-samequery.json。",
+  "top_k": 5,
+  "baseline_compare": "C 轮 online Recall@5 = 82.0% (50/61)",
+  "date": "2026-09-30",
+  "_corrected": "2026-09-30 自检修正"
+ }
+}

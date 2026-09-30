@@ -11,28 +11,125 @@ Layer 2 裁判：判断引用是否真的被来源支撑
 某轮 30 条样本里刷出 30 条虚假「编造编号」，把引用支持率从 79% 压到 47%。
 所以 fabricated 由 metrics.find_out_of_range_citations 独立计算。
 
-裁判用与生产相同的模型（qwen3-max）。已知局限：同一模型既当运动员又当裁判，
-会偏宽容；所以本层结果是「上界估计」，报告中必须如实说明。
+裁判**与生产模型异源**（默认 `deepseek-v4.1-flash`，见 `eval-plan.md` §1）：
+若裁判用生产模型，等于既当运动员又当裁判，结果只能是偏宽容的上界估计。
+模型由 `build_judge_model()` 独立构造，读 `JUDGE_*` 配置，与 `CHAT_*` 完全分离。
 """
 
 import json
+import os
 import re
 
 JUDGE_JSON_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
 
-# 单条来源送入裁判的正文上限，避免超长 prompt 拖慢判定
+# 单条来源送入裁判的正文上限（**snippet 版**口径）。
+# ⚠️ `snippet` 在 source_formatter.py:201 就被 SNIPPET_MAX_LENGTH=200 截过，
+# 因此这个 600 实际上只能拿到 200 字 —— 见下 FULL_TEXT_MAX_LENGTH 的修正。
 SOURCE_MAX_LENGTH = 600
 
+# 取全文后送入裁判的正文上限（**全文版**口径）。
+# 笔记是整篇存储、可达 2000+ 字；裁判要判断「这句话在原文里有没有出处」，
+# 原文就该是全文，而不是「模型当时恰好被喂了哪一段片段」。
+# 仍设上限，避免单篇过长 × 多条来源把 prompt 撑爆。实测语料最长 2014 字，3000 足够覆盖。
+FULL_TEXT_MAX_LENGTH = 3000
 
-def build_judge_prompt(query: str, answer: str, sources: list[dict], judgeable: list[int]) -> str:
+# 裁判输出上限默认值。实测裁判推理占 84% 输出 token，
+# 给小了会截断成空 content → 样本被误记「未判定」→ 指标分母悄悄缩水。
+DEFAULT_JUDGE_MAX_TOKENS = 4096
+
+
+def build_judge_model():
+    """
+    构造评测裁判模型（异源，默认 deepseek-v4.1-flash）
+
+    三点设计：
+    - **与生产 Agent 分离**：读 `JUDGE_*` 而非 `CHAT_*`。不拆开的话，
+      "换模型"换不掉同源问题，异源裁判这条要求落不了地。
+    - **关思考**（`JUDGE_ENABLE_THINKING=false`）：裁判只吐一行 JSON，
+      思考纯属浪费额度，还会把 max_tokens 吃光导致空返回。
+    - **json_mode**：走 `response_format=json_object`，省掉正则兜底解析。
+      `parse_judge_result` 仍保留作二次兜底，不删。
+    """
+    from app.utils.factory import build_openai_compat_chat_model
+
+    max_tokens = int(os.getenv("JUDGE_MAX_TOKENS") or DEFAULT_JUDGE_MAX_TOKENS)
+
+    return build_openai_compat_chat_model(
+        "JUDGE",
+        streaming=False,
+        top_p=None,
+        max_tokens=max_tokens,
+        json_mode=True,
+    )
+
+
+def _source_body(item: dict, use_full_text: bool) -> str:
+    """
+    取一条来源送入裁判的正文
+
+    :param item: 来源条目（可能带 `full_text`，由 attach_full_text 填充）
+    :param use_full_text: True 用全文（`full_text`，截到 FULL_TEXT_MAX_LENGTH）；
+                          False 用一级检索片段（`snippet`，截到 SOURCE_MAX_LENGTH）
+    :return: 送入 prompt 的正文
+    """
+    if use_full_text:
+        text = item.get("full_text")
+        if text:
+            return text[:FULL_TEXT_MAX_LENGTH]
+    return (item.get("snippet") or "")[:SOURCE_MAX_LENGTH]
+
+
+async def attach_full_text(sources: list[dict], user_id: str) -> list[dict]:
+    """
+    给每条来源按 `source_id` 补上 `full_text`（原文全文）
+
+    ⚠️ 必要性（2026-09-29 自检发现）：`snippet` 只有前 200 字
+    （`source_formatter.py:201` 的 `SNIPPET_MAX_LENGTH`），而笔记可达 2000+ 字。
+    裁判只看得到前 200 字时，对正文后段的引用只能判「不支持」→ 支持率系统性低估。
+
+    取不到全文（source_id 缺失 / 文档已删 / 归属不符）时**保持原样**，
+    由 `_source_body` 回退到 snippet —— 宁可退回旧口径，也不让来源凭空消失。
+
+    :param sources: 来源条目列表
+    :param user_id: 用户 ID（笔记查询需要归属校验）
+    :return: 新列表（带 `full_text` 的条目为新字典，未取到的原样返回）
+    """
+    from app.core.logger_handler import logger
+    from app.rag.knowledge_search import get_document_detail
+
+    enriched: list[dict] = []
+    for item in sources or []:
+        source_id = item.get("source_id")
+        if not source_id:
+            enriched.append(item)
+            continue
+        try:
+            full = await get_document_detail(source_id, user_id)
+        except Exception as e:  # 取全文失败不阻断判定
+            logger.warning(f"【裁判】取全文失败 {source_id}: {e}")
+            full = None
+        enriched.append({**item, "full_text": full} if full else item)
+    return enriched
+
+
+def build_judge_prompt(
+    query: str,
+    answer: str,
+    sources: list[dict],
+    judgeable: list[int],
+    use_full_text: bool = False,
+) -> str:
     """
     构造裁判 prompt
 
     :param judgeable: 待判定的引用编号（回答里实际出现且在范围内），
                       裁判只被允许对这批编号表态
+    :param use_full_text: True 则用来源全文（需先经 attach_full_text 填充 `full_text`），
+                          False 则用一级检索片段 `snippet`
     """
     source_block = "\n".join(
-        f"[{i}] ({item.get('source_type')}) {item.get('title')}\n{item.get('snippet', '')[:SOURCE_MAX_LENGTH]}"
+        f"[{i}] ({item.get('source_type')}) {item.get('title')}\n"
+        f"{_source_body(item, use_full_text)}"
         for i, item in enumerate(sources, 1)
     )
     targets = "、".join(f"[{i}]" for i in judgeable)
@@ -116,12 +213,18 @@ def align_judgement(result: dict, judgeable: list[int]) -> dict:
 
 
 async def judge_citations(
-    model, query: str, answer: str, sources: list[dict], judgeable: list[int]
+    model,
+    query: str,
+    answer: str,
+    sources: list[dict],
+    judgeable: list[int],
+    use_full_text: bool = False,
 ) -> dict | None:
     """
     让裁判判定一条回答的引用质量
 
     :param judgeable: 待判定的引用编号（见 align_judgement）
+    :param use_full_text: True 用来源全文判定（sources 需先经 attach_full_text 补 `full_text`）
     :return: {"supported", "unsupported"}；调用或解析失败返回 None
     """
     from app.core.logger_handler import logger
@@ -131,7 +234,8 @@ async def judge_citations(
         return {"supported": [], "unsupported": []}
 
     try:
-        response = await model.ainvoke(build_judge_prompt(query, answer, sources, judgeable))
+        prompt = build_judge_prompt(query, answer, sources, judgeable, use_full_text=use_full_text)
+        response = await model.ainvoke(prompt)
         text = response.content if hasattr(response, "content") else str(response)
         result = parse_judge_result(text)
         if result is None:

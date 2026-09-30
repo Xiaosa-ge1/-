@@ -1,0 +1,225 @@
+"""
+检索质量指标（方案里的 Layer 2）纯函数测试
+
+口径来自 `eval-plan.md` §2。这层指标最容易被「改一行代码就变好看」，
+所以关键行为都用测试锁死：
+- 比对键用标题且要归一化（知识库来源带 .md 后缀）
+- 未召回的样本 MRR 记 0，不是从分母剔除
+- 抗干扰率的分母排除「标准来源没召回」的样本
+"""
+
+from eval.metrics import (
+    RETRIEVAL_TOP_K,
+    expected_titles,
+    first_relevant_rank,
+    is_distractor_resistant,
+    is_precision_at_1,
+    is_recall_hit,
+    reciprocal_rank,
+    source_titles,
+    summary_layer_retrieval,
+)
+
+GT = "数据库索引优化实践"
+GT_MD = "HTTP 缓存机制详解"
+
+
+def _record(**overrides) -> dict:
+    """构造一条检索型样本，默认「第 1 条就命中」"""
+    base = {
+        "id": "q_001",
+        "query": "索引怎么优化",
+        "difficulty": "medium",
+        "expected_tool": "search_knowledge_tool",
+        "ground_truth_title": GT,
+        "distractor_titles": [],
+        "sources": [{"title": GT, "source_id": "note:n1"}],
+        "error": None,
+    }
+    base.update(overrides)
+    return base
+
+
+# ---------- 标题提取与归一化 ----------
+
+def test_expected_titles_collects_single_and_multi():
+    """单来源走 ground_truth_title，多来源走 ground_truth_titles，两者都要收"""
+    record = {"ground_truth_title": GT, "ground_truth_titles": ["另一篇", GT]}
+    assert expected_titles(record) == [GT, "另一篇"]
+
+
+def test_expected_titles_normalizes_md_suffix():
+    """知识库来源在样本里可能写成带 .md 的形式，必须归一化"""
+    assert expected_titles({"ground_truth_title": f"{GT_MD}.md"}) == [GT_MD]
+
+
+def test_source_titles_keeps_position_for_empty_title():
+    """
+    来源标题为空的位置必须占位，不能过滤掉——
+    一过滤后续排名整体前移，MRR 会虚高
+    """
+    record = {"sources": [{"title": ""}, {"title": GT}]}
+    assert source_titles(record) == ["", GT]
+
+
+def test_source_titles_normalizes_md_suffix_from_kb():
+    """知识库来源经 source_formatter 返回的标题带 .md，比对前要归一化"""
+    record = {"sources": [{"title": f"{GT_MD}.md"}]}
+    assert source_titles(record) == [GT_MD]
+
+
+# ---------- 排名 ----------
+
+def test_first_relevant_rank_finds_position():
+    """标准来源在第 3 条 → 排名 3"""
+    record = _record(sources=[{"title": "a"}, {"title": "b"}, {"title": GT}])
+    assert first_relevant_rank(record) == 3
+
+
+def test_first_relevant_rank_returns_none_when_not_recalled():
+    """没召回到就是 None，不是 0——两者语义不同"""
+    record = _record(sources=[{"title": "无关笔记"}])
+    assert first_relevant_rank(record) is None
+
+
+def test_first_relevant_rank_returns_none_without_ground_truth():
+    """拒答型样本没有标准来源，不参与排名"""
+    assert first_relevant_rank(_record(ground_truth_title=None)) is None
+
+
+# ---------- Recall@5 ----------
+
+def test_is_recall_hit_boundary_at_top_k():
+    """恰好落在第 5 条算命中，第 6 条不算——边界必须精确"""
+    in_bound = _record(sources=[{"title": "x"}] * 4 + [{"title": GT}])
+    out_bound = _record(sources=[{"title": "x"}] * 5 + [{"title": GT}])
+    assert is_recall_hit(in_bound) is True
+    assert is_recall_hit(out_bound) is False
+
+
+def test_recall_top_k_matches_plan():
+    """方案定的是 Recall@5，改动需同步文档"""
+    assert RETRIEVAL_TOP_K == 5
+
+
+# ---------- MRR ----------
+
+def test_reciprocal_rank_values():
+    """MRR 用倒数排名：第 1 条 = 1.0，第 2 条 = 0.5"""
+    assert reciprocal_rank(_record()) == 1.0
+    assert reciprocal_rank(_record(sources=[{"title": "x"}, {"title": GT}])) == 0.5
+
+
+def test_reciprocal_rank_zero_when_not_recalled():
+    """未召回记 0，而不是从分母剔除——MRR 反映「召回得靠不靠前」"""
+    assert reciprocal_rank(_record(sources=[{"title": "无关"}])) == 0.0
+
+
+# ---------- Precision@1 ----------
+
+def test_precision_at_1_true_only_for_top_position():
+    """只有第 1 条就是标准来源才算命中"""
+    assert is_precision_at_1(_record()) is True
+    assert is_precision_at_1(_record(sources=[{"title": "x"}, {"title": GT}])) is False
+
+
+# ---------- 抗干扰率 ----------
+
+def test_distractor_resistance_none_when_not_recalled():
+    """
+    标准来源没召回时返回 None（不进分母）——
+    那不是抗干扰的锅，否则召回问题会被重复算成抗干扰问题
+    """
+    record = _record(sources=[{"title": "干扰项"}], distractor_titles=["干扰项"])
+    assert is_distractor_resistant(record) is None
+
+
+def test_distractor_resistance_false_when_distractor_ranks_higher():
+    """干扰项排在标准来源之前 → 被干扰压制"""
+    record = _record(
+        sources=[{"title": "干扰项"}, {"title": GT}],
+        distractor_titles=["干扰项"],
+    )
+    assert is_distractor_resistant(record) is False
+
+
+def test_distractor_resistance_true_when_gt_ranks_higher():
+    """标准来源排在干扰项前面 → 抗干扰通过"""
+    record = _record(
+        sources=[{"title": GT}, {"title": "干扰项"}],
+        distractor_titles=["干扰项"],
+    )
+    assert is_distractor_resistant(record) is True
+
+
+def test_distractor_resistance_true_when_no_distractor_appeared():
+    """干扰项根本没出现在结果里，当然算抗干扰成功"""
+    record = _record(sources=[{"title": GT}], distractor_titles=["某个干扰项"])
+    assert is_distractor_resistant(record) is True
+
+
+def test_distractor_resistance_none_without_distractor_labels():
+    """没有标注干扰项的样本不进该指标的分母"""
+    assert is_distractor_resistant(_record()) is None
+
+
+# ---------- 聚合 ----------
+
+def test_summary_retrieval_counts_and_ratios():
+    """聚合必须同时给出条数，样本量小的时候只看百分比会误判精度"""
+    records = [
+        _record(id="q1"),                                                     # 命中
+        _record(id="q2", sources=[{"title": "x"}, {"title": GT}]),            # 召回但非第一
+        _record(id="q3", sources=[{"title": "完全无关"}]),                     # 未召回
+    ]
+    result = summary_layer_retrieval(records)
+    assert result["retrieval_total"] == 3
+    assert result["recall_hits"] == 2
+    assert abs(result["recall"] - 2 / 3) < 1e-9
+    assert result["precision_at_1_hits"] == 1
+    assert abs(result["mrr"] - (1.0 + 0.5 + 0.0) / 3) < 1e-9
+
+
+def test_summary_retrieval_excludes_samples_without_ground_truth():
+    """拒答型 / 干扰型样本没有标准来源，不参与检索质量分母"""
+    records = [
+        _record(id="q1"),
+        _record(id="q2", ground_truth_title=None, sources=[]),
+    ]
+    result = summary_layer_retrieval(records)
+    assert result["retrieval_total"] == 1
+
+
+def test_summary_retrieval_excludes_error_records():
+    """执行失败的样本不能进分母"""
+    records = [_record(id="q1"), _record(id="q2", error="TimeoutError")]
+    result = summary_layer_retrieval(records)
+    assert result["retrieval_total"] == 1
+
+
+def test_summary_retrieval_empty_pool_does_not_divide_by_zero():
+    """没有检索型样本时全部指标为 0，不能抛异常"""
+    result = summary_layer_retrieval([])
+    assert result["retrieval_total"] == 0
+    assert result["recall"] == 0.0
+    assert result["mrr"] == 0.0
+    assert result["distractor_resistance"] == 0.0
+
+
+def test_summary_retrieval_distractor_denominator_excludes_unrecalled():
+    """
+    抗干扰率的分母只含「标准来源被召回且标了干扰项」的样本：
+    第 3 条未召回的样本不该拉低抗干扰率
+    """
+    records = [
+        _record(id="q1", distractor_titles=["干扰项"]),                        # 召回 + 抗干扰成功
+        _record(
+            id="q2",
+            sources=[{"title": "干扰项"}],
+            distractor_titles=["干扰项"],
+        ),  # 未召回 → 不进分母
+    ]
+    result = summary_layer_retrieval(records)
+    assert result["distractor_total"] == 1
+    assert result["distractor_resistant_hits"] == 1
+    assert result["distractor_resistance"] == 1.0

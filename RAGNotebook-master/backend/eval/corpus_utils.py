@@ -25,7 +25,7 @@ DIFFICULTY_KEYS = {"简单": "simple", "中等": "medium", "困难": "hard"}
 # 真人对助手说话通常很短，过长说明生成跑偏成了书面语
 QUERY_MAX_LENGTH = 30
 
-# 长度分档（对齐 docs/eval-corpus-generation.md 的配比要求）
+# 长度分档（对齐 docs/guides/eval-corpus-generation.md 的配比要求）
 FRAGMENT_MAX = 200
 LONG_MIN = 1500
 

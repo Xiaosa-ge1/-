@@ -1,0 +1,21 @@
+{
+  "seed": 42,
+  "sampled_notes": 18,
+  "sampled_kb": 6,
+  "total": 99,
+  "max_retry_per_doc": 1,
+  "min_unique_bigrams": 100,
+  "distribution": {
+    "simple": 36,
+    "medium": 19,
+    "create_note": 3,
+    "retrieval_detail": 5,
+    "related": 2,
+    "mark_reviewed": 2,
+    "multi_source": 6,
+    "no_answer": 8,
+    "distractor": 10,
+    "management": 4,
+    "review": 4
+  }
+}

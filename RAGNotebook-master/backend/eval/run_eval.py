@@ -30,8 +30,19 @@ from langchain_core.messages import HumanMessage
 from app.core.logger_handler import logger
 from eval.bootstrap import ensure_initialized
 from eval.corpus_spec import EVAL_USER_ID
-from eval.judge import judge_citations, summarize_judgement
-from eval.metrics import cited_in_range, summarize_layer1, summarize_layer2
+from eval.judge import (
+    attach_full_text,
+    build_judge_model,
+    judge_citations,
+    summarize_judgement,
+)
+from eval.metrics import (
+    cited_in_range,
+    summarize_layer1,
+    summarize_layer2,
+    summary_layer_retrieval,
+)
+from eval.post_cleanup import purge_created_notes
 from eval.trace import extract_run_trace
 
 load_dotenv()
@@ -81,13 +92,19 @@ async def run_one(agent, record: dict) -> dict:
     return result
 
 
-async def judge_record(model, record: dict) -> dict | None:
+async def judge_record(judge_model, record: dict, use_full_text: bool = False) -> dict | None:
     """
     对单条记录做引用判定
 
     只有「回答里实际出现且在来源范围内」的编号才送裁判；
     编号越界（硬幻觉）由 layer2_auto 确定性统计，不在此处重复。
     判定结果带上 id，避免只看位置对齐时出现错配。
+
+    :param judge_model: 裁判模型（异源，见 judge.build_judge_model），
+                        与上面跑 Agent 用的模型必须是两个不同的实例
+    :param use_full_text: True 则按 source_id 取原文全文再判（修正「裁判只看得到
+                          前 200 字」的口径缺陷，见 judge.attach_full_text）。
+                          False 沿用一级检索片段 snippet。
     """
     if record.get("error") or not record.get("answer"):
         return None
@@ -97,26 +114,95 @@ async def judge_record(model, record: dict) -> dict | None:
         source_count = len(record.get("sources") or [])
     judgeable = cited_in_range(record["answer"], source_count)
 
+    sources = record.get("sources") or []
+    if use_full_text:
+        sources = await attach_full_text(sources, EVAL_USER_ID)
+
     judged = await judge_citations(
-        model, record["query"], record["answer"], record.get("sources") or [], judgeable
+        judge_model, record["query"], record["answer"], sources, judgeable,
+        use_full_text=use_full_text,
     )
     if judged is None:
         return None
     return {"id": record["id"], **judged}
 
 
-async def main(limit: int | None = None) -> None:
+async def _judge_all(judge_model, records: list[dict]) -> tuple[list, list]:
+    """
+    跑两版裁判：一级片段版（snippet）与全文版（full text）
+
+    双版并报是刻意的（D8）：全文变长后更容易「找到」支持，
+    **支持率上升不全是好事** —— 只报全文会掩盖这一点，两个数并列才看得出差异。
+
+    :return: (judgements_snippet, judgements_full)
+    """
+    snippet = [await judge_record(judge_model, r) for r in records]
+    full = [await judge_record(judge_model, r, use_full_text=True) for r in records]
+    return snippet, full
+
+
+def _model_meta() -> dict:
+    """
+    记录本轮实际使用的模型与开关
+
+    换模型后旧报告不可比（`eval-plan.md` 的口径），所以模型名必须落进报告留痕，
+    否则事后无法判断某份 report.json 是哪套配置跑出来的。
+    """
+    return {
+        "llm_type": os.getenv("LLM_TYPE", "ALIYUN"),
+        "agent_model": os.getenv("CHAT_MODEL") or os.getenv("CHAT_MODEL_NAME"),
+        "agent_thinking": os.getenv("CHAT_ENABLE_THINKING", "true"),
+        "judge_model": os.getenv("JUDGE_MODEL"),
+        "judge_thinking": os.getenv("JUDGE_ENABLE_THINKING", "false"),
+        "judge_max_tokens": os.getenv("JUDGE_MAX_TOKENS"),
+    }
+
+
+async def _purge_created(results: list[dict], enabled: bool = True) -> list[str]:
+    """
+    清理本轮 `create_note` 样本真实创建的笔记
+
+    失败不阻断评测：清理是「保持下一轮前提一致」的卫生措施，
+    不该因为它出错就让整轮报告作废（但要留下显眼日志）。
+
+    :param results: 评测记录
+    :param enabled: False 时跳过（`--no-purge`，用于排查清理本身的问题）
+    """
+    if not enabled:
+        logger.info("【清理】已按 --no-purge 跳过后置清理")
+        return []
+    try:
+        return await purge_created_notes(results, EVAL_USER_ID)
+    except Exception as e:
+        logger.error(f"【清理】后置清理失败（不影响本轮指标）: {e}")
+        return []
+
+
+async def main(limit: int | None = None, purge: bool = True) -> None:
     records = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
     if limit:
         records = records[:limit]
 
-    init_info = await ensure_initialized()
+    # need_reranker=True：线上会加载重排序，评测不加载就得到「评测链路 ≠ 线上」，
+    # 历史上 report.json 里 reranker_ready=false 就是这个缺口（见 archive/eval-chain-audit.md）
+    init_info = await ensure_initialized(need_reranker=True)
     logger.info(f"【评测】初始化完成 {init_info}")
+
+    # 每轮评测前把「今日回顾」预置状态摆回原样（幂等，可反复调用）。
+    # P1（2026-09-30 自检）：`mark_reviewed_tool` 跑一轮就会把预置记录推到未来，
+    # 不重置则第二轮起 `get_today_reviews` 返回空 → q_064 / q_065 退化、A/B 不可比。
+    from eval.seed_corpus import reset_review_records
+
+    review_reset = await reset_review_records(EVAL_USER_ID)
+    logger.info(f"【评测】回顾记录已重置 {len(review_reset)} 条")
 
     from app.agent.agent import agent_factory
 
-    model = agent_factory._create_chat_model(None)
+    # ⚠️ 两者必须分开：被测 Agent 用 CHAT_*，裁判用 JUDGE_*。
+    # 早前两者共用 agent_factory._create_chat_model()，导致「换模型」换不掉同源问题，
+    # eval-plan.md §1 要求的异源裁判落不了地。
     agent = agent_factory.create_agent()
+    judge_model = build_judge_model()
 
     results: list[dict] = []
     for record in records:
@@ -125,10 +211,24 @@ async def main(limit: int | None = None) -> None:
     # ---- Layer 1：工具调用正确性 ----
     layer1 = summarize_layer1(results)
 
-    # ---- Layer 2：引用准确性 ----
+    # ---- 检索质量（方案里的「Layer 2 检索质量」）----
+    # ⚠️ 命名提示：`eval-plan.md` 的 Layer 2 = 检索质量，Layer 3 = 引用准确性。
+    # 但本文件历史字段 `layer2_auto` / `layer2_judge` 装的其实是**引用准确性**（方案 Layer 3）。
+    # 为不破坏 report.json 既有字段可比性，这里**新增** `layer2_retrieval` 字段承载检索质量，
+    # 而不去重命名旧字段。
+    layer2_retrieval = summary_layer_retrieval(results)
+
+    # ---- 引用准确性（旧字段名 layer2_auto/layer2_judge）----
+    # 裁判跑两版：`layer2_judge` = 一级片段口径（沿用历史，可比），
+    # `layer2_judge_full` = 按 source_id 取全文口径（修正「只看得到前 200 字」的缺陷）。
     layer2_auto = summarize_layer2(results)
-    judgements = [await judge_record(model, result) for result in results]
+    judgements, judgements_full = await _judge_all(judge_model, results)
     layer2_judge = summarize_judgement(judgements)
+    layer2_judge_full = summarize_judgement(judgements_full)
+
+    # ---- 后置清理：删掉 create_note 样本真实创建的笔记 ----
+    # 不做的话，evaluser 语料每跑一轮就多 3 篇 → 下一轮前提变了、指标不可比。
+    purged = await _purge_created(results, purge)
 
     report = {
         "meta": {
@@ -136,12 +236,18 @@ async def main(limit: int | None = None) -> None:
             "eval_user_id": EVAL_USER_ID,
             "init": init_info,
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "purged_note_ids": purged,
+            "review_reset": review_reset,
+            **_model_meta(),
         },
         "layer1": layer1,
+        "layer2_retrieval": layer2_retrieval,
         "layer2_auto": layer2_auto,
         "layer2_judge": layer2_judge,
+        "layer2_judge_full": layer2_judge_full,
         "records": results,
         "judgements": judgements,
+        "judgements_full": judgements_full,
     }
 
     REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -156,7 +262,11 @@ async def rejudge() -> None:
 
     复用 report.json 里已有的回答与来源轨迹，因此：
     - 结果可复现（同样的轨迹 → 同样的指标）
-    - 不加载向量库/重排器（torch），规避页面文件不足问题
+    - 不加载重排器（torch），规避页面文件不足问题
+
+    ⚠️ 但**全文版裁判**需要按 `source_id` 取原文（MySQL / Chroma），
+    故这里仍要 `ensure_initialized(need_reranker=False)`（只等模型与 note_service，
+    不等 reranker，因此不加载 torch）。
     """
     if not REPORT_JSON.exists():
         logger.error(f"【评测】找不到 {REPORT_JSON}，请先跑一次全量评测")
@@ -165,15 +275,25 @@ async def rejudge() -> None:
     data = json.loads(REPORT_JSON.read_text(encoding="utf-8"))
     records = data["records"]
 
-    from app.agent.agent import agent_factory
+    # 全文版裁判要取原文 → 需要 DB 与向量库就绪（但不加载重排器，不碰 torch）
+    init_info = await ensure_initialized(need_reranker=False)
+    logger.info(f"【评测】复算初始化完成 {init_info}")
 
-    model = agent_factory._create_chat_model(None)
+    # 复算只用裁判模型：Agent 轨迹直接复用，所以这里**不能**创建被测 Agent。
+    judge_model = build_judge_model()
 
     data["layer2_auto"] = summarize_layer2(records)
-    judgements = [await judge_record(model, result) for result in records]
+    judgements, judgements_full = await _judge_all(judge_model, records)
     data["layer2_judge"] = summarize_judgement(judgements)
+    data["layer2_judge_full"] = summarize_judgement(judgements_full)
     data["judgements"] = judgements
+    data["judgements_full"] = judgements_full
+    # 检索质量同样可以复用轨迹（依赖 record["sources"]，不依赖 Agent 重跑）
+    data["layer2_retrieval"] = summary_layer_retrieval(records)
     data["meta"]["rejudged_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    data["meta"]["judge_model"] = os.getenv("JUDGE_MODEL")
+    data["meta"]["judge_thinking"] = os.getenv("JUDGE_ENABLE_THINKING", "false")
+    data["meta"]["judge_max_tokens"] = os.getenv("JUDGE_MAX_TOKENS")
     # 重算后 Layer 1 不变，仍以本轮 records 为准重新聚合，避免口径漂移
     data["layer1"] = summarize_layer1(records)
 
@@ -186,19 +306,26 @@ async def rejudge() -> None:
 def render_markdown(report: dict) -> str:
     """把评测结果渲染成可读报告"""
     layer1 = report["layer1"]
+    retrieval = report.get("layer2_retrieval") or {}
     auto = report["layer2_auto"]
     judge = report["layer2_judge"]
+    judge_full = report.get("layer2_judge_full") or {}
     meta = report["meta"]
     # 复算过的报告要标出来，否则看报告的人会把旧口径的数字当成本轮结论
     stamp = f"> 生成时间：{meta['generated_at']}"
     if meta.get("rejudged_at"):
         stamp += f"　Layer 2 复算于：{meta['rejudged_at']}"
 
+    reranker_ready = (meta.get("init") or {}).get("reranker_ready")
+
     lines = [
         "# 知识库 Agent 评测报告",
         "",
         stamp,
         f"> 样本数：{meta['golden_set_size']}　评测用户：`{meta['eval_user_id']}`（与真实数据隔离）",
+        f"> 被测模型：`{meta.get('agent_model') or '-'}`（思考={meta.get('agent_thinking')}）"
+        f"　裁判模型：`{meta.get('judge_model') or '-'}`（思考={meta.get('judge_thinking')}）",
+        f"> 重排序：{'已加载（与线上一致）' if reranker_ready else '⚠️ 未加载 → 评测链路 ≠ 线上'}",
         "",
         "## 一、Layer 1 工具调用正确性",
         "",
@@ -210,30 +337,61 @@ def render_markdown(report: dict) -> str:
         f"| 正确拒答率 | {layer1['refusal_accuracy']:.1%}（{layer1['refusal_correct']}/{layer1['refusal_total']}） |",
         f"| 二次检索成功率 | {layer1['second_retrieval_rate']:.1%}（{layer1['second_retrieval_success']}/{layer1['second_retrieval_total']}） |",
         "",
-        "## 二、Layer 2 引用准确性",
+        "## 二、Layer 2 检索质量",
         "",
-        "### 2.1 可自动判定",
+        "> 分母：有标准来源的样本（含多来源）。比对键为**标题**（已归一化去 `.md`），",
+        "> 不用易变 UUID。抗干扰率的分母**排除标准来源未召回的样本**——那是 Recall 的锅。",
+        "",
+    ]
+
+    if retrieval.get("retrieval_total"):
+        lines += [
+            "| 指标 | 数值 |",
+            "|---|---|",
+            f"| 检索型样本 | {retrieval['retrieval_total']} |",
+            f"| Recall@{retrieval['recall_at_k']} | {retrieval['recall']:.1%}（{retrieval['recall_hits']}/{retrieval['retrieval_total']}） |",
+            f"| MRR | {retrieval['mrr']:.3f} |",
+            f"| Precision@1 | {retrieval['precision_at_1']:.1%}（{retrieval['precision_at_1_hits']}/{retrieval['retrieval_total']}） |",
+            f"| 抗干扰率 | {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}） |",
+            "",
+        ]
+    else:
+        lines += ["（本轮无检索型样本）", ""]
+
+    lines += [
+        "## 三、Layer 3 引用准确性",
+        "",
+        "### 3.1 可自动判定",
         "",
         "| 指标 | 数值 |",
         "|---|---|",
         f"| 带引用的回答数 | {auto['records_with_citation']} / {auto['total']} |",
         f"| 幻觉引用（编号越界） | {auto['hallucination_count']} 条 |",
         "",
-        "### 2.2 LLM 裁判（引用支持率）",
+        "### 3.2 LLM 裁判（引用支持率）",
         "",
         "> 判定范围：回答中实际出现且编号落在来源范围内的引用。",
-        "> 「编造编号」属确定性判定，已归入 2.1 的幻觉引用，不重复计入本节。",
-        "> 裁判与生产同模型，存在「既当运动员又当裁判」的宽容偏差，本层为上界估计。",
+        "> 「编造编号」属确定性判定，已归入 3.1 的幻觉引用，不重复计入本节。",
+        f"> 裁判为**异源模型**（`{meta.get('judge_model') or '-'}`，区别于被测的 "
+        f"`{meta.get('agent_model') or '-'}`），已消除「既当运动员又当裁判」的宽容偏差。",
+        ">",
+        "> ⚠️ **两版口径并报**：`一级片段` 是模型当时看到的前 200 字"
+        "（`snippet`，历史上就是它）；`全文` 是按 `source_id` 取回的原文全文。",
+        "> 笔记整篇存储、可达 2000+ 字，只看前 200 字会让裁判对后段引用无从判断"
+        "（2026-09-29 自检发现的口径缺陷）。**两版一起看**——全文更容易「找到」支持，",
+        "> 支持率上升不全是好事；只报一版会掩盖差异。",
         "",
-        "| 指标 | 数值 |",
-        "|---|---|",
-        f"| 判定样本数 | {judge['judged_records']}（未判定 {judge['unjudged_records']}） |",
-        f"| 引用总数 | {judge['total_citations']} |",
-        f"| 被支撑 | {judge['supported_citations']} |",
-        f"| 不被支撑 | {judge['unsupported_citations']} |",
-        f"| **引用支持率** | **{judge['citation_support_rate']:.1%}** |",
+        "| 指标 | 一级片段版 | 全文版 |",
+        "|---|---|---|",
+        f"| 判定样本数 | {judge['judged_records']}（未判定 {judge['unjudged_records']}） "
+        f"| {judge_full.get('judged_records', '-')}（未判定 {judge_full.get('unjudged_records', '-')}） |",
+        f"| 引用总数 | {judge['total_citations']} | {judge_full.get('total_citations', '-')} |",
+        f"| 被支撑 | {judge['supported_citations']} | {judge_full.get('supported_citations', '-')} |",
+        f"| 不被支撑 | {judge['unsupported_citations']} | {judge_full.get('unsupported_citations', '-')} |",
+        f"| **引用支持率** | **{judge['citation_support_rate']:.1%}** "
+        f"| **{judge_full.get('citation_support_rate', 0.0):.1%}** |",
         "",
-        "## 三、失败案例明细",
+        "## 四、失败案例明细",
         "",
     ]
 
@@ -247,6 +405,8 @@ def render_markdown(report: dict) -> str:
             lines.append(f"- 类别：`{r['difficulty']}`　期望工具：`{r['expected_tool']}`")
             lines.append(f"- 实际工具：`{r.get('tools_called')}`")
             lines.append(f"- 来源数：{r.get('source_count')}　耗时：{r.get('latency')}s")
+            if r.get("_retrieval_miss"):
+                lines.append("- ⚠️ 检索未命中标准来源（Layer 2 计入未召回）")
             if r.get("error"):
                 lines.append(f"- 错误：`{r['error']}`")
             answer = (r.get("answer") or "").replace("\n", " ")[:200]
@@ -257,8 +417,18 @@ def render_markdown(report: dict) -> str:
 
 
 def _is_ok(record: dict) -> bool:
-    """单条样本是否通过（供失败案例清单使用）"""
-    from eval.metrics import is_refusal_correct, is_tool_selection_correct
+    """单条样本是否通过（供失败案例清单使用）
+
+    判定三层：工具选对 → 该拒答的拒了 → 检索型样本召回到了标准来源。
+    检索未命中**必须**出现在失败案例里——否则报告只列工具错，把检索问题藏起来，
+    而 Layer 2 的数字又指着它，两边对不上。
+    """
+    from eval.metrics import (
+        expected_titles,
+        is_recall_hit,
+        is_refusal_correct,
+        is_tool_selection_correct,
+    )
 
     if record.get("error"):
         return False
@@ -266,13 +436,26 @@ def _is_ok(record: dict) -> bool:
         return False
     if record.get("should_refuse") and not is_refusal_correct(record):
         return False
+    # 只对「有标准来源的检索型样本」要求召回，工具型/干扰型/拒答型不适用
+    if expected_titles(record) and not _is_retrieval_ok(record, is_recall_hit):
+        return False
     return True
+
+
+def _is_retrieval_ok(record: dict, is_recall_hit) -> bool:
+    """检索型样本是否召回到了标准来源（顺带给记录打标，供报告说明原因）"""
+    ok = is_recall_hit(record)
+    if not ok:
+        record["_retrieval_miss"] = True
+    return ok
 
 
 def print_summary(report: dict) -> None:
     """终端摘要"""
     layer1 = report["layer1"]
+    retrieval = report.get("layer2_retrieval") or {}
     judge = report["layer2_judge"]
+    judge_full = report.get("layer2_judge_full") or {}
     print("\n" + "=" * 56)
     print("评测完成")
     print("=" * 56)
@@ -281,8 +464,17 @@ def print_summary(report: dict) -> None:
     print(f"正确拒答率        : {layer1['refusal_accuracy']:.1%}（{layer1['refusal_correct']}/{layer1['refusal_total']}）")
     print(f"二次检索成功率    : {layer1['second_retrieval_rate']:.1%}（{layer1['second_retrieval_success']}/{layer1['second_retrieval_total']}）")
     print(f"过度调用次数      : {layer1['over_call_count']}")
+    if retrieval.get("retrieval_total"):
+        print(f"Recall@{retrieval['recall_at_k']}          : {retrieval['recall']:.1%}（{retrieval['recall_hits']}/{retrieval['retrieval_total']}）")
+        print(f"MRR               : {retrieval['mrr']:.3f}")
+        print(f"抗干扰率          : {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}）")
     print(f"幻觉引用条数      : {report['layer2_auto']['hallucination_count']}")
-    print(f"引用支持率        : {judge['citation_support_rate']:.1%}（判定 {judge['judged_records']} 条）")
+    print(f"引用支持率(片段)  : {judge['citation_support_rate']:.1%}（判定 {judge['judged_records']} 条）")
+    if judge_full:
+        print(f"引用支持率(全文)  : {judge_full.get('citation_support_rate', 0.0):.1%}"
+              f"（判定 {judge_full.get('judged_records', 0)} 条）")
+    purged = (report.get("meta") or {}).get("purged_note_ids") or []
+    print(f"已清理新建笔记    : {len(purged)} 篇")
     print(f"\n报告: {REPORT_MD}")
 
 
@@ -297,9 +489,14 @@ if __name__ == "__main__":
         action="store_true",
         help="只重算 Layer 2（复用已有 report.json 轨迹），不重跑 Agent",
     )
+    parser.add_argument(
+        "--no-purge",
+        action="store_true",
+        help="跳过后置清理（默认会删掉 create_note 样本真实创建的笔记）",
+    )
     args = parser.parse_args()
 
     if args.rejudge:
         asyncio.run(rejudge())
     else:
-        asyncio.run(main(args.limit))
+        asyncio.run(main(args.limit, purge=not args.no_purge))

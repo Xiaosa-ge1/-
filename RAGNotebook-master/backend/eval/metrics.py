@@ -5,17 +5,29 @@
 把「哪些算正确」写死在纯函数里并用测试锁住，才能避免
 「改一行代码指标就变好看」这类自欺欺人的情况。
 
-两个层次：
+四个层次：
 - Layer 1：工具调用正确性（工具选择 / 过度调用 / 拒答 / 二次检索）
-- Layer 2：引用准确性（幻觉引用 / 引用覆盖）
+- Layer 2：检索质量（Recall@5 / MRR / Precision@1 / 抗干扰率）
+- Layer 3：引用准确性（幻觉引用 / 引用支持率[交裁判]）
+- Layer 4：答案正确性（要点覆盖[交裁判]，见 eval-plan.md §2）
+
+⚠️ 层次编号沿用 `eval-plan.md` §2 的权威口径。本文件内 `summarize_layer1` /
+`summarize_layer2` 两个函数名是**历史遗留**：它们的实现对应方案里的 Layer 1 与
+Layer 3，改名会牵动 run_eval 与既有测试，故保留函数名、在文档字符串中标注对应关系。
+新增的检索质量指标按方案命名，统一走 `summary_layer_retrieval`。
 """
 
 import re
 
+from eval.golden_quality import normalize_title
+
 # 半角与全角两种方括号都要认；紧跟 ( 的是 Markdown 链接，不是引用编号
 CITATION_PATTERN = re.compile(r"[\[【](\d+)[\]】](?!\s*\()")
 
-# 「确实没有这方面资料」的措辞。
+# 检索质量指标的「前 N 条」口径。方案（eval-plan.md §2）定的是 Recall@5。
+RETRIEVAL_TOP_K = 5
+
+# 「确实没有这方面资料」的措辞（字面串，保留作兜底）。
 # 只收「明确表示没有」的表达，不收「抱歉」这类泛化词，否则正常回答会被误判成拒答。
 REFUSAL_PHRASES = (
     "没有找到",
@@ -30,6 +42,28 @@ REFUSAL_PHRASES = (
     "知识库中没有",
     "无相关内容",
 )
+
+# 模型输出里的 Markdown 装饰字符。加粗/斜体的 `**`、`*` 会把词表短语切成两半
+# （实测 `没有**关于` ≠ `没有关于`、`目前**没有**`），必须在匹配前剥掉。
+_MARKDOWN_MARKS = re.compile(r"[*_~`]+")
+
+# 拒答措辞的**正则**：在 11 条字面串基础上放宽两处——
+#   ① 允许中间插词（"没有 Kubernetes 相关的资料"）；
+#   ② 覆盖 Markdown 分隔（由 _strip_markdown 先处理）。
+# 每条原有字面串都能被下面某条正则命中（REFUSAL_PHRASES 仍作 OR 兜底，双保险）。
+REFUSAL_PATTERNS = (
+    re.compile(r"没(有)?(找到|搜到|查到|相关|关于|记录|任何)"),
+    re.compile(r"没(有)?[^。！？\n]{0,20}(资料|内容|笔记|记录|信息)"),
+    re.compile(r"(资料|笔记|知识库|库)[里中][^。！？\n]{0,6}没(有)?"),
+    re.compile(r"未(找到|收录|记录)"),
+    re.compile(r"无法(回答|提供|帮你)"),
+    re.compile(r"无相关"),
+)
+
+
+def _strip_markdown(text: str) -> str:
+    """剥掉 Markdown 装饰字符，避免 `没有**关于**` 被切成两半导致漏判"""
+    return _MARKDOWN_MARKS.sub("", text or "")
 
 
 def cited_indices(answer: str) -> list[int]:
@@ -81,10 +115,25 @@ def has_refusal_language(answer: str) -> bool:
 
     用于验收「该拒答时是否拒答」。注意这只是必要条件：
     真正的正确拒答还要求没有编造来源（由调用方一并检查）。
+
+    实现要点（2026-09-29 修正）：
+    模型输出带 Markdown 加粗（`没有**关于**`）或在短语中间插词
+    （"没有 Kubernetes 相关的资料"），固定子串的 `in` 判断会漏判如实拒答。
+    故改为「先剥 Markdown → 正则匹配」，字面串表作 OR 兜底。
+
+    ⚠️ **适用范围**：只用于 `should_refuse=True` 的样本（经 `is_refusal_correct` 调用）。
+    该正则对**正常回答**存在误报（实测全量 21 条），**不可复用**于「实时拒答检测」
+    之类的通用场景 —— 那会把正常回答误判成拒答。
+
+    :param answer: 模型回答正文
+    :return: 是否包含拒答措辞
     """
     if not answer:
         return False
-    return any(phrase in answer for phrase in REFUSAL_PHRASES)
+    stripped = _strip_markdown(answer)
+    if any(pattern.search(stripped) for pattern in REFUSAL_PATTERNS):
+        return True
+    return any(phrase in stripped for phrase in REFUSAL_PHRASES)
 
 
 def is_tool_selection_correct(record: dict) -> bool:
@@ -184,4 +233,170 @@ def summarize_layer2(records: list[dict]) -> dict:
             len(hallucination_records) / len(with_citation) if with_citation else 0.0
         ),
         "hallucination_ids": hallucination_records,
+    }
+
+
+# ---------------------------------------------------------------- Layer 2 检索质量
+#
+# 口径来自 `eval-plan.md` §2「Layer 2 检索质量」，四个指标：
+#   Recall@5     标准来源是否出现在前 5 条
+#   MRR          1 / 标准来源的最高排名；未召回记 0
+#   Precision@1  第 1 条是否就是标准来源
+#   抗干扰率      标准来源排名是否优于所有干扰项
+#
+# 三条必须守住的口径（写进测试）：
+#   1. 比对键用标题（normalize_title 去 .md 后缀），不用易变的 UUID
+#   2. 抗干扰率的分母排除「标准来源根本没召回」的样本——那是 Recall 的锅
+#   3. 报告必须同时给条数，样本量小的时候百分比波动大
+
+
+def expected_titles(record: dict) -> list[str]:
+    """
+    取一条样本的「全部标准来源标题」（归一化后）
+
+    多来源样本用 `ground_truth_titles`（复数）装多个来源，
+    单来源样本用 `ground_truth_title`。两者都收，顺序无关。
+
+    :param record: 评测记录
+    :return: 归一化后的标题列表（去重、保序）
+    """
+    raw: list[str] = []
+    single = record.get("ground_truth_title")
+    if single:
+        raw.append(single)
+    for name in record.get("ground_truth_titles") or []:
+        if name:
+            raw.append(name)
+
+    seen: set[str] = set()
+    result: list[str] = []
+    for name in raw:
+        normalized = normalize_title(name)
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            result.append(normalized)
+    return result
+
+
+def source_titles(record: dict) -> list[str]:
+    """
+    按顺序取「本轮实际返回的来源标题」（归一化后）
+
+    顺序即排名，index=1 为第 1 条。缺失标题的位置用空串占位，
+    不能过滤掉——一过滤，后续条目的排名就整体前移，MRR 会虚高。
+
+    :param record: 评测记录
+    :return: 归一化后的标题列表，长度等于来源条数
+    """
+    sources = record.get("sources") or []
+    return [normalize_title(s.get("title") or "") for s in sources]
+
+
+def first_relevant_rank(record: dict) -> int | None:
+    """
+    标准来源在本轮来源里的最高排名（1 起）；未召回返回 None
+
+    :param record: 评测记录
+    :return: 排名或 None
+    """
+    expected = set(expected_titles(record))
+    if not expected:
+        return None
+    for rank, title in enumerate(source_titles(record), start=1):
+        if title and title in expected:
+            return rank
+    return None
+
+
+def is_recall_hit(record: dict, top_k: int = RETRIEVAL_TOP_K) -> bool:
+    """标准来源是否出现在前 top_k 条"""
+    rank = first_relevant_rank(record)
+    return rank is not None and rank <= top_k
+
+
+def reciprocal_rank(record: dict) -> float:
+    """标准来源的倒数排名（未召回记 0），用于 MRR"""
+    rank = first_relevant_rank(record)
+    if rank is None:
+        return 0.0
+    return 1.0 / rank
+
+
+def is_precision_at_1(record: dict) -> bool:
+    """第 1 条来源是否就是标准来源之一"""
+    return first_relevant_rank(record) == 1
+
+
+def is_distractor_resistant(record: dict) -> bool | None:
+    """
+    标准来源的排名是否**优于所有干扰项**
+
+    ⚠️ 未召回标准来源时返回 None（不计入分母）：
+    那不是抗干扰的锅，已由 Recall 覆盖。混进分母会把召回率的问题
+    重复算成抗干扰的问题，两个指标同时变差，掩盖真实归因。
+
+    干扰项一个都没出现在结果里，也判通过——没被干扰到当然算抗干扰。
+
+    :param record: 评测记录
+    :return: True 通过 / False 被干扰项压制 / None 不属于该指标样本池
+    """
+    expected = set(expected_titles(record))
+    distractors = {normalize_title(d) for d in record.get("distractor_titles") or []}
+    distractors.discard("")
+    if not expected or not distractors:
+        return None
+
+    titles = source_titles(record)
+    gt_rank = first_relevant_rank(record)
+    if gt_rank is None:
+        return None  # 标准来源没召回 → 不归抗干扰管
+
+    for rank, title in enumerate(titles, start=1):
+        if title and title in distractors and rank < gt_rank:
+            return False
+    return True
+
+
+def summary_layer_retrieval(records: list[dict]) -> dict:
+    """
+    汇总检索质量指标（方案里的 Layer 2）
+
+    分母规则：
+    - Recall@5 / MRR / Precision@1 → 有标准来源的样本（含多来源）
+    - 抗干扰率 → 有标准来源 **且** 标注了干扰项、**且** 标准来源被召回的样本
+
+    同时输出条数（如 `"recall_hits": 15, "retrieval_total": 18`），
+    因为样本量只有十几条，只给百分比会让人误以为精度很高。
+
+    :param records: 评测记录列表
+    :return: 指标字典
+    """
+    valid = [r for r in records if not r.get("error")]
+    pool = [r for r in valid if expected_titles(r)]
+
+    recall_hits = sum(1 for r in pool if is_recall_hit(r))
+    precision_hits = sum(1 for r in pool if is_precision_at_1(r))
+    rr_values = [reciprocal_rank(r) for r in pool]
+    # 未召回的样本 MRR 记 0（不进分母剔除），这与方案口径一致：
+    # MRR 反映「召回得靠不靠前」，未召回就是 0，不是「不参与」
+    mrr = sum(rr_values) / len(rr_values) if rr_values else 0.0
+
+    resistance_results = [
+        res for res in (is_distractor_resistant(r) for r in pool) if res is not None
+    ]
+    resistance_hits = sum(1 for res in resistance_results if res)
+
+    return {
+        "retrieval_total": len(pool),
+        "recall_at_k": RETRIEVAL_TOP_K,
+        "recall_hits": recall_hits,
+        "recall": recall_hits / len(pool) if pool else 0.0,
+        "precision_at_1_hits": precision_hits,
+        "precision_at_1": precision_hits / len(pool) if pool else 0.0,
+        "mrr": mrr,
+        "distractor_total": len(resistance_results),
+        "distractor_resistant_hits": resistance_hits,
+        "distractor_resistance": (
+            resistance_hits / len(resistance_results) if resistance_results else 0.0
+        ),
     }

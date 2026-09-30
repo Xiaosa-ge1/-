@@ -32,6 +32,26 @@ def count_hits(tool_output: str) -> int:
     return len(SOURCE_LINE_PATTERN.findall(tool_output))
 
 
+def iter_tool_outputs(record: dict):
+    """
+    迭代一条评测记录里的 (工具名, 工具输出文本)
+
+    用途：需要按「具体哪个工具返回了什么」做处理时使用（如从 `create_note_tool`
+    的返回里解析新建笔记 ID）。`extract_run_trace` 只保留了检索命中数，
+    没有保留每个工具的输出原文，所以这里从 `tool_args` 与 `tool_outputs` 重新配对。
+
+    ⚠️ 依赖 `extract_run_trace` 同时写出 `tool_args`（有序、带 id）与
+    `tool_outputs`（id → 文本）两个字段，两者按 `id` 配对。
+
+    :param record: 评测记录
+    :return: 生成器，产出 (工具名, 输出文本)
+    """
+    outputs = record.get("tool_outputs") or {}
+    for call in record.get("tool_args") or []:
+        name = call.get("name") or ""
+        yield name, outputs.get(call.get("id") or "", "")
+
+
 def extract_run_trace(messages: list) -> dict:
     """
     从消息序列提取一次运行的完整轨迹
@@ -40,6 +60,7 @@ def extract_run_trace(messages: list) -> dict:
     :return: {
         "tools_called": [工具名...]（按调用顺序，含重复）,
         "tool_args": [{"name", "args", "id"}...],
+        "tool_outputs": {tool_call_id: 输出文本}（供后置清理等按工具取原文）,
         "search_attempts": [{"query", "hit_count"}...]（仅检索工具）,
         "sources": 结构化来源列表（只来自工具消息）,
         "answer": 最终回答文本,
@@ -81,6 +102,7 @@ def extract_run_trace(messages: list) -> dict:
     return {
         "tools_called": tools_called,
         "tool_args": tool_args,
+        "tool_outputs": outputs_by_id,
         "search_attempts": attempts,
         "sources": extract_sources_from_messages(messages),
         "answer": _final_answer(messages),

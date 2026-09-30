@@ -1,0 +1,1017 @@
+{
+ "loose": {
+  "n": 42,
+  "h0": 27,
+  "h1": 27,
+  "same_sources": 34
+ },
+ "strict": {
+  "n": 34,
+  "h0": 25,
+  "h1": 25,
+  "same_sources": 29
+ },
+ "rows": [
+  {
+   "id": "q_001",
+   "query": "卡片笔记",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_004",
+   "query": "交易请求变慢 多团队排查",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:14f76877-df91-40d3-b78a-f74654570539",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ]
+  },
+  {
+   "id": "q_006",
+   "query": "工作记忆 缓存 预算超支",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ],
+   "i1": [
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ]
+  },
+  {
+   "id": "q_009",
+   "query": "读书复盘",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ],
+   "i1": [
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:09340386-6930-44e2-a240-934fd1d40619",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ]
+  },
+  {
+   "id": "q_012",
+   "query": "状态来回跳 修复",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:14f76877-df91-40d3-b78a-f74654570539"
+   ],
+   "i1": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:14f76877-df91-40d3-b78a-f74654570539"
+   ]
+  },
+  {
+   "id": "q_013",
+   "query": "思考快与慢 系统1",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_014",
+   "query": "大脑两套机制",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_016",
+   "query": "AB实验 灰度发布",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_1",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_0"
+   ],
+   "i1": [
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55",
+    "note:b322ae89-ae8b-42a9-9de5-3f1c47f772e7",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_1",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "kb:c_a9d30efd0e2ca49613cf86baf8b23cc3_0"
+   ]
+  },
+  {
+   "id": "q_019",
+   "query": "支付网关 限流 降级",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ],
+   "i1": [
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ]
+  },
+  {
+   "id": "q_021",
+   "query": "清柜子 六月 三件事 安排",
+   "attempts_c": 2,
+   "attempts_d": 3,
+   "strict": false,
+   "h0": true,
+   "h1": true,
+   "same_sources": false,
+   "i0": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449"
+   ],
+   "i1": [
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:9319fd7d-79f8-4249-aa8b-4cda7736ab4e"
+   ]
+  },
+  {
+   "id": "q_022",
+   "query": "系统一 系统二",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "i1": [
+    "note:54e40d2d-cec2-466f-ba2c-cde7016b94c0",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ]
+  },
+  {
+   "id": "q_024",
+   "query": "Redis 缓存一致性",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ],
+   "i1": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb"
+   ]
+  },
+  {
+   "id": "q_025",
+   "query": "更新后前端显示旧数据 缓存",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55"
+   ],
+   "i1": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55"
+   ]
+  },
+  {
+   "id": "q_027",
+   "query": "索引 组块 周记",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:09340386-6930-44e2-a240-934fd1d40619"
+   ],
+   "i1": [
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:09340386-6930-44e2-a240-934fd1d40619"
+   ]
+  },
+  {
+   "id": "q_030",
+   "query": "订单履约链路",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_033",
+   "query": "待办队列",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ],
+   "i1": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:4c39bd95-cc67-42af-8f11-2697b7d73e0a"
+   ]
+  },
+  {
+   "id": "q_034",
+   "query": "非暴力沟通",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "i1": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ]
+  },
+  {
+   "id": "q_036",
+   "query": "CDN 缓存 max-age 一刀切",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55"
+   ],
+   "i1": [
+    "note:14adf528-8baf-4f10-b77e-bd70c4000bdb",
+    "note:844261f1-c003-41f6-b3e7-6b74e8bc58e4",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:b98f4f87-b10c-47ad-84a8-d116415b3e55"
+   ]
+  },
+  {
+   "id": "q_038",
+   "query": "书末索引",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_041",
+   "query": "慢思考复盘",
+   "attempts_c": 2,
+   "attempts_d": 2,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ],
+   "i1": [
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad"
+   ]
+  },
+  {
+   "id": "q_042",
+   "query": "直觉 理性判断",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_1"
+   ],
+   "i1": [
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "kb:c_608e029fbf1117c3b1944794cdc053e9_1"
+   ]
+  },
+  {
+   "id": "q_044",
+   "query": "费曼学习法 步骤",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_1",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973"
+   ],
+   "i1": [
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_0",
+    "kb:c_da5af30060cb279174a11a9de5c3c34c_1",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:7dc8c5ee-afb1-49c5-b9f9-b07f0bdb6a1f",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973"
+   ]
+  },
+  {
+   "id": "q_049",
+   "query": "EXPLAIN 输出字段",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_0",
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_1",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:0a69d740-75b9-4657-be87-51781ff27ae2"
+   ],
+   "i1": [
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_0",
+    "kb:c_d76b71e3250e2ca3d7af71f3fab281be_1",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df",
+    "note:0a69d740-75b9-4657-be87-51781ff27ae2"
+   ]
+  },
+  {
+   "id": "q_051",
+   "query": "线上故障复盘 模板",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ],
+   "i1": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5"
+   ]
+  },
+  {
+   "id": "q_052",
+   "query": "系统崩溃 会后记录 模板",
+   "attempts_c": 2,
+   "attempts_d": 2,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": false,
+   "i0": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973"
+   ],
+   "i1": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:4d15f861-f30d-49f1-805b-10e5c7b18f8f",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973"
+   ]
+  },
+  {
+   "id": "q_054",
+   "query": "卡片笔记法",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ],
+   "i1": [
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_1",
+    "kb:c_7e7e610abc78b8ef7355ece59f82e7b9_0",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842"
+   ]
+  },
+  {
+   "id": "q_060",
+   "query": "Redis 缓存与数据库一致性踩坑",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": false,
+   "i0": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:1fa4e5d0-e5eb-4677-a8e7-32580f2f6fb7",
+    "note:271ba2f8-cad2-400b-a08b-7f5a5dd35f48",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df"
+   ],
+   "i1": [
+    "note:2a988d57-9678-4cd2-80df-a3fcd6a4ff8e",
+    "note:0b11249d-a0c9-4512-abd0-61fdca189331",
+    "note:271ba2f8-cad2-400b-a08b-7f5a5dd35f48",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8461c647-01bd-44c3-a050-548d313dd7df"
+   ]
+  },
+  {
+   "id": "q_061",
+   "query": "HTTP 缓存",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "kb:c_ba1425594691945d7da2b05744cd0142_0",
+    "kb:c_ba1425594691945d7da2b05744cd0142_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ],
+   "i1": [
+    "kb:c_ba1425594691945d7da2b05744cd0142_0",
+    "kb:c_ba1425594691945d7da2b05744cd0142_1",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:8857d7f4-c0a2-49f9-98cb-c50e13221838",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ]
+  },
+  {
+   "id": "q_062",
+   "query": "Q3 订单超时故障复盘",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe"
+   ],
+   "i1": [
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe"
+   ]
+  },
+  {
+   "id": "q_063",
+   "query": "用户访谈与需求挖掘",
+   "attempts_c": 2,
+   "attempts_d": 1,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": false,
+   "i0": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:765f4722-05e5-426a-aa99-0db456f1f939"
+   ],
+   "i1": [
+    "note:38c1cc85-5fa3-4f95-98cd-d34763993add",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:4b8a0301-a19a-4967-9fcf-877995ef89c3",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0"
+   ]
+  },
+  {
+   "id": "q_064",
+   "query": "非暴力沟通 把指责翻译成需求",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ],
+   "i1": [
+    "note:765f4722-05e5-426a-aa99-0db456f1f939",
+    "note:52a1bddc-4587-46a7-8bb0-f1b941c184af",
+    "note:13cd05cc-3072-4965-9735-1fcdd2585e61",
+    "note:37e3ac3c-3aa6-453f-9403-75f7a0b0d0db",
+    "note:b5ad6dc3-c03e-4282-8c1d-faef827b6c42"
+   ]
+  },
+  {
+   "id": "q_066",
+   "query": "通勤时间 利用",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e"
+   ],
+   "i1": [
+    "note:415b38f8-15c1-4b71-9b0e-f76b879aac6a",
+    "note:99f41f0a-e34f-4588-a679-d3ab3e73658e"
+   ]
+  },
+  {
+   "id": "q_067",
+   "query": "限流降级",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": false,
+   "h1": false,
+   "same_sources": false,
+   "i0": [
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:1fa4e5d0-e5eb-4677-a8e7-32580f2f6fb7"
+   ],
+   "i1": [
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_1",
+    "kb:c_68b2c0c650e155b7459b6381015c3d54_0",
+    "note:2f05fc5a-b742-409d-ae34-e8785307d5c9",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de"
+   ]
+  },
+  {
+   "id": "q_069",
+   "query": "骑行",
+   "attempts_c": 1,
+   "attempts_d": 3,
+   "strict": false,
+   "h0": true,
+   "h1": true,
+   "same_sources": false,
+   "i0": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "i1": [
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0"
+   ]
+  },
+  {
+   "id": "q_070",
+   "query": "收纳整理",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": false,
+   "i0": [
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8b983082-d03e-4835-8559-b7348d7b2f86",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0"
+   ],
+   "i1": [
+    "note:a0ff6774-e057-4881-9c45-19db8797b09f",
+    "note:109e7ba8-ca72-45dc-8b7d-374af9edf3b2",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:2070adc5-f562-4116-9448-26f6ee3f6449"
+   ]
+  },
+  {
+   "id": "q_072",
+   "query": "线上故障复盘",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": true,
+   "i0": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ],
+   "i1": [
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_0",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "kb:c_8d9f227d64c08e038fd3a831829968c2_1",
+    "note:ffd34896-a8eb-4d32-b732-410cb30dfac5",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:e62e193d-3d1b-455a-bf2b-dcb2fd4ff1de",
+    "note:c1d741a4-d965-47f7-bb11-be40aff25973",
+    "note:6e99a117-556a-4bd3-9ba4-cc85395f6360",
+    "note:37268aae-fba2-4475-9145-202d0658aa09"
+   ]
+  },
+  {
+   "id": "q_073",
+   "query": "索引",
+   "attempts_c": 1,
+   "attempts_d": 1,
+   "strict": true,
+   "h0": true,
+   "h1": true,
+   "same_sources": false,
+   "i0": [
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb",
+    "note:027e9e3b-f066-4c5d-a9b9-8018e01220b0",
+    "note:64db17c8-23cf-4913-9da7-f833b96dbde0"
+   ],
+   "i1": [
+    "note:6a37a4b7-0fc7-4a34-9aae-96f71acd5962",
+    "note:8c15254d-40da-43e0-8712-d141d6b55842",
+    "note:3130231e-a923-4164-8b5d-869fac2630fe",
+    "note:37268aae-fba2-4475-9145-202d0658aa09",
+    "note:b0ca8d0d-fc43-49a9-961f-458b1a6758ad",
+    "note:8366829b-5944-4961-ae51-0706c9e7d401",
+    "note:79128085-a368-4a5f-9b92-18bab37f0476",
+    "note:0234a0db-c01d-4cc4-b8c2-489ce3ec1fcb"
+   ]
+  },
+  {
+   "id": "q_075",
+   "query": "Kubernetes 集群调优 Operator 开发",
+   "attempts_c": 3,
+   "attempts_d": 3,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [],
+   "i1": []
+  },
+  {
+   "id": "q_076",
+   "query": "微前端架构 Module Federation",
+   "attempts_c": 3,
+   "attempts_d": 3,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [],
+   "i1": []
+  },
+  {
+   "id": "q_078",
+   "query": "区块链共识算法",
+   "attempts_c": 3,
+   "attempts_d": 2,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [],
+   "i1": []
+  },
+  {
+   "id": "q_079",
+   "query": "Kubernetes 集群调优 Operator 开发",
+   "attempts_c": 3,
+   "attempts_d": 2,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [],
+   "i1": []
+  },
+  {
+   "id": "q_080",
+   "query": "微前端架构 Module Federation",
+   "attempts_c": 3,
+   "attempts_d": 3,
+   "strict": false,
+   "h0": false,
+   "h1": false,
+   "same_sources": true,
+   "i0": [],
+   "i1": []
+  }
+ ],
+ "_meta": {
+  "purpose": "线上口径的天然 A/B：C 轮(BM25 关) vs D 轮(BM25 开)，仅取两轮 agent 首次 query 相同的样本",
+  "why_valid": "检索链路确定性：同 query + 同开关必得同输出，故这些样本上的差异只能来自 BM25",
+  "hit_rule": "eval.metrics.is_recall_hit（金标标题进前 5 名）",
+  "strict_definition": "search_attempts 的 query 序列与次数都相同",
+  "strict_ids": [
+   "q_001",
+   "q_004",
+   "q_006",
+   "q_009",
+   "q_012",
+   "q_013",
+   "q_014",
+   "q_016",
+   "q_019",
+   "q_022",
+   "q_024",
+   "q_025",
+   "q_027",
+   "q_030",
+   "q_033",
+   "q_034",
+   "q_036",
+   "q_038",
+   "q_041",
+   "q_042",
+   "q_044",
+   "q_049",
+   "q_051",
+   "q_052",
+   "q_054",
+   "q_060",
+   "q_061",
+   "q_062",
+   "q_064",
+   "q_066",
+   "q_067",
+   "q_070",
+   "q_072",
+   "q_073"
+  ],
+  "date": "2026-09-30"
+ }
+}

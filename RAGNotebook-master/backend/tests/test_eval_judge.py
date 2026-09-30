@@ -11,7 +11,9 @@ Layer 2 裁判解析与汇总的测试
 """
 
 from eval.judge import (
+    _source_body,
     align_judgement,
+    attach_full_text,
     build_judge_prompt,
     parse_judge_result,
     summarize_judgement,
@@ -32,6 +34,102 @@ def test_build_judge_prompt_handles_missing_sources():
     """无资料时不应抛错，且要给出「没有可用资料」的提示"""
     prompt = build_judge_prompt("问题", "见[1]", [], judgeable=[1])
     assert "本次回答没有任何可用资料" in prompt
+
+
+# ---------- 取全文口径（2026-09-29 修正：裁判不该只看得到前 200 字） ----------
+
+def test_source_body_uses_snippet_by_default():
+    """默认口径沿用一级检索片段，保持与历史报告可比"""
+    item = {"snippet": "前 200 字片段", "full_text": "完整原文很长很长"}
+    assert _source_body(item, use_full_text=False) == "前 200 字片段"
+
+
+def test_source_body_uses_full_text_when_requested():
+    """全文口径应取 full_text"""
+    item = {"snippet": "片段", "full_text": "完整原文"}
+    assert _source_body(item, use_full_text=True) == "完整原文"
+
+
+def test_source_body_falls_back_to_snippet_without_full_text():
+    """取全文失败（无 full_text）时必须回退到 snippet，绝不能返回空
+
+    返回空 = 裁判看不到任何原文 → 只能判「不支持」→ 又是一次口径失真。
+    """
+    item = {"snippet": "片段"}
+    assert _source_body(item, use_full_text=True) == "片段"
+
+
+def test_source_body_handles_missing_both():
+    """两个字段都缺时返回空串而不是抛错"""
+    assert _source_body({}, use_full_text=True) == ""
+    assert _source_body({}, use_full_text=False) == ""
+
+
+def test_build_judge_prompt_full_text_mode_includes_whole_body():
+    """全文模式下，正文后段（前 200 字之后）也必须出现在 prompt 里"""
+    sources = [{
+        "source_type": "note",
+        "title": "T",
+        "snippet": "只有开头的片段...",
+        "full_text": "开头。中间。结尾处才有那条关键结论。",
+    }]
+    prompt = build_judge_prompt("问题", "见[1]", sources, judgeable=[1], use_full_text=True)
+    assert "结尾处才有那条关键结论" in prompt
+    assert "只有开头的片段" not in prompt
+
+
+def test_build_judge_prompt_snippet_mode_ignores_full_text():
+    """片段模式不能被 full_text 污染，否则两版口径的分母不可比"""
+    sources = [{"source_type": "note", "title": "T", "snippet": "片段", "full_text": "完整正文"}]
+    prompt = build_judge_prompt("问题", "见[1]", sources, judgeable=[1], use_full_text=False)
+    assert "片段" in prompt
+    assert "完整正文" not in prompt
+
+
+def test_attach_full_text_fills_from_source_id(monkeypatch):
+    """应按 source_id 取回全文并挂到 full_text"""
+    import asyncio
+
+    import app.rag.knowledge_search as ks
+
+    async def fake_detail(source_id, user_id):
+        return f"全文:{source_id}"
+
+    monkeypatch.setattr(ks, "get_document_detail", fake_detail)
+    out = asyncio.run(attach_full_text([{"source_id": "note:n1", "snippet": "s"}], "u1"))
+    assert out[0]["full_text"] == "全文:note:n1"
+    assert out[0]["snippet"] == "s"  # 原字段保留，便于回退与并报
+
+
+def test_attach_full_text_keeps_item_when_lookup_fails(monkeypatch):
+    """取不到全文时保持原条目，由 _source_body 回退到 snippet"""
+    import asyncio
+
+    import app.rag.knowledge_search as ks
+
+    async def fake_detail(source_id, user_id):
+        return None
+
+    monkeypatch.setattr(ks, "get_document_detail", fake_detail)
+    item = {"source_id": "note:missing", "snippet": "s"}
+    out = asyncio.run(attach_full_text([item], "u1"))
+    assert out[0] == item
+
+
+def test_attach_full_text_skips_items_without_source_id():
+    """没有 source_id 的条目直接跳过，不去查库"""
+    import asyncio
+
+    out = asyncio.run(attach_full_text([{"snippet": "s"}], "u1"))
+    assert out[0] == {"snippet": "s"}
+
+
+def test_attach_full_text_tolerates_empty_input():
+    """空来源列表不应抛错"""
+    import asyncio
+
+    assert asyncio.run(attach_full_text([], "u1")) == []
+    assert asyncio.run(attach_full_text(None, "u1")) == []
 
 
 def test_parse_judge_result_plain_json():
