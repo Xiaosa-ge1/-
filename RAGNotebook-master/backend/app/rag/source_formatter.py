@@ -15,49 +15,96 @@ SNIPPET_MAX_LENGTH = 200
 NOTE_PREFIX = "note"
 KB_PREFIX = "kb"
 
+# 距离上限：超过它就算「不相关」。
+# 实测（2026-09-25）两源 score 均为距离（越小越相似）：
+#   真实命中 top-1 落在 0.35 ~ 1.00；空白区话题 top-1 落在 1.18 ~ 1.32。
+# 取 1.1 作为分界。这是**绝对**口径，不随单次查询的最大值浮动——
+# 而自适应归一化做不到「无结果」判断（全都不相关时最大值也会被拉成满分）。
+RELEVANCE_DISTANCE_CEILING = 1.1
+
+# 相似度展示用的参考距离：score=0 → 1.0，score>=REFERENCE → 0.0
+# 同样取绝对口径，保证「相似度」在不同查询之间可比。
+SIMILARITY_REFERENCE_DISTANCE = 1.5
+
+
+def has_relevant_hit(items: list[dict], ceild: float = RELEVANCE_DISTANCE_CEILING) -> bool:
+    """
+    判断这批检索结果里是否存在「真的相关」的内容
+
+    向量检索永远会返回 top-k（哪怕库里根本没有相关主题），
+    所以不能用「返回条数 > 0」来代表「找到了」。必须看有没有任何一条足够近。
+
+    :param items: 含 score（距离）的条目
+    :param ceild: 距离上限，超过即视为不相关
+    :return: 是否存在至少一条足够相关的条目
+    """
+    return any(_distance_of(item) is not None and _distance_of(item) <= ceild for item in items)
+
+
+def filter_relevant(items: list[dict], ceild: float = RELEVANCE_DISTANCE_CEILING) -> list[dict]:
+    """
+    截掉不相关的长尾，只留下真正相关的条目（按相关度降序）
+
+    仅靠 top-k 取前几条不够：实测「消息队列选型」的知识库结果里，
+    前三条距离 0.35/0.54/0.65（真相关），第 4 条直接跳到 1.41（无关），
+    若不截断，这些长尾会被当作来源挂给用户。
+
+    :param items: 含 score（距离）的条目，顺序不限
+    :param ceild: 距离上限
+    :return: 距离升序（越相关越靠前）的相关条目；无相关条目返回空列表
+    """
+    relevant = [item for item in items if _distance_of(item) is not None and _distance_of(item) <= ceild]
+    return sorted(relevant, key=lambda x: _distance_of(x))
+
+
+def _distance_of(item: dict) -> float | None:
+    """取出条目的距离值；缺失或非法返回 None（视为不可判定）"""
+    score = item.get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return None
+    return float(score)
+
 
 def normalize_distances(distances: list[float]) -> list[float]:
     """
     把「距离」归一化为「相似度」
 
-    向量检索返回的是距离（越小越相似），BM25 返回的是分数（越大越好），
-    两者量纲不同，直接合并排序没有意义。这里统一转成 0-1 的相似度。
+    用**绝对参考距离**而不是批内 min-max：
+    批内归一化会让「全都不相关」的一批里最不相关的那条也拿到满分，
+    从而使分数失去绝对意义、无法用于判断有没有结果（这正是此前的缺陷）。
+    现在 score=0 → 1.0，score>=SIMILARITY_REFERENCE_DISTANCE → 0.0，跨查询可比。
 
     :param distances: 距离列表（越小越相似）
     :return: 相似度列表（越大越相似，落在 0-1）
     """
     if not distances:
         return []
-    if len(distances) == 1:
-        return [1.0]
 
-    d_min, d_max = min(distances), max(distances)
-    # 全部相等时无法归一化，统一给满分，避免除零
-    if d_max == d_min:
-        return [1.0] * len(distances)
-
-    return [1.0 - (d - d_min) / (d_max - d_min) for d in distances]
+    return [
+        max(0.0, 1.0 - float(d) / SIMILARITY_REFERENCE_DISTANCE)
+        for d in distances
+    ]
 
 
 def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     """
     合并笔记与知识库两源结果
 
-    两源的原始分数量纲不同，必须各自归一化后再合并排序，
-    否则笔记的距离和知识库的 BM25 分数直接比大小是错的。
+    合并前先各自截掉不相关的长尾，再按相似度排序。
+    「截断」是这里的关键：两源都会带回长尾无关项，
+    不截断就会出现「用户问 A，来源里挂着 B」的污染。
 
     :param note_items: 笔记结果（含 score，语义为距离）
     :param kb_items: 知识库结果（含 score，语义为距离）
-    :return: 合并后按相似度降序的条目列表
+    :return: 合并后按相似度降序的条目列表；两源都无相关结果时返回空列表
     """
-    note_scores = normalize_distances([it.get("score", 0.0) for it in note_items])
-    kb_scores = normalize_distances([it.get("score", 0.0) for it in kb_items])
+    note_kept = filter_relevant(note_items)
+    kb_kept = filter_relevant(kb_items)
 
     merged: list[dict] = []
-    for item, score in zip(note_items, note_scores):
-        merged.append({**item, "score": score})
-    for item, score in zip(kb_items, kb_scores):
-        merged.append({**item, "score": score})
+    for items in (note_kept, kb_kept):
+        scores = normalize_distances([_distance_of(it) for it in items])
+        merged.extend({**item, "score": score} for item, score in zip(items, scores))
 
     return sorted(merged, key=lambda x: x["score"], reverse=True)
 
@@ -78,9 +125,55 @@ def build_source_id(metadata: dict, chroma_id: str = "") -> str:
     if note_id:
         return f"{NOTE_PREFIX}:{note_id}"
 
-    # 知识库：用 Chroma 的 chunk id 兜底回退到 source
-    doc_id = chroma_id or metadata.get("source") or "unknown"
+    # 知识库：优先用写入时落下的 chunk_id；
+    # 兜底用调用方传入的 chroma_id，最后才退到 source。
+    # ⚠️ source 是上传时的临时文件路径，指向磁盘上已删除的文件，
+    # 用它做 id 会让二级检索必然取不到全文——只能当最后的兜底。
+    doc_id = chroma_id or metadata.get("chunk_id") or metadata.get("source") or "unknown"
     return f"{KB_PREFIX}:{doc_id}"
+
+
+def derive_chunk_id(md5: str, chunk_index: int) -> str:
+    """
+    由文件 md5 与切片序号推导出稳定的切片 ID
+
+    用 md5 而非文件名：同一份文件重复上传、改名上传都得到同一批 ID，
+    便于去重与定位；切片序号保证同一文件内各块互不相同。
+    Chroma 的文档 ID 允许任意非空字符串，所以直接可用。
+
+    :param md5: 文件内容 md5（同内容必同 id）
+    :param chunk_index: 该切片在文件内的序号（从 0 开始）
+    :return: 形如 "c_<md5>_<index>" 的切片 ID
+    """
+    return f"c_{md5}_{chunk_index}"
+
+
+def assign_chunk_ids(documents: list, md5: str) -> list[str]:
+    """
+    给一批切片分配 chunk_id，并返回与之一一对应的文档 ID 列表
+
+    必须在**写库之前**调用：切片写入 Chroma 时要同时把 id 与 metadata['chunk_id']
+    设成同一个值，否则检索侧读 metadata['chunk_id'] 拿到空值，
+    source_id 会退化成临时文件路径，二级检索（取全文）必然失败。
+
+    已带 chunk_id 的切片不覆盖，避免破坏调用方既有的稳定标识。
+
+    :param documents: Document 列表（会被就地补上 metadata['chunk_id']）
+    :param md5: 文件内容 md5
+    :return: 与 documents 等长的文档 ID 列表，供 add_documents(ids=...) 使用
+    """
+    ids: list[str] = []
+    for index, doc in enumerate(documents):
+        metadata = getattr(doc, "metadata", None)
+        if metadata is None:
+            metadata = {}
+            doc.metadata = metadata
+
+        chunk_id = metadata.get("chunk_id") or derive_chunk_id(md5, index)
+        metadata["chunk_id"] = chunk_id
+        ids.append(chunk_id)
+
+    return ids
 
 
 def build_source_item(page_content: str, metadata: dict, chroma_id: str = "") -> dict:

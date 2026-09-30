@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger_handler import logger
 from app.models.note import Note
 from app.models.review_record import ReviewRecord
+from app.rag.note_chunker import NOTE_RECALL_EXPANSION, chunk_note
 from app.schemas.models import NoteCreate, NoteResponse, NoteUpdate
 from app.utils.config import chroma_config
 from app.utils.input_sanitizer import sanitize_content
@@ -38,6 +39,27 @@ def _get_next_interval(review_count: int) -> int:
     if review_count < len(INTERVALS):
         return INTERVALS[review_count]
     return INTERVALS[-1]
+
+
+def unique_note_ids(documents: list) -> list[str]:
+    """
+    从检索结果里按**首现顺序**取出不重复的 note_id
+
+    一篇笔记现在存为多个块（见 `app/rag/note_chunker.py`），向量检索会把
+    同一篇笔记的多个块一并返回。不去重就会出现「同一篇笔记返回多次、
+    挤掉其他笔记」——用户看到的是重复，系统丢的是召回。
+
+    :param documents: 带 `metadata['note_id']` 的文档列表
+    :return: 去重后的 note_id 列表（保持首现顺序）
+    """
+    seen: set[str] = set()
+    unique: list[str] = []
+    for doc in documents:
+        note_id = (getattr(doc, "metadata", None) or {}).get("note_id")
+        if note_id and note_id not in seen:
+            seen.add(note_id)
+            unique.append(note_id)
+    return unique
 
 
 class NoteService:
@@ -82,6 +104,39 @@ class NoteService:
             updated_at=str(note.updated_at) if note.updated_at else None,
         )
 
+    def _write_note_vectors(self, user_id: str, note_id: str, title: str, content: str) -> int:
+        """
+        把一篇笔记写成**多块向量**（同步执行，由 `asyncio.to_thread` 调用）
+
+        先按 `note_id` 清掉旧块再写：块数变少时（如 5 块 → 3 块）能删掉多余的
+        孤儿向量 —— 否则它们会永远留在库里，参与检索却不对应任何现存内容。
+
+        :return: 实际写入的块数
+        """
+        chunks = chunk_note(sanitize_content(content))
+        self._notes_store.delete(where={"note_id": note_id})
+        if not chunks:
+            return 0
+
+        documents = [
+            Document(
+                page_content=chunk,
+                metadata={
+                    "user_id": user_id,
+                    "note_id": note_id,
+                    "doc_type": "note",
+                    "title": title,
+                    "chunk_index": index,
+                    "chunk_count": len(chunks),
+                },
+            )
+            for index, chunk in enumerate(chunks)
+        ]
+        self._notes_store.add_documents(
+            documents, ids=[f"{note_id}__c{index}" for index in range(len(chunks))]
+        )
+        return len(chunks)
+
     async def create_note(self, db: AsyncSession, user_id: str, payload: NoteCreate) -> NoteResponse:
         """
         创建笔记：
@@ -103,18 +158,13 @@ class NoteService:
         await db.commit()
         await db.refresh(note)
 
-        # 向量化写入 ChromaDB
+        # 向量化写入 ChromaDB：按段/句切块，让每个子主题各自拥有向量
+        # （为什么要切块、参数怎么定的，见 app/rag/note_chunker.py 与 docs/archive/note-chunking-plan.md）
         try:
-            doc = Document(
-                page_content=sanitize_content(payload.content),
-                metadata={
-                    "user_id": user_id,
-                    "note_id": note_id,
-                    "doc_type": "note",
-                    "title": payload.title,
-                }
+            chunk_count = await asyncio.to_thread(
+                self._write_note_vectors, user_id, note_id, payload.title, payload.content
             )
-            await asyncio.to_thread(lambda: self._notes_store.add_documents([doc], ids=[note_id]))
+            logger.info(f"【笔记向量化】note_id={note_id} 写入 {chunk_count} 块")
         except Exception as e:
             logger.error(f"笔记向量化失败 note_id={note_id}: {e}")
 
@@ -153,23 +203,13 @@ class NoteService:
         await db.commit()
         await db.refresh(note)
 
-        # content 变更时同步更新向量
+        # content 变更时同步更新向量（清除旧块 + 重新切块写入，清除已内含在
+        # _write_note_vectors 里，这样块数变少时不会留下孤儿向量）
         if content_changed:
             try:
-                # 先删除旧向量，再写入新向量
                 await asyncio.to_thread(
-                    lambda: self._notes_store.delete(where={"note_id": note_id})
+                    self._write_note_vectors, user_id, note_id, note.title, note.content
                 )
-                doc = Document(
-                    page_content=sanitize_content(note.content),
-                    metadata={
-                        "user_id": user_id,
-                        "note_id": note_id,
-                        "doc_type": "note",
-                        "title": note.title,
-                    }
-                )
-                await asyncio.to_thread(lambda: self._notes_store.add_documents([doc], ids=[note_id]))
             except Exception as e:
                 logger.error(f"更新笔记向量失败 note_id={note_id}: {e}")
 
@@ -272,14 +312,15 @@ class NoteService:
             docs = await asyncio.to_thread(
                 self._notes_store.similarity_search,
                 query,
-                k=top_k,
+                # 笔记是多块存储，抓取量要放大，去重后才不缩水
+                k=top_k * NOTE_RECALL_EXPANSION,
                 filter={"$and": [{"user_id": user_id}, {"doc_type": "note"}]},
             )
         except Exception as e:
             logger.error(f"笔记语义搜索失败: {e}")
             return []
 
-        note_ids = [doc.metadata.get("note_id") for doc in docs if doc.metadata.get("note_id")]
+        note_ids = unique_note_ids(docs)[:top_k]
         if not note_ids:
             return []
 
@@ -321,12 +362,19 @@ class NoteService:
             note_docs = await asyncio.to_thread(
                 self._notes_store.similarity_search_with_score,
                 note.content,
-                k=top_k + 1,  # 多取一个，排除自身
+                # 多块存储 → 放大抓取，去重后取最近的若干篇
+                k=(top_k + 1) * NOTE_RECALL_EXPANSION,
             )
+            # 同一篇笔记的多个块会一并返回，按 note_id 去重并保留**距离最小**的那块
+            best: dict[str, tuple[float, object]] = {}
             for doc, score in note_docs:
                 meta_note_id = doc.metadata.get("note_id", "")
-                if meta_note_id == note_id:
+                if not meta_note_id or meta_note_id == note_id:
                     continue
+                if meta_note_id not in best or score < best[meta_note_id][0]:
+                    best[meta_note_id] = (score, doc)
+
+            for meta_note_id, (score, doc) in best.items():
                 related_items.append({
                     "id": meta_note_id,
                     "title": doc.metadata.get("title", "无标题"),

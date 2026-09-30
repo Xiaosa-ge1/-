@@ -10,12 +10,19 @@
 """
 
 import asyncio
+import math
+import os
 import re
 
 from langchain_core.messages import ToolMessage
 
 from app.core.logger_handler import logger
-from app.rag.source_formatter import build_source_item, merge_sources
+from app.rag.note_chunker import NOTE_RECALL_EXPANSION
+from app.rag.source_formatter import (
+    RELEVANCE_DISTANCE_CEILING,
+    build_source_item,
+    merge_sources,
+)
 
 SOURCE_TYPE_LABELS = {
     "note": "笔记",
@@ -29,8 +36,15 @@ SUGGESTION_PREVIEW_MAX_LENGTH = 200
 
 # 解析工具返回文本中的来源行。
 # 标题用贪婪匹配 + 尾部 (source_id: ...) 锚定，才能兼容标题里含《》的情况。
+# 正文（snippet）跟在来源行的下一行起，直到下一条来源行或文本结尾。
+#
+# 两个坑（实测踩过）：
+# 1. 标题段用 [^\n]+ 而不是 .+：加 DOTALL 后 .+ 会跨行吞掉后面的来源与正文。
+# 2. 正文段显式写 [\s\S]*? 而不是依赖 DOTALL，把「跨行」的能力只给正文。
 SOURCE_LINE_PATTERN = re.compile(
-    r"^\[(\d+)\]\s+(?:笔记|知识库|资料)《(.+)》\s*\(source_id:\s*([^)]+)\)",
+    r"^\[(\d+)\]\s+(?:笔记|知识库|资料)《([^\n]+)》\s*\(source_id:\s*([^)]+)\)"
+    r"(?:\r?\n(?P<snippet>[\s\S]*?))?"
+    r"(?=\r?\n\[\d+\]\s+(?:笔记|知识库|资料)《|\Z)",
     re.MULTILINE,
 )
 
@@ -186,17 +200,19 @@ def parse_sources_from_text(text: str) -> list[dict]:
     """
     从工具返回文本中解析出结构化来源
 
-    与 format_for_model 互为逆操作，保证渲染与解析的契约一致。
+    与 format_for_model 互为逆操作，保证渲染与解析的契约一致——
+    **包括正文（snippet）**。正文必须带回来：评测的引用裁判要拿它核对
+    「这句话有没有出处」，丢了正文裁判就成了盲判。
 
     :param text: 工具返回的文本（或完整消息内容）
-    :return: [{index, source_id, source_type, title}, ...]
+    :return: [{index, source_id, source_type, title, snippet}, ...]
     """
     if not text:
         return []
 
     results = []
     for match in SOURCE_LINE_PATTERN.finditer(text):
-        index, title, source_id = match.groups()
+        index, title, source_id, snippet = match.group(1, 2, 3, "snippet")
         source_id = source_id.strip()
         results.append({
             "index": int(index),
@@ -204,12 +220,28 @@ def parse_sources_from_text(text: str) -> list[dict]:
             # 类型从 ID 前缀推断，比依赖标题文案可靠
             "source_type": "note" if source_id.startswith("note:") else "knowledge_base",
             "title": title,
+            "snippet": (snippet or "").strip(),
         })
     return results
 
 
 async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
-    """检索笔记库，返回结构化条目（笔记整篇存储，不切块）"""
+    """检索笔记库，返回结构化条目
+
+    笔记是**多块存储**（一篇笔记切成若干块、各自成向量，见 `app/rag/note_chunker.py`），
+    所以同一个 note_id 会在结果里重复出现。两件事必须做：
+
+    1. **抓取量放大** `NOTE_RECALL_EXPANSION` 倍 —— 否则「20 条候选」可能只覆盖
+       十几篇笔记，等于分块把候选池缩小了。
+    2. **按 note_id 去重，保留距离最小的那块** —— 它就是这篇笔记里最相关的段落，
+       拿它做 snippet 比「整篇开头 200 字」更贴题。
+
+    source_id 不受影响：`build_source_item` 取 `metadata['note_id']`，
+    同一笔记的所有块都会得到同一个 `note:{note_id}`，二级检索照旧取回整篇。
+
+    `BM25_ENABLED` 打开时额外并入 BM25 候选（见 `_bm25_note_hits`）：
+    RRF 只决定候选池怎么截到 `top_k`；**距离仍是唯一的准入与最终排序依据**。
+    """
     from app.core.background_init import init_manager
 
     notes_store = init_manager.note_service.notes_store
@@ -217,14 +249,50 @@ async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
     docs = await asyncio.to_thread(
         notes_store.similarity_search_with_score,
         query,
-        k=top_k,
+        k=top_k * NOTE_RECALL_EXPANSION,
         filter={"$and": [{"user_id": user_id}, {"doc_type": "note"}]},
     )
-    return [
-        build_source_item(doc.page_content, doc.metadata or {}, chroma_id="")
-        | {"score": score}
-        for doc, score in docs
+
+    best: dict[str, tuple[float, object]] = {}
+    for doc, score in docs:
+        note_id = (doc.metadata or {}).get("note_id")
+        if not note_id:
+            continue
+        if note_id not in best or score < best[note_id][0]:
+            best[note_id] = (score, doc)
+
+    hits = best
+    if _bm25_enabled():
+        try:
+            bm25_hits = await _bm25_note_hits(
+                user_id, query, top_k * NOTE_RECALL_EXPANSION, exclude_note_ids=set(best)
+            )
+        except Exception as e:
+            logger.error(f"【统一检索】BM25 检索失败，降级为纯向量: {e}")
+            bm25_hits = {}
+
+        if bm25_hits:
+            # 同一 note_id 被两路同时命中时，**距离以向量侧为准**（量纲完全一致）
+            hits = {**bm25_hits, **best}
+            order = _rrf_order(best, bm25_hits)
+            logger.info(
+                f"【统一检索】笔记侧 BM25 新增 {len(bm25_hits)} 篇候选（均已过距离准入）"
+            )
+            return [
+                build_source_item(
+                    hits[note_id][1].page_content,
+                    hits[note_id][1].metadata or {},
+                    chroma_id="",
+                )
+                | {"score": hits[note_id][0]}
+                for note_id in order[:top_k]
+            ]
+
+    items = [
+        build_source_item(doc.page_content, doc.metadata or {}, chroma_id="") | {"score": score}
+        for score, doc in sorted(hits.values(), key=lambda pair: pair[0])
     ]
+    return items[:top_k]
 
 
 async def _search_knowledge_base(user_id: str, query: str, top_k: int) -> list[dict]:
@@ -238,11 +306,23 @@ async def _search_knowledge_base(user_id: str, query: str, top_k: int) -> list[d
         k=top_k,
         filter={"user_id": user_id},
     )
-    return [
-        build_source_item(doc.page_content, doc.metadata or {}, chroma_id=doc.metadata.get("chunk_id", ""))
-        | {"score": score}
-        for doc, score in docs
-    ]
+
+    items = []
+    for doc, score in docs:
+        metadata = doc.metadata or {}
+        # chunk_id 是二级检索的唯一钥匙。缺失说明写入链路漏了分配——
+        # 此前这里静默回退成临时文件路径，让「取全文」100% 失效却无声无息，
+        # 所以这里必须留下告警，让数据问题可被观测到。
+        if not metadata.get("chunk_id"):
+            logger.warning(
+                f"【统一检索】知识库切片缺少 chunk_id，二级检索将无法取全文："
+                f"title={metadata.get('original_filename') or metadata.get('source')}"
+            )
+        items.append(
+            build_source_item(doc.page_content, metadata, chroma_id=metadata.get("chunk_id", ""))
+            | {"score": score}
+        )
+    return items
 
 
 async def _get_note_content(note_id: str, user_id: str) -> str | None:
@@ -293,34 +373,276 @@ async def get_document_detail(source_id: str, user_id: str) -> str | None:
         return None
 
 
+# ---- 重排（2026-09-30 批次 2 · 3b）----
+# 背景：原检索是「纯向量 + 距离阈值」，无重排。评测暴露 P@1 37.7% / MRR 0.511 /
+# 抗干扰 70% 三个最弱指标，根因是同主题兄弟笔记互抢（见 docs/decision-tracking/eval-next-steps-plan.md 项 3）。
+#
+# 两条必须守住的约束：
+# 1. 「有没有结果」仍由 merge_sources 的**距离阈值**判定，reranker 不参与 —— 否则
+#    拒答根基（无相关内容 → 返回空列表）会被破坏。
+# 2. reranker 只改**顺序**，不改 score 字段（score 是 0-1 相似度、供前端展示；
+#    logits 可负且无量纲，直接覆盖会让展示口径失真）。
+RERANK_RECALL_MULTIPLIER = 4
+RERANK_MIN_RECALL = 20
+
+
+def _rerank_enabled() -> bool:
+    """重排开关（默认开）。设 RERANK_ENABLED=0 可关闭，用于回滚与 A/B 对照。"""
+    return os.getenv("RERANK_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+
+
+def _recall_k(top_k: int) -> int:
+    """重排前的每源召回条数
+
+    候选池必须显著大于最终返回条数，否则没有可重排的余地
+    （原实现每源只取 top_k=5，合并后顶多 10 条候选）。
+    """
+    return max(top_k * RERANK_RECALL_MULTIPLIER, RERANK_MIN_RECALL)
+
+
+def _rerank_text(item: dict) -> str:
+    """重排输入文本：标题 + 摘要
+
+    全文取不到 —— build_source_item 已把正文截成 snippet（200 字）。
+    标题常含唯一锚点，拼进来能提升区分度。
+    """
+    return f"{item.get('title') or ''}\n{item.get('snippet') or ''}".strip()
+
+
+def _predict_rerank_scores(model, pairs: list[tuple[str, str]]) -> list[float]:
+    """同步打分（由 asyncio.to_thread 调用，避免阻塞事件循环）"""
+    import torch
+
+    with torch.no_grad():
+        return [float(score) for score in model.predict(pairs, batch_size=1)]
+
+
+async def _rerank_items(query: str, items: list[dict]) -> list[dict]:
+    """对候选重排序（**只改顺序**）
+
+    任何一步失败都降级为原顺序，绝不让检索整体失败。
+    """
+    from app.core.background_init import init_manager
+
+    service = getattr(init_manager, "reorder_service", None)
+    if service is None:
+        logger.warning("【统一检索】reranker 未就绪，跳过重排（保持向量顺序）")
+        return items
+
+    pairs = [(query, _rerank_text(item)) for item in items]
+    try:
+        model = await service.model
+        scores = await asyncio.to_thread(_predict_rerank_scores, model, pairs)
+    except Exception as e:
+        logger.error(f"【统一检索】重排失败，保持向量顺序: {e}")
+        return items
+
+    order = sorted(range(len(items)), key=lambda index: scores[index], reverse=True)
+    return [{**items[index], "rerank_score": round(scores[index], 4)} for index in order]
+
+
+# ---- BM25 混合检索（2026-09-30）----
+# 背景：笔记侧原本只有向量一路，关键词精确匹配（专有名词 / 型号 / 缩写）容易漏。
+# 长文链路的 HybridRetriever 一直带 BM25，但**中文上是空转的**
+# （默认 preprocess_func = text.split()，中文整句 = 1 个 token），本次一并修好。
+#
+# 三条必须守住的约束：
+# 1. **拒答阈值不变**：BM25 引入的「向量侧未命中」条目，必须回查 l2 距离、
+#    与向量侧过**同一把尺子**（≤ RELEVANCE_DISTANCE_CEILING）才准入 ——
+#    否则拒答根基（无相关内容 → 空列表）会被 BM25 带进来的噪声破坏。
+# 2. **最终排序权仍归距离**：merge_sources 会按距离重排（既有行为，不动）。
+#    RRF 只用于「候选池 → top_k」这一步的截断，不抢跨源排序。
+# 3. **可一键回滚**：BM25_ENABLED 默认关。
+BM25_ENABLED_ENV = "BM25_ENABLED"
+# RRF 平滑常数：越大越弱化头部名次差异（经验值 60）
+BM25_RRF_SMOOTHING = 60
+
+
+def _bm25_enabled() -> bool:
+    """BM25 混合检索开关（**默认关**）
+
+    与 `RERANK_ENABLED`（默认开）不同：BM25 是**新增能力**，
+    默认关才能保证「不改即不变」；验证收益后再决定是否改默认值。
+    """
+    return os.getenv(BM25_ENABLED_ENV, "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _l2_distance(vec_a, vec_b) -> float:
+    """两个向量的 l2 距离（与 Chroma 默认度量一致：越小越相似）"""
+    return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(vec_a, vec_b)))
+
+
+def _admit_by_distance(
+    candidates: list[tuple[str, list[float]]],
+    query_vector: list[float],
+    ceiling: float,
+) -> dict[str, float]:
+    """BM25 独有条目的「距离准入」判定（纯函数）
+
+    只保留与查询的 l2 距离 ≤ `ceiling` 的条目 —— 与向量侧过**同一把尺子**，
+    从而不破坏「无相关内容 → 返回空列表」的拒答根基。
+
+    :param candidates: [(note_id, 该笔记块的向量)]
+    :param query_vector: 查询向量
+    :param ceiling: 距离上限（`RELEVANCE_DISTANCE_CEILING`）
+    :return: {note_id: 距离}，仅含过阈值的
+    """
+    admitted: dict[str, float] = {}
+    for note_id, vector in candidates:
+        distance = _l2_distance(query_vector, vector)
+        if distance <= ceiling:
+            admitted[note_id] = distance
+    return admitted
+
+
+def _rrf_order(
+    vector_hits: dict[str, tuple[float, object]],
+    bm25_hits: dict[str, tuple[float, object]],
+    *,
+    smoothing: int = BM25_RRF_SMOOTHING,
+) -> list[str]:
+    """RRF（Reciprocal Rank Fusion）融合定序
+
+    分数 = Σ 1/(smoothing + rank)（rank 从 1 起）→ 两路都命中的条目分数更高。
+    输入 dict 的**插入顺序即该路的排名**（两个来源都按名次插入）。
+
+    只决定「候选池怎么截到 top_k」；跨源最终排序仍由 `merge_sources` 按距离做。
+
+    :return: note_id 列表，按 RRF 分数降序
+    """
+    scores: dict[str, float] = {}
+    for rank, note_id in enumerate(vector_hits, start=1):
+        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (smoothing + rank)
+    for rank, note_id in enumerate(bm25_hits, start=1):
+        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (smoothing + rank)
+    return sorted(scores, key=lambda note_id: scores[note_id], reverse=True)
+
+
+async def _bm25_note_hits(
+    user_id: str,
+    query: str,
+    recall_k: int,
+    *,
+    exclude_note_ids: set[str],
+) -> dict[str, tuple[float, object]]:
+    """笔记侧 BM25 候选（含「回查距离」准入判定）
+
+    只返回「向量侧未命中 **且** 回查距离达标」的笔记，形如
+    `{note_id: (l2距离, Document)}`，**插入顺序即 BM25 名次**。
+
+    任何一步失败都返回空字典（= 降级为纯向量），绝不让 BM25 拖垮检索。
+
+    :param exclude_note_ids: 向量侧已命中的 note_id（已有距离，无需重复计算）
+    """
+    from app.core.background_init import init_manager
+    from app.rag.retrievers.hybrid_retriever import CHROMA_ID_KEY, HybridRetriever
+    from app.rag.retrievers.zh_tokenizer import tokenize_zh
+
+    notes_store = init_manager.note_service.notes_store
+    # 中文必须传 2-gram 分词器，否则 BM25 整句只切出 1 个 token（等于空转）
+    retriever = HybridRetriever(notes_store, preprocess_func=tokenize_zh)
+    bm25 = await retriever.get_bm25_retriever(user_id, include_ids=True)
+    if bm25 is None:
+        return {}
+
+    bm25.k = recall_k
+    docs = await asyncio.to_thread(bm25.invoke, query)
+
+    # 按 note_id 去重：BM25 名次最前的那块胜出
+    picked: dict[str, object] = {}
+    for doc in docs:
+        note_id = (doc.metadata or {}).get("note_id")
+        if not note_id or note_id in exclude_note_ids or note_id in picked:
+            continue
+        picked[note_id] = doc
+    if not picked:
+        return {}
+
+    chroma_ids = [(doc.metadata or {}).get(CHROMA_ID_KEY) for doc in picked.values()]
+    if any(chroma_id is None for chroma_id in chroma_ids):
+        logger.warning("【统一检索】BM25 命中项缺少 Chroma ID，本轮不引入新条目")
+        return {}
+
+    try:
+        raw = await asyncio.to_thread(notes_store.get, ids=chroma_ids, include=["embeddings"])
+        query_vector = await asyncio.to_thread(notes_store.embeddings.embed_query, query)
+    except Exception as e:
+        logger.error(f"【统一检索】BM25 条目回查距离失败，本轮不引入新条目: {e}")
+        return {}
+
+    # ⚠️ Chroma 返回的 embeddings 是 numpy 数组，写 `x or []` 会触发
+    # 「truth value of an array with more than one element is ambiguous」，
+    # 必须显式判 None。
+    raw_ids = raw.get("ids")
+    raw_embeddings = raw.get("embeddings")
+    vector_by_id = dict(
+        zip(
+            raw_ids if raw_ids is not None else [],
+            raw_embeddings if raw_embeddings is not None else [],
+        )
+    )
+    admitted = _admit_by_distance(
+        [
+            (note_id, vector_by_id[chroma_id])
+            for note_id, chroma_id in zip(picked, chroma_ids)
+            if chroma_id in vector_by_id
+        ],
+        query_vector,
+        RELEVANCE_DISTANCE_CEILING,
+    )
+    return {
+        note_id: (admitted[note_id], doc)
+        for note_id, doc in picked.items()
+        if note_id in admitted
+    }
+
+
 async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]:
     """
     统一检索笔记与知识库
 
-    两源分别检索后各自归一化再合并，避免不同量纲的分数直接比较。
-    任一源检索失败不影响另一源，保证部分可用。
+    两源分别检索，各自截掉不相关的长尾后合并排序。
+    两源都没有相关结果时返回**空列表**——这是「库里确实没有」的唯一可靠信号，
+    上层据此如实告知用户，而不是把 top-k 的无关结果硬当作来源。
 
     :param user_id: 用户 ID（多租户隔离）
     :param query: 检索词
     :param top_k: 返回条数
-    :return: 按相关度降序的结构化条目列表
+    :return: 按相关度降序的结构化条目列表；确认无相关内容时为空列表
     """
     note_items: list[dict] = []
     kb_items: list[dict] = []
 
+    # 重排需要更大的候选池：先放大召回，再由 merge_sources 按距离阈值过滤，最后重排后截断
+    rerank_on = _rerank_enabled()
+    recall_k = _recall_k(top_k) if rerank_on else top_k
+
     try:
-        note_items = await _search_notes(user_id, query, top_k)
+        note_items = await _search_notes(user_id, query, recall_k)
     except Exception as e:
         logger.error(f"【统一检索】笔记库检索失败: {e}")
 
     try:
-        kb_items = await _search_knowledge_base(user_id, query, top_k)
+        kb_items = await _search_knowledge_base(user_id, query, recall_k)
     except Exception as e:
         logger.error(f"【统一检索】知识库检索失败: {e}")
 
     merged = merge_sources(note_items, kb_items)
+    if not merged:
+        # 明确区分「检索失败」与「确认无相关内容」：前者会抛错或记日志，
+        # 走到这里说明两源都正常返回、但没有任何一条足够相关。
+        logger.info(
+            f"【统一检索】查询「{query}」两源命中 笔记 {len(note_items)} / 知识库 {len(kb_items)}，"
+            f"但均未达到相关度门槛，判定为无相关内容"
+        )
+        return []
+
+    if rerank_on and len(merged) > 1:
+        merged = await _rerank_items(query, merged)
+
     logger.info(
-        f"【统一检索】查询「{query}」命中 笔记 {len(note_items)} 条 / 知识库 {len(kb_items)} 条，"
-        f"合并后取前 {min(top_k, len(merged))} 条"
+        f"【统一检索】查询「{query}」召回 笔记 {len(note_items)} 条 / 知识库 {len(kb_items)} 条，"
+        f"筛掉不相关后剩 {len(merged)} 条，取前 {min(top_k, len(merged))} 条"
+        f"{'（已重排）' if rerank_on else ''}"
     )
     return merged[:top_k]

@@ -24,6 +24,7 @@ from app.agent.agent_tools import (
 from app.core.logger_handler import logger
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
+from app.utils.factory import build_openai_compat_chat_model
 from app.utils.prompt_loader import load_prompt
 
 
@@ -80,7 +81,7 @@ class AgentFactory:
 
     def __init__(
             self,
-            model: str = "qwen3-max",
+            model: str | None = None,
             api_key: str | None = None,
             default_tools: list[BaseTool] | None = None,
             default_middleware: list | None = None,
@@ -88,7 +89,8 @@ class AgentFactory:
     ):
         """
         初始化工厂配置（仅配置，不创建实例）
-        :param model: 默认模型名称
+        :param model: 显式指定的模型名；None 时由各 provider 分支取自己的配置
+                      （此前硬编码 "qwen3-max"，导致改 .env 不生效——已移除）
         :param api_key: 默认 API Key（不传则从env读取）
         :param default_tools: 默认工具列表
         :param default_system_prompt: 默认系统提示词
@@ -129,7 +131,12 @@ class AgentFactory:
         llm_type = os.getenv("LLM_TYPE", "ALIYUN").upper()
 
         if llm_type == "OLLAMA":
-            model_name = custom_model or os.getenv("OLLAMA_MODEL_NAME", self.model)
+            model_name = (
+                custom_model
+                or os.getenv("OLLAMA_MODEL_NAME")
+                or self.model
+                or "qwen3:7b"
+            )
             base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
             logger.info(f"🤖 Agent使用Ollama模型: {model_name}")
@@ -144,7 +151,13 @@ class AgentFactory:
         elif llm_type == "ALIYUN":
             api_key = os.getenv("ALIYUN_ACCESS_KEY_SECRET")
             base_url = os.getenv("ALIYUN_BASE_URL")
-            model_name = custom_model or os.getenv("ALIYUN_MODEL_NAME", self.model)
+            model_name = (
+                custom_model
+                or os.getenv("ALIYUN_MODEL_NAME")
+                or os.getenv("CHAT_MODEL_NAME")
+                or self.model
+                or "qwen3-max"
+            )
 
             logger.info(f"🤖 Agent使用阿里云百炼模型: {model_name}")
 
@@ -156,8 +169,22 @@ class AgentFactory:
                 top_p=0.7,
             )
 
+        elif llm_type == "OPENAI_COMPAT":
+            # 新网关走标准 OpenAI 协议：不套 _NormalizedTongyi（那是修 ChatTongyi 的）。
+            # model_name 为 None 时由 helper 读 CHAT_MODEL。
+            logger.info("🤖 Agent使用 OpenAI 兼容网关模型")
+
+            return build_openai_compat_chat_model(
+                "CHAT",
+                model_name=custom_model or self.model,
+                streaming=True,
+                top_p=0.7,
+            )
+
         else:
-            raise ValueError(f"不支持的LLM_TYPE: {llm_type}，可选值: ALIYUN, OLLAMA")
+            raise ValueError(
+                f"不支持的LLM_TYPE: {llm_type}，可选值: ALIYUN, OLLAMA, OPENAI_COMPAT"
+            )
 
     def create_agent(
             self,

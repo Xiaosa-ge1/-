@@ -10,17 +10,31 @@ from app.utils.config import chroma_config
 
 from .empty_retriever import EmptyRetriever
 
+# 回填到 `metadata` 里的 Chroma 文档 ID 键。
+# 用途：调用方拿到 BM25 命中项后，按 ID 回查向量以算「距离准入」（见
+# `knowledge_search._bm25_note_candidates`）。默认不写入，避免影响既有链路。
+CHROMA_ID_KEY = "_chroma_id"
+
 
 class HybridRetriever:
     """混合检索器（BM25 + 向量检索）"""
 
-    def __init__(self, vectors_store: Chroma):
+    def __init__(self, vectors_store: Chroma, *, preprocess_func=None):
+        """
+        :param vectors_store: 向量集合（Chroma 实例）
+        :param preprocess_func: BM25 分词函数。**默认 None = 用 LangChain 默认
+            （按空格切），使既有调用方的行为完全不变**；中文场景必须传
+            （否则整句退化成 1 个 token、BM25 空转，见 `zh_tokenizer.py`）。
+        """
         self.vectors_store = vectors_store
+        self.preprocess_func = preprocess_func
 
-    async def get_bm25_retriever(self, user_id: str = None):
+    async def get_bm25_retriever(self, user_id: str = None, *, include_ids: bool = False):
         """
         获取BM25检索器
         :param user_id: 用户ID，必须提供，否则返回None
+        :param include_ids: 是否把 Chroma 文档 ID 写进 `metadata[CHROMA_ID_KEY]`。
+            **默认 False = 既有行为不变**；置 True 供调用方按 ID 回查向量。
         :return: BM25Retriever实例
         """
         if not user_id:
@@ -34,13 +48,16 @@ class HybridRetriever:
         documents = []
         for i, doc_content in enumerate(all_docs_result['documents']):
             metadata = all_docs_result['metadatas'][i] if i < len(all_docs_result['metadatas']) else {}
+            if include_ids:
+                metadata = {**(metadata or {}), CHROMA_ID_KEY: all_docs_result['ids'][i]}
             documents.append(Document(page_content=doc_content, metadata=metadata))
 
         if documents:
-            bm25_retriever = BM25Retriever.from_documents(
-                documents=documents,
-                k=chroma_config['k']
-            )
+            kwargs = {"documents": documents, "k": chroma_config['k']}
+            # 只在显式传入时才覆盖分词器 —— 保持既有调用方的行为完全不变
+            if self.preprocess_func is not None:
+                kwargs["preprocess_func"] = self.preprocess_func
+            bm25_retriever = BM25Retriever.from_documents(**kwargs)
             return bm25_retriever
         else:
             return None

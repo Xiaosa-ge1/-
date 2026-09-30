@@ -57,6 +57,82 @@ class DashScopeEmbeddingsWrapper(Embeddings):
             return []
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    """读取布尔型环境变量，兼容 true/1/yes/on（大小写不敏感）"""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def build_openai_compat_chat_model(
+    prefix: str = "CHAT",
+    *,
+    model_name: str | None = None,
+    streaming: bool = True,
+    top_p: float | None = 0.7,
+    max_tokens: int | None = None,
+    json_mode: bool = False,
+) -> BaseChatModel:
+    """
+    构造「OpenAI 兼容协议」的聊天模型（新网关 maas.qianwenaiapi.com）。
+
+    与 ChatTongyi 分支的关键差异：
+    - 走标准 OpenAI 协议，**不需要** `_NormalizedTongyi` 那个修流式 tool_calls 的补丁；
+    - 该网关模型**默认开启思考**，用 extra_body={"enable_thinking": ...} 控制。
+      实测思考内容不会混进 content，无需额外剔除。
+
+    入参去向（按 langchain-openai 官方约定）：
+    - enable_thinking 是厂商自定义参数 → 走 extra_body
+    - response_format 是标准 OpenAI 参数 → 走 model_kwargs（会平铺进请求体）
+
+    :param prefix: 环境变量前缀。CHAT_* = 业务/被测 Agent；JUDGE_* = 评测裁判
+    :param model_name: 覆盖模型名（不传则读 {prefix}_MODEL）
+    :param max_tokens: 输出上限。裁判必须给足——实测思考占 84% token，
+                       给小了会截断成空返回，样本被误记「未判定」，分母悄悄缩水
+    :param json_mode: 要求输出 JSON 对象（裁判用，省掉解析兜底）
+    """
+    from langchain_openai import ChatOpenAI
+
+    base_url = os.getenv(f"{prefix}_BASE_URL")
+    api_key = os.getenv(f"{prefix}_API_KEY")
+    resolved_model = model_name or os.getenv(f"{prefix}_MODEL")
+
+    missing = [
+        key
+        for key, value in (
+            (f"{prefix}_BASE_URL", base_url),
+            (f"{prefix}_API_KEY", api_key),
+            (f"{prefix}_MODEL", resolved_model),
+        )
+        if not value
+    ]
+    if missing:
+        raise ValueError(f"OpenAI 兼容模型配置缺失: {', '.join(missing)}")
+
+    thinking = _env_bool(f"{prefix}_ENABLE_THINKING", True)
+
+    kwargs: dict = {
+        "model": resolved_model,
+        "api_key": api_key,
+        "base_url": base_url,
+        "streaming": streaming,
+        "extra_body": {"enable_thinking": thinking},
+    }
+    if top_p is not None:
+        kwargs["top_p"] = top_p
+    if max_tokens is not None:
+        kwargs["max_tokens"] = max_tokens
+    if json_mode:
+        kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
+
+    logger.info(
+        f"📦 ChatModel 使用 OpenAI 兼容网关: {resolved_model} @ {base_url} "
+        f"(thinking={thinking}, json_mode={json_mode})"
+    )
+    return ChatOpenAI(**kwargs)
+
+
 class BaseModelFactory(ABC):
     """基础模型工厂"""
 
@@ -101,8 +177,14 @@ class ChatModelFactory(BaseModelFactory):
                 top_p=0.7,
             )
 
+        elif llm_type == "OPENAI_COMPAT":
+            # 新网关（OpenAI 兼容协议）。不套 _NormalizedTongyi —— 那是修 ChatTongyi 的。
+            return build_openai_compat_chat_model("CHAT", streaming=True, top_p=0.7)
+
         else:
-            raise ValueError(f"不支持的LLM_TYPE: {llm_type}，可选值: ALIYUN, OLLAMA")
+            raise ValueError(
+                f"不支持的LLM_TYPE: {llm_type}，可选值: ALIYUN, OLLAMA, OPENAI_COMPAT"
+            )
 
 
 class EmbedModelFactory(BaseModelFactory):

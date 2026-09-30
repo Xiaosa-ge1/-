@@ -11,6 +11,7 @@ import magic
 from fastapi import HTTPException, UploadFile
 
 from app.core.logger_handler import logger
+from app.rag.source_formatter import assign_chunk_ids
 from app.rag.sse_models import SliceResult, SSEEvent
 from app.rag.task_queue import TaskQueue
 from app.rag.vector_store import VectorStoreService
@@ -70,6 +71,11 @@ def _sync_slice_file(file_content: bytes, filename: str, file_index: int, user_i
                 doc.metadata['user_id'] = user_id
                 doc.metadata['original_filename'] = filename
                 doc.metadata['md5'] = md5_hex
+
+            # 切片阶段就把稳定 chunk_id 写进 metadata。
+            # 这里（线程内）完成，写入向量库时即可直接作为文档 ID 使用，
+            # 避免检索侧读不到 chunk_id 而导致二级检索取全文失败。
+            assign_chunk_ids(split_docs, md5_hex)
 
             queue.put(SliceResult.success_result(
                 file_index=file_index, filename=filename, documents=split_docs, md5=md5_hex
@@ -318,7 +324,12 @@ class KnowledgeService:
                     try:
                         yield self._yield_writing_event(result, state)
 
-                        await asyncio.to_thread(store.vectors_store.add_documents, result.documents)
+                        # 用 metadata 里已分配好的 chunk_id 作为文档 ID，
+                        # 保证「检索读到的 id」与「写入时的 id」是同一个值。
+                        doc_ids = [d.metadata.get('chunk_id') for d in result.documents]
+                        await asyncio.to_thread(
+                            store.vectors_store.add_documents, result.documents, ids=doc_ids
+                        )
                         await store.save_md5_hex(result.md5, result.filename, result.filename, user_id)
 
                         state.success_count += 1

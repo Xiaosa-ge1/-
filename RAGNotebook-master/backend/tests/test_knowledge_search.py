@@ -56,6 +56,56 @@ def test_parse_sources_roundtrip():
     assert [item["index"] for item in parsed] == [1, 2]
 
 
+def test_roundtrip_preserves_snippet():
+    """
+    往返必须保留 snippet 正文
+
+    此前只断言了 source_id/index，于是「解析丢掉正文」这个缺陷一路漏到了评测层：
+    报告里的来源只有标题没有内容，裁判 prompt 里的 snippet 全空，
+    等于蒙着眼睛判引用，那 4 条「不被支撑」全是冤枉的。
+    """
+    items = [
+        {"source_id": "note:n1", "source_type": "note", "title": "MySQL 索引", "snippet": "回表会带来额外 IO"},
+        {"source_id": "kb:c1", "source_type": "knowledge_base", "title": "redis.pdf", "snippet": "LRU 淘汰策略"},
+    ]
+    parsed = parse_sources_from_text(format_for_model(items))
+    assert [item["snippet"] for item in parsed] == ["回表会带来额外 IO", "LRU 淘汰策略"]
+
+
+def test_roundtrip_preserves_multiline_snippet():
+    """正文跨多行时不能被截断成第一行——证据常在第二行之后"""
+    items = [{
+        "source_id": "note:n1",
+        "source_type": "note",
+        "title": "MQ 踩坑",
+        "snippet": "第一行：问题现象\n第二行：根因是重试",
+    }]
+    parsed = parse_sources_from_text(format_for_model(items))
+    assert parsed[0]["snippet"] == "第一行：问题现象\n第二行：根因是重试"
+
+
+def test_roundtrip_handles_next_heading_after_snippet():
+    """正文含 Markdown 标题时不能把下一条来源的行吞进来"""
+    items = [
+        {"source_id": "note:n1", "source_type": "note", "title": "A", "snippet": "## 小标题\n正文"},
+        {"source_id": "note:n2", "source_type": "note", "title": "B", "snippet": "另一段"},
+    ]
+    parsed = parse_sources_from_text(format_for_model(items))
+    assert len(parsed) == 2
+    assert parsed[1]["source_id"] == "note:n2"
+    assert parsed[1]["snippet"] == "另一段"
+
+
+def test_roundtrip_snippet_empty_when_absent():
+    """没有正文时给空串，不能崩也不能继承上一条的正文"""
+    parsed = parse_sources_from_text(format_for_model([
+        {"source_id": "note:n1", "source_type": "note", "title": "A", "snippet": "有正文"},
+        {"source_id": "note:n2", "source_type": "note", "title": "B"},
+    ]))
+    assert parsed[0]["snippet"] == "有正文"
+    assert parsed[1]["snippet"] == ""
+
+
 def test_parse_sources_infers_type_from_id_prefix():
     """类型从 source_id 前缀推断，不依赖标题文案"""
     parsed = parse_sources_from_text(format_for_model([

@@ -6,6 +6,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
 from app.core.logger_handler import logger
+from app.rag.source_formatter import assign_chunk_ids
 from app.rag.text_spliter import AsyncTextSplitter
 from app.utils.config import chroma_config
 from app.utils.file_handler import (
@@ -194,7 +195,11 @@ class DocumentProcessor:
                     doc.metadata['original_filename'] = filename
                     doc.metadata['md5'] = md5_hex
 
-                await asyncio.to_thread(self.vectors_store.add_documents, document)
+                # 写入前分配稳定 chunk_id 并作为文档 ID 落库。
+                # 检索侧读的是 metadata['chunk_id']，不落库就会被 Chroma 自动生成 uuid，
+                # source_id 只能退化成临时文件路径 → 二级检索取全文必然失败。
+                chunk_ids = assign_chunk_ids(document, md5_hex)
+                await asyncio.to_thread(self.vectors_store.add_documents, document, ids=chunk_ids)
 
                 original_filename = file_names.get(file_path, filename) if files else filename
                 await self.md5_store.save_md5_hex(md5_hex, filename, original_filename, user_id)
