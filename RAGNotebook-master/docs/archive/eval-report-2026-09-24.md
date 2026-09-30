@@ -1,5 +1,8 @@
 # 知识库 Agent 评测结论
 
+> ⚠️ **已失效**（2026-09-25）—— 本文基于**旧语料 + 旧模型**，其中的基线数字与现结果
+> **不可比**。当前基线见 `backend/eval/report.md`；有效文档见 [`../README.md`](../README.md)。
+
 > 本轮验收 P6（此前明确跳过的评测环节）。评测对象：真 Agent（真模型、真检索、真工具）。
 > 配套文档：`agent-optimization-report.md`（优化终版）、`eval-corpus-generation.md`（语料方法）、
 > 可复现产物：`backend/eval/report.md`（可读报告）、`report.json`（含每条样本完整轨迹）。

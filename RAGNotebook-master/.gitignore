@@ -27,6 +27,8 @@ venv.bak/
 
 # Environment variables
 .env
+# .env 备份含真实密钥，一律不入库（.env 规则匹配不到 .env.bak_*）
+.env.bak*
 .env.local
 .env.development.local
 .env.test.local

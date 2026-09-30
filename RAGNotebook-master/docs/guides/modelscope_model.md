@@ -73,4 +73,4 @@ RERANKER_MODEL_PATH=D:\Hugging_Face\models\bge-reranker-v2-m3
 
 ---
 
-[← 返回首页](../README.md)
+[← 返回首页](../../README.md)

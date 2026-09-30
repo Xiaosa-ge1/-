@@ -1,0 +1,83 @@
+# 云笔迹 · 文档地图
+
+> **分类即目录** —— 看目录就知道属于哪一类，不用读内容判断。
+> 已闭环 / 已失效的文档在 [`archive/`](./archive/)（只读追溯）。
+> 维护规则见文末 —— **改文档前先读，尤其是第 5 条。**
+
+## 五分类（怎么用）
+
+| 目录 | 一句话 | 什么时候读 |
+|---|---|---|
+| [`guides/`](./guides/) | 现行指南 | 干活前该读，**照着做** |
+| [`notes/`](./notes/) | 结论与现状 | 读过就够，**不用照着做**，但结论有效 |
+| [`tools/`](./tools/) | 现行工具说明 | 要用某个脚本时 |
+| [`decision-tracking/`](./decision-tracking/) | 待拍板与进行中的方案 | 想知道**现在有什么要定** |
+| [`archive/`](./archive/) | 已完结 | **仅追溯**，别当待办 |
+
+---
+
+## ① [`guides/`](./guides/) · 现行指南（照着做）
+
+| 文档 | 状态 | 作用 |
+|---|---|---|
+| [`eval-corpus-generation.md`](./guides/eval-corpus-generation.md) | 🟢 有效 | 语料生成的**方法论**（五条原则、反向出题、自检红线） |
+| [`modelscope_model.md`](./guides/modelscope_model.md) | 🟢 有效 | 模型下载与配置（根 README 引用） |
+| [`troubleshooting.md`](./guides/troubleshooting.md) | 🟢 有效 | 故障排除（根 README 引用） |
+
+## ② [`notes/`](./notes/) · 结论与现状（读过就够）
+
+| 文档 | 状态 | 作用 |
+|---|---|---|
+| [`eval-plan.md`](./notes/eval-plan.md) | 🟢 有效 | 评测**口径权威源头**（四层指标定义）。⚠️ 被 10 处代码注释按**章节号**引用，改内容时别打乱章节编号 |
+| [`project_develop.md`](./notes/project_develop.md) | 🟢 有效 | 项目变迁背景（阶段一「纯 RAG 对话服务」→ 阶段二 Agent） |
+| [`deadcode-audit.md`](./notes/deadcode-audit.md) | ✅ 审计完成 | **死代码审计**：32 处 / 约 315 行 + 1 个整模块孤立（≈448 行，4.5%）；归因 **100% 原项目遗留，本轮新增 0**。⚠️ 处置口径待拍板 |
+
+## ③ [`tools/`](./tools/) · 现行工具说明
+
+| 文档 | 状态 | 作用 |
+|---|---|---|
+| [`eval-scripts.md`](./tools/eval-scripts.md) | 🟢 有效 | 评测脚本说明书（7 个入口脚本干什么 / 怎么跑 / 耗时） |
+
+## ④ [`decision-tracking/`](./decision-tracking/) · 待拍板（唯一入口）
+
+| 文档 | 状态 | 作用 |
+|---|---|---|
+| [`README.md`](./decision-tracking/README.md) | 🟢 现行 | **决策总览** —— 全部待拍板项一页看完 |
+| [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | 🟡 进行中 | Agent 化产品方案（P0–P5 ✅，P6 落地未完） |
+| [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | 🟡 进行中 | 评测后续修正项（批次 1 ✅ / 批次 2 ✅ 含 3b 重排 / 3c 分块，批次 3 待拍板） |
+| [`chunking-unify-plan.md`](./decision-tracking/chunking-unify-plan.md) | 🟡 待拍板 | 分块工具统一（待拍板 §8 A–E） |
+| [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | 🟡 待拍板 | 检索能力收编与长文链路退役（待拍板 §8 A–F） |
+
+## ⑤ [`archive/`](./archive/) · 已完结（仅追溯）
+
+见 [`archive/README.md`](./archive/README.md) —— 每份一句话结论 + 闭环 / 失效日期。
+
+---
+
+## 结果产物（不在本目录）
+
+- 评测报告：`backend/eval/report.md` / `report.json`（当前基线 **C**）
+- 历史产物（备份、旧金标、作废报告）：`backend/eval/_history/`
+
+---
+
+## 维护规则
+
+1. **一份文档一个主题**，禁止同一件事占两份文档（反面案例：`agent-product-plan.md`
+   与已归档的 `agent-optimization-report.md` 曾大面积重叠）。
+2. **活文档头部必须有状态行**：
+   `状态：进行中 / 已闭环 ｜ 最后更新：YYYY-MM-DD ｜ 下一步：xxx`。
+3. **任务闭环后当场归档**：状态改「已闭环」→ 移入 `archive/` → 在 `archive/README.md`
+   补一行结论。失效文档则移入并在文件头部加 `⚠️ 已失效` 标注。
+4. **方案与执行记录分离**：同一份文档出现 3 个以上「执行记录 / 自检」章节就拆分，
+   方案留 `decision-tracking/`、记录剥成 `xxx-log.md` 进 `archive/`。
+5. 🔴 **移动 / 改名文档前必须先跑体检脚本**，**别再手写引用数**：
+   ```
+   python scripts/docs-health.py
+   ```
+   它会扫出**代码注释 / README 链接 / docs 内部相对链接**里所有指向不存在文档的引用；
+   移动前记下、移动后复跑确认归零。
+   ⚠️ **历史教训**：本规则原来写「代码注释 **21 处**」，实测已漂到 **24 处** ——
+   手写的数字必然漂移，**只脚本口径可信**。
+6. **一律 `git mv`**；移动前先确认文件已被跟踪（`git ls-files docs/`），
+   **未跟踪的先 `git add`** —— 未跟踪文件没有版本历史，移错 / 删错 `git reset` 救不回来。

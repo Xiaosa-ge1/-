@@ -16,7 +16,7 @@ AI 驱动的个人知识管理工具，融合 **笔记管理 + RAG 知识库 + A
 
 **RAG 始终是整个系统的核心引擎。** 基础 RAG 代码已永久保留在 `base-rag` 分支供学习使用，如果只需要纯 RAG 服务，切换到`base-rag`即可开箱使用。
 
-> 📄 [查看完整项目变迁 →](./docs/project_develop.md)
+> 📄 [查看完整项目变迁 →](./docs/notes/project_develop.md)
 
 ## 📋 目录
 
@@ -287,11 +287,15 @@ separators: ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]
 │   │   ├── App.tsx              # 应用入口组件
 │   │   └── main.tsx             # 应用入口
 │   └── package.json
-├── docs/                        # 项目文档
-│   ├── modelscope_model.md     # 模型下载和配置
-│   └── troubleshooting.md      # 故障排除
+├── docs/                        # 项目文档（按使用方式分五类）
+│   ├── README.md               # 文档地图（唯一入口，含文档维护规则）
+│   ├── guides/                 # ① 现行指南（照着做）
+│   ├── notes/                  # ② 结论与现状（读过就够）
+│   ├── tools/                  # ③ 现行工具说明
+│   ├── decision-tracking/      # ④ 待拍板与进行中的方案（唯一入口）
+│   └── archive/                # ⑤ 已闭环/已失效文档归档（只读）
 ├── images/                      # 截图资源
-└── plan.md                     # 项目规划
+└── start_rag.bat                # Windows 一键启动脚本
 ```
 
 ## API 文档
@@ -312,11 +316,11 @@ separators: ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]
 
 ### 重排序模型
 
-下载 BAAI/bge-reranker-v2-m3 模型并配置 `RERANKER_MODEL_PATH` 路径，参考 [模型配置指南](./docs/modelscope_model.md)。
+下载 BAAI/bge-reranker-v2-m3 模型并配置 `RERANKER_MODEL_PATH` 路径，参考 [模型配置指南](./docs/guides/modelscope_model.md)。
 
 ## 故障排除
 
-详细的故障排除指南请参考：[故障排除](./docs/troubleshooting.md)
+详细的故障排除指南请参考：[故障排除](./docs/guides/troubleshooting.md)
 
 常见问题：
 
