@@ -229,7 +229,7 @@ separators: ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]
 │   │   │   ├── rag_service.py   # RAG 服务（HyDE + 混合检索）
 │   │   │   ├── reorder_service.py
 │   │   │   ├── vector_store.py  # ChromaDB 封装
-│   │   │   ├── text_spliter.py  # 文档切片
+│   │   │   ├── text_splitter.py  # 文档切片
 │   │   │   ├── document_handler/# 文档解析（txt/pdf/md/pptx/docx）
 │   │   │   ├── retrievers/      # 自定义检索器
 │   │   │   └── task_queue.py    # 后台处理队列

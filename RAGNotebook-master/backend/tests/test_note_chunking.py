@@ -16,12 +16,13 @@ import re
 import types
 
 from app.rag import knowledge_search as ks
+from app.rag.chunking import merge_short_chunks
 from app.rag.note_chunker import (
     NOTE_CHUNK_MIN_LENGTH,
-    NOTE_CHUNK_SIZE,
+    NOTE_FINE_CHUNK_SIZE,
+    NOTE_MAX_CHUNK_LEN,
     NOTE_RECALL_EXPANSION,
     chunk_note,
-    merge_short_chunks,
 )
 from app.services.note_service import NoteService, unique_note_ids
 
@@ -56,17 +57,48 @@ def test_chunk_note_preserves_content():
 
 
 def test_chunk_size_is_bounded():
-    """单块不能失控：上限 = 块长 + 块长下限（合并只会把短块并进来）"""
+    """单块不能失控：上限 = 块长 + 块长下限（合并只会把短块并进来）
+
+    🔴 2026-10-04：细切粒度已从 400 降到 150（`NOTE_FINE_CHUNK_SIZE`），
+    并新增「块长上限」`NOTE_MAX_CHUNK_LEN = 400` 供语义合并使用。
+    **断言的含义不变** —— 仍验证「合并不会让块长失控」，只是上限的来源换了。
+    """
     for chunk in chunk_note(_LONG_NOTE):
-        assert len(chunk) <= NOTE_CHUNK_SIZE + NOTE_CHUNK_MIN_LENGTH
+        assert len(chunk) <= NOTE_MAX_CHUNK_LEN + NOTE_CHUNK_MIN_LENGTH
 
 
-def test_no_tiny_fragments():
-    """不能产出几十字的碎块 —— 它们的向量信息量低却照样占候选位"""
+def test_chunk_count_equals_fine_split():
+    """块数应等于「纯细切」的块数（不再有短块合并这一步）。
+
+    🔴 2026-10-04：短块合并已移除（`NOTE_CHUNK_MIN_LENGTH = 0`）。
+    理由：150 粒度下**最长块就是 150**，短块现象不再产生；若保留下限 150，
+    所有块都会被并回一块 = 取消分块。
+    本条锁住这个行为 —— 若将来有人重新加回短块合并，这条会红。
+    """
     content = "。".join(f"第{i}句是一段相对完整的话，长度适中用于测试切块" for i in range(1, 61))
     chunks = chunk_note(content)
     assert len(chunks) > 1
-    assert all(len(chunk) >= NOTE_CHUNK_MIN_LENGTH for chunk in chunks)
+    # 纯细切的块数（不调 semantic_merge，因为 embed_fn=None）
+    from app.rag.chunking import build_char_splitter
+    from app.rag.note_chunker import NOTE_CHUNK_OVERLAP, NOTE_CHUNK_SEPARATORS
+
+    splitter = build_char_splitter(
+        size=NOTE_FINE_CHUNK_SIZE,
+        overlap=NOTE_CHUNK_OVERLAP,
+        separators=NOTE_CHUNK_SEPARATORS,
+        keep_separator=True,
+    )
+    assert len(chunks) == len([c for c in splitter.split_text(content) if c.strip()])
+
+
+def test_no_chunk_exceeds_fine_split_size():
+    """🔴 细切结果**天然**不超过细切粒度（这是「碎块不会再产生」的根本原因）。
+
+    旧实现产过 22 个 <100 字的「长段落尾巴」；150 粒度下不存在这种块。
+    """
+    content = "。".join(f"第{i}句是一段相对完整的话，长度适中用于测试切块" for i in range(1, 61))
+    for chunk in chunk_note(content):
+        assert len(chunk) <= NOTE_FINE_CHUNK_SIZE
 
 
 def test_chunk_note_handles_empty():
@@ -104,11 +136,50 @@ class _RecordingStore:
         self.ids = ids
 
 
-def _service_with_fake_store():
+def _service_with_fake_store(embed_model=None):
     # 绕过 __init__：本用例只验写入逻辑，不需要真的连 ChromaDB
     service = NoteService.__new__(NoteService)
     service._notes_store = _RecordingStore()
+    # 与 __init__ 保持一致：不给模型时 `_write_note_vectors` 会退回纯细切
+    service._embed_model = embed_model
     return service
+
+
+class _AlwaysSameEmbedder:
+    """所有文本返回同一向量 → 相邻相似度 1.0 → 必然全部粘回一块。
+
+    🔴 用来证明「传了 `embed_fn` 就真的会走语义合并」——
+    真实链路曾漏传 `embed_fn`，块数停在纯细切的 388 块、最长块 150，不报错也不告警。
+    """
+
+    def embed_query(self, text: str) -> list[float]:
+        return [1.0, 0.0, 0.0]
+
+
+def test_write_note_vectors_传了模型就一定走语义合并():
+    """🔴 回归测试：曾经漏传 `embed_fn` → 语义合并静默不生效（388 块 = 纯细切数）"""
+    service = _service_with_fake_store(embed_model=_AlwaysSameEmbedder())
+
+    count = service._write_note_vectors("u1", "n1", "标题", _LONG_NOTE)
+
+    # 全部相似 → 粘成一块（受 max_len 上限约束，可能不止一块，但必须远少于纯细切）
+    fine_only = len(chunk_note(sanitize_content_for_test(_LONG_NOTE)))
+    assert count < fine_only, f"传了 embed_fn 却没合并：{count} == 纯细切 {fine_only}"
+
+
+def test_write_note_vectors_无模型时退回纯细切():
+    """拿不到嵌入模型时必须能降级，而不是抛异常打断建笔记（正文已落 MySQL）"""
+    service = _service_with_fake_store(embed_model=None)
+    count = service._write_note_vectors("u1", "n1", "标题", _LONG_NOTE)
+    assert count == len(chunk_note(sanitize_content_for_test(_LONG_NOTE)))
+    assert count > 1
+
+
+def sanitize_content_for_test(text: str) -> str:
+    """`_write_note_vectors` 内部会先过 `sanitize_content`，此处复现同一口径。"""
+    from app.utils.input_sanitizer import sanitize_content
+
+    return sanitize_content(text)
 
 
 def test_write_note_vectors_splits_into_chunks():

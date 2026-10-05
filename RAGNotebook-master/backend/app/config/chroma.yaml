@@ -5,6 +5,13 @@ data_path: data
 md5_hex_store: data/md5_hex_store/md5_hex_store.txt
 allow_knowledge_file_types: ["txt", "pdf", "md", "pptx", "docx"]
 
-chunk_size: 1000
+# ⚠️ 参数语义（2026-10-04 变更，语义分块方案 §3）：
+#   流程 = **细切 chunk_size** → 相邻块余弦 > semantic_merge_threshold 则粘回 → 块长上限 max_chunk_size。
+#   改造前只有 `chunk_size`（既是切分粒度、也是最终块长）。
+#   现在拆成两个：`chunk_size` 管「切多细」，`max_chunk_size` 管「最多粘到多长」。
+#   两者取值依据见 docs/decision-tracking/semantic-chunking-plan.md §3（全部实测）。
+chunk_size: 150              # 细切粒度：实测两侧粘连率在此最低（知识库 9.6%）
 chunk_overlap: 20
+semantic_merge_threshold: 0.65  # 相似度分布 p75 附近；0.7 落在 p80 偏严
+max_chunk_size: 1000           # 合并后块长上限 = 改造前的粒度 → 单调细化
 separators : ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]

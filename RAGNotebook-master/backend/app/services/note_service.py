@@ -78,6 +78,10 @@ class NoteService:
         :param embed_model: 嵌入模型实例（后台初始化完成后传入）
         """
         persist_dir = get_abstract_path(chroma_config['persist_directory'])
+        # 🔴 必须持有引用：语义合并要用它算相邻块相似度，而 `Chroma` 只拿它做
+        # 写入时的 embedding_function、不对外暴露。漏了这一句 → 语义合并静默不生效
+        # （实测踩过：块数停在纯细切的 388 块、最长块 150，一眼可辨）。
+        self._embed_model = embed_model
         self._notes_store = Chroma(
             collection_name=NOTES_COLLECTION_NAME,
             embedding_function=embed_model,
@@ -113,7 +117,12 @@ class NoteService:
 
         :return: 实际写入的块数
         """
-        chunks = chunk_note(sanitize_content(content))
+        # 细切 150 → 语义合并（阈值 / 上限取 note_chunker 的常量）。
+        # 🔴 传 `embed_fn` 是语义合并生效的唯一开关 —— 不传会静默退回纯字符切分。
+        # 内核要批量签名，这里把单条 `embed_query` 包一层；
+        # 拿不到模型时 `_embed_batch` 返回 None → 自动降级为纯细切。
+        embed_fn = self._embed_batch if getattr(self, "_embed_model", None) is not None else None
+        chunks = chunk_note(sanitize_content(content), embed_fn=embed_fn)
         self._notes_store.delete(where={"note_id": note_id})
         if not chunks:
             return 0
@@ -136,6 +145,21 @@ class NoteService:
             documents, ids=[f"{note_id}__c{index}" for index in range(len(chunks))]
         )
         return len(chunks)
+
+    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        """批量向量化，供切分内核算相邻块相似度。
+
+        🔴 内核要求签名 ``(list[str]) -> list[list[float]]``（批量），
+        而笔记侧持有的是 DashScope 模型，其原生接口是单条 `embed_query`。
+
+        ⚠️ 用 `getattr` 而非直接访问：拿不到模型时**返回 None**，
+        让调用方退回「纯细切」这条退路，而不是抛异常把整个建笔记请求打断
+        （笔记正文已经落库 MySQL 了，为切分失败而报错会留下不一致状态）。
+        """
+        model = getattr(self, "_embed_model", None)
+        if model is None:
+            return None
+        return [model.embed_query(text) for text in texts]
 
     async def create_note(self, db: AsyncSession, user_id: str, payload: NoteCreate) -> NoteResponse:
         """

@@ -7,7 +7,7 @@ from langchain_core.documents import Document
 
 from app.core.logger_handler import logger
 from app.rag.source_formatter import assign_chunk_ids
-from app.rag.text_spliter import AsyncTextSplitter
+from app.rag.text_splitter import AsyncTextSplitter
 from app.utils.config import chroma_config
 from app.utils.file_handler import (
     get_file_md5_hex,
@@ -36,7 +36,9 @@ class DocumentProcessor:
             chunk_size=chroma_config['chunk_size'],
             chunk_overlap=chroma_config['chunk_overlap'],
             separators=chroma_config['separators'],
-            embedding_model=embed_model
+            embedding_model=embed_model,
+            semantic_merge_threshold=chroma_config['semantic_merge_threshold'],
+            max_chunk_size=chroma_config['max_chunk_size'],
         )
 
     async def get_file_document(self, read_path: str, md5: str = None, user_id: str = None) -> list[Document]:
