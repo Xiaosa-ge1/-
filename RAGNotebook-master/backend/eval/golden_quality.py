@@ -182,7 +182,7 @@ def category_of(index: dict, title: str) -> str:
 def source_text(title: str, corpus: dict) -> str | None:
     """标准来源参与检索的文本 = 标题 + 正文
 
-    必须把标题算进去：笔记是整篇存储的，标题参与向量化，
+    必须把标题算进去：标题是重要的检索信号（引用与来源卡片都带标题），
     是重要的检索信号。实测《记账App选型对比》的正文里根本没有
     「记账」二字（只有标题有），只算正文会把正常 query 误判成病态样本。
     """

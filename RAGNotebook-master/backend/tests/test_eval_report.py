@@ -43,7 +43,7 @@ def _build_report(records: list[dict]) -> dict:
             "generated_at": "2026-09-29 12:00:00",
             "agent_model": "qwen3.8-flash",
             "agent_thinking": "true",
-            "judge_model": "deepseek-v4.1-flash",
+            "judge_model": "deepseek-flash",
             "judge_thinking": "false",
             "purged_note_ids": [],
         },

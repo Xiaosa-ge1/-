@@ -11,11 +11,12 @@ Layer 2 裁判：判断引用是否真的被来源支撑
 某轮 30 条样本里刷出 30 条虚假「编造编号」，把引用支持率从 79% 压到 47%。
 所以 fabricated 由 metrics.find_out_of_range_citations 独立计算。
 
-裁判**与生产模型异源**（默认 `deepseek-v4.1-flash`，见 `eval-plan.md` §1）：
+裁判**与生产模型异源**（`deepseek-flash` @ DeepSeek 官方，见 `eval-plan.md` §1）：
 若裁判用生产模型，等于既当运动员又当裁判，结果只能是偏宽容的上界估计。
 模型由 `build_judge_model()` 独立构造，读 `JUDGE_*` 配置，与 `CHAT_*` 完全分离。
 """
 
+import asyncio
 import json
 import os
 import re
@@ -28,7 +29,7 @@ JUDGE_JSON_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
 SOURCE_MAX_LENGTH = 600
 
 # 取全文后送入裁判的正文上限（**全文版**口径）。
-# 笔记是整篇存储、可达 2000+ 字；裁判要判断「这句话在原文里有没有出处」，
+# 笔记正文可达 2000+ 字；裁判要判断「这句话在原文里有没有出处」，
 # 原文就该是全文，而不是「模型当时恰好被喂了哪一段片段」。
 # 仍设上限，避免单篇过长 × 多条来源把 prompt 撑爆。实测语料最长 2014 字，3000 足够覆盖。
 FULL_TEXT_MAX_LENGTH = 3000
@@ -37,10 +38,16 @@ FULL_TEXT_MAX_LENGTH = 3000
 # 给小了会截断成空 content → 样本被误记「未判定」→ 指标分母悄悄缩水。
 DEFAULT_JUDGE_MAX_TOKENS = 4096
 
+# 单次裁判调用超时（秒）。🔴 2026-10-05 实测教训：官方端点**关不掉思考**，
+# 长 prompt 单条可达 **50s+**；而调用点原本**既无超时、成功时也不打日志** ——
+# 一旦挂住就永久阻塞，从外面看与「正常串行跑」完全一样（都是零输出），
+# 复算因此被误判成「卡死」。180s 足够宽松（正常 10~60s），只兜真正的 hang。
+JUDGE_CALL_TIMEOUT_SECONDS = float(os.getenv("JUDGE_CALL_TIMEOUT_SECONDS") or 180)
+
 
 def build_judge_model():
     """
-    构造评测裁判模型（异源，默认 deepseek-v4.1-flash）
+    构造评测裁判模型（异源，`deepseek-flash` @ DeepSeek 官方）
 
     三点设计：
     - **与生产 Agent 分离**：读 `JUDGE_*` 而非 `CHAT_*`。不拆开的话，
@@ -235,13 +242,20 @@ async def judge_citations(
 
     try:
         prompt = build_judge_prompt(query, answer, sources, judgeable, use_full_text=use_full_text)
-        response = await model.ainvoke(prompt)
+        response = await asyncio.wait_for(
+            model.ainvoke(prompt), timeout=JUDGE_CALL_TIMEOUT_SECONDS
+        )
         text = response.content if hasattr(response, "content") else str(response)
         result = parse_judge_result(text)
         if result is None:
             logger.warning(f"【裁判】解析失败，原始输出: {text[:200]}")
             return None
         return align_judgement(result, judgeable)
+    except TimeoutError:
+        logger.error(
+            f"【裁判】调用超时（>{JUDGE_CALL_TIMEOUT_SECONDS:.0f}s），跳过该条"
+        )
+        return None
     except Exception as e:
         logger.error(f"【裁判】调用失败: {e}")
         return None

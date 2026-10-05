@@ -43,6 +43,9 @@ from eval.metrics import (
     summary_layer_retrieval,
 )
 from eval.post_cleanup import purge_created_notes
+from eval.precheck import run_precheck
+from eval.report_io import archive_report, config_fingerprint
+from eval.sampling import assert_both_kinds, sample_by_kind
 from eval.trace import extract_run_trace
 
 load_dotenv()
@@ -50,6 +53,13 @@ load_dotenv()
 GOLDEN_PATH = Path(__file__).parent / "golden_set.json"
 REPORT_JSON = Path(__file__).parent / "report.json"
 REPORT_MD = Path(__file__).parent / "report.md"
+HISTORY_DIR = Path(__file__).parent / "_history"
+
+# 裁判失败率超过它 → 报告里标「L3 不可信」（见 judge_health）
+JUDGE_FAILURE_ALERT_RATIO = 0.2
+
+# 金标标题在库里的覆盖率低于它 → 告警（重灌后金标可能已过期）
+GOLDEN_COVERAGE_WARN_RATIO = 0.95
 
 # 单条问题的超时。Agent 可能要「检索→换词→取全文→作答」多轮，给足时间
 PER_QUERY_TIMEOUT = 180.0
@@ -127,6 +137,13 @@ async def judge_record(judge_model, record: dict, use_full_text: bool = False) -
     return {"id": record["id"], **judged}
 
 
+# 裁判进度日志间隔（每 N 条一次）。
+# 🔴 2026-10-05：原先全程**零输出**，外面无法区分「正在安静地串行跑」和「真的卡死」——
+# 复算就因此被当成卡死误杀过一次（实为正常跑，只是慢且无声）。
+# 取 1（每条都报）：单条最慢 50s+，间隔一大就又要等几分钟才知道死活。
+JUDGE_PROGRESS_EVERY = 1
+
+
 async def _judge_all(judge_model, records: list[dict]) -> tuple[list, list]:
     """
     跑两版裁判：一级片段版（snippet）与全文版（full text）
@@ -136,9 +153,33 @@ async def _judge_all(judge_model, records: list[dict]) -> tuple[list, list]:
 
     :return: (judgements_snippet, judgements_full)
     """
-    snippet = [await judge_record(judge_model, r) for r in records]
-    full = [await judge_record(judge_model, r, use_full_text=True) for r in records]
+    snippet = await _judge_pass(judge_model, records, use_full_text=False)
+    full = await _judge_pass(judge_model, records, use_full_text=True)
     return snippet, full
+
+
+async def _judge_pass(judge_model, records: list[dict], use_full_text: bool) -> list:
+    """
+    跑一遍裁判，并**逐条打进度**。
+
+    串行执行，单条最慢可达 50s+（官方端点关不掉思考）→ 没有进度输出时，
+    「在跑」和「卡死」从外面看一模一样。
+    """
+    label = "全文" if use_full_text else "片段"
+    out: list = []
+    judged = failed = 0
+    for index, record in enumerate(records, start=1):
+        got = await judge_record(judge_model, record, use_full_text=use_full_text)
+        out.append(got)
+        if got is None:
+            failed += 1
+        else:
+            judged += 1
+        if index % JUDGE_PROGRESS_EVERY == 0 or index == len(records):
+            logger.info(
+                f"【裁判】{label}口径 {index}/{len(records)}（已判 {judged}，空 {failed}）"
+            )
+    return out
 
 
 def _model_meta() -> dict:
@@ -155,6 +196,91 @@ def _model_meta() -> dict:
         "judge_model": os.getenv("JUDGE_MODEL"),
         "judge_thinking": os.getenv("JUDGE_ENABLE_THINKING", "false"),
         "judge_max_tokens": os.getenv("JUDGE_MAX_TOKENS"),
+    }
+
+
+def judge_health(layer2_judge: dict, layer2_judge_full: dict) -> dict:
+    """
+    裁判健康度：失败率超阈值就标记「L3 不可信」。
+
+    🔴 2026-10-05 实测：裁判额度耗尽（111 次 `402 Insufficient Balance`），
+    脚本**照常输出支持率数字**（56.1% 是在 49/99 条上算出来的），没有任何告警 ——
+    极易被误读成真实结果。这个函数把它显式标出来。
+    """
+    health = {"alert_ratio": JUDGE_FAILURE_ALERT_RATIO, "untrusted": False, "detail": {}}
+    for name, summary in (("snippet", layer2_judge), ("full", layer2_judge_full)):
+        judged = summary.get("judged_records", 0)
+        unjudged = summary.get("unjudged_records", 0)
+        total = judged + unjudged
+        ratio = unjudged / total if total else 0.0
+        health["detail"][name] = {
+            "judged": judged,
+            "unjudged": unjudged,
+            "failure_ratio": round(ratio, 4),
+        }
+        if ratio > JUDGE_FAILURE_ALERT_RATIO:
+            health["untrusted"] = True
+    if health["untrusted"]:
+        health["message"] = (
+            f"🔴 L3（引用准确性）不可信：裁判失败率超过 {JUDGE_FAILURE_ALERT_RATIO:.0%}，"
+            "本报告的 citation_support_rate 不可用于对比"
+        )
+    return health
+
+
+async def check_golden_against_store(records: list[dict]) -> dict:
+    """
+    校验金标的「标准来源标题」是否都能在**当前库里**找到。
+
+    🔴 为什么需要（2026-10-05 教训）：`cleanup --yes` → `seed_corpus` 会**重建笔记**，
+    金标里写死的标识随之全部失效，而**没有任何机制会告警** —— 当时金标的
+    `expected_source_ids`（note_id）就是静默全灭的。该字段现已删除，
+    这里改为校验**稳定键（标题）**，兜住同一类风险（重灌 / 灌库不全 / 金标过期）。
+
+    :return: {total, missing_count, missing, coverage, ok}
+    """
+    from app.core.background_init import init_manager
+    from app.rag.vector_store import VectorStoreService
+    from eval.golden_quality import normalize_title
+
+    stores = [init_manager.note_service.notes_store]
+    try:  # 知识库来源另存于 rag_collection
+        stores.append(VectorStoreService().vectors_store)
+    except Exception as exc:  # pragma: no cover
+        logger.warning(f"【金标校验】知识库集合不可用，只校验笔记侧：{exc}")
+
+    in_store: set[str] = set()
+    for store in stores:
+        try:
+            got = await asyncio.to_thread(store.get, where={"user_id": EVAL_USER_ID})
+        except Exception as exc:  # pragma: no cover
+            logger.warning(f"【金标校验】读取集合失败：{exc}")
+            continue
+        for meta in (got or {}).get("metadatas") or []:
+            title = normalize_title((meta or {}).get("title") or "")
+            if not title:
+                title = normalize_title((meta or {}).get("original_filename") or "")
+            if title:
+                in_store.add(title)
+
+    expected: set[str] = set()
+    for record in records:
+        raw = list(record.get("ground_truth_titles") or [])
+        if record.get("ground_truth_title"):
+            raw.append(record["ground_truth_title"])
+        for name in raw:
+            normalized = normalize_title(name or "")
+            if normalized:
+                expected.add(normalized)
+
+    missing = sorted(t for t in expected if t not in in_store)
+    coverage = (len(expected) - len(missing)) / len(expected) if expected else 1.0
+    return {
+        "total": len(expected),
+        "missing_count": len(missing),
+        "missing": missing[:10],
+        "coverage": round(coverage, 4),
+        "ok": coverage >= GOLDEN_COVERAGE_WARN_RATIO,
     }
 
 
@@ -179,14 +305,43 @@ async def _purge_created(results: list[dict], enabled: bool = True) -> list[str]
 
 
 async def main(limit: int | None = None, purge: bool = True) -> None:
+    # 🔴 开跑前的四项检查（内存 / 裁判额度 / 依赖服务）。
+    # 10-05 实测：内存不足 → 加载 reranker 段错误，白跑一小时；
+    #           裁判额度耗尽 → 99 条跑完才发现 L3 全是废数据。都不该等到跑完才知道。
+    precheck = run_precheck()
+    if not precheck["ok"]:
+        logger.error(
+            f"【评测】前置检查未通过：{'、'.join(precheck['failed'])} → 拒绝启动"
+        )
+        raise SystemExit(2)
+
     records = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
     if limit:
-        records = records[:limit]
+        # 🔴 不能取前 N 条：负例（should_refuse）集中在金标数组尾部（q_074~q_081），
+        # 「取前 N 条」永远取不到负例 → 冒烟验不到拒答逻辑，而且不报错。
+        # 详见 eval/sampling.py
+        records = sample_by_kind(records, limit)
+        assert_both_kinds(records, f"--limit {limit} 冒烟")
+        logger.info(f"【评测】冒烟抽样 {len(records)} 条（正例/负例各取 {limit}）")
 
     # need_reranker=True：线上会加载重排序，评测不加载就得到「评测链路 ≠ 线上」，
     # 历史上 report.json 里 reranker_ready=false 就是这个缺口（见 archive/eval-chain-audit.md）
     init_info = await ensure_initialized(need_reranker=True)
     logger.info(f"【评测】初始化完成 {init_info}")
+
+    # 金标 ↔ 库 一致性：重灌会重建笔记，金标可能已过期（10-05 就是这么静默失效的）
+    golden_check = await check_golden_against_store(records)
+    if golden_check["ok"]:
+        logger.info(
+            f"【评测】金标一致性 OK：{golden_check['total']} 个标准标题覆盖 "
+            f"{golden_check['coverage']:.1%}"
+        )
+    else:
+        logger.warning(
+            f"【评测】🔴 金标一致性告警：仅 {golden_check['coverage']:.1%} 的标准标题能在库里找到"
+            f"（缺 {golden_check['missing_count']} 个，例：{golden_check['missing'][:3]}）"
+            " → 可能重灌后金标已过期或灌库不全，本轮指标会失真"
+        )
 
     # 每轮评测前把「今日回顾」预置状态摆回原样（幂等，可反复调用）。
     # P1（2026-09-30 自检）：`mark_reviewed_tool` 跑一轮就会把预置记录推到未来，
@@ -238,6 +393,10 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "purged_note_ids": purged,
             "review_reset": review_reset,
+            # 配置指纹：切分参数 / 重排开关。没有它，事后无法判断这份报告是哪套配置跑的
+            "config": config_fingerprint(),
+            # 金标与库的一致性（防止「重灌后金标静默过期」再次发生）
+            "golden_consistency": golden_check,
             **_model_meta(),
         },
         "layer1": layer1,
@@ -245,10 +404,16 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
         "layer2_auto": layer2_auto,
         "layer2_judge": layer2_judge,
         "layer2_judge_full": layer2_judge_full,
+        # 裁判失败率超阈值 → 显式标「L3 不可信」，避免 49/99 条算出的数字被当真实结果
+        "judge_health": judge_health(layer2_judge, layer2_judge_full),
         "records": results,
         "judgements": judgements,
         "judgements_full": judgements_full,
     }
+
+    archived = archive_report(REPORT_JSON, REPORT_MD, HISTORY_DIR)
+    if archived:
+        logger.info(f"【评测】已归档旧报告 {len(archived)} 份 → {HISTORY_DIR}")
 
     REPORT_JSON.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     REPORT_MD.write_text(render_markdown(report), encoding="utf-8")
@@ -268,6 +433,15 @@ async def rejudge() -> None:
     故这里仍要 `ensure_initialized(need_reranker=False)`（只等模型与 note_service，
     不等 reranker，因此不加载 torch）。
     """
+    # 🔴 复算**不加载重排器**（见下方 need_reranker=False），所以跳过内存检查 ——
+    # 内存阈值是按加载 2.27GB reranker 标定的，对复算是误拦。
+    precheck = run_precheck(skip_memory=True)
+    if not precheck["ok"]:
+        logger.error(
+            f"【评测】前置检查未通过：{'、'.join(precheck['failed'])} → 拒绝启动"
+        )
+        raise SystemExit(2)
+
     if not REPORT_JSON.exists():
         logger.error(f"【评测】找不到 {REPORT_JSON}，请先跑一次全量评测")
         return
@@ -296,6 +470,11 @@ async def rejudge() -> None:
     data["meta"]["judge_max_tokens"] = os.getenv("JUDGE_MAX_TOKENS")
     # 重算后 Layer 1 不变，仍以本轮 records 为准重新聚合，避免口径漂移
     data["layer1"] = summarize_layer1(records)
+    data["judge_health"] = judge_health(data["layer2_judge"], data["layer2_judge_full"])
+
+    archived = archive_report(REPORT_JSON, REPORT_MD, HISTORY_DIR)
+    if archived:
+        logger.info(f"【评测】已归档旧报告 {len(archived)} 份 → {HISTORY_DIR}")
 
     REPORT_JSON.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     REPORT_MD.write_text(render_markdown(data), encoding="utf-8")
@@ -377,7 +556,7 @@ def render_markdown(report: dict) -> str:
         ">",
         "> ⚠️ **两版口径并报**：`一级片段` 是模型当时看到的前 200 字"
         "（`snippet`，历史上就是它）；`全文` 是按 `source_id` 取回的原文全文。",
-        "> 笔记整篇存储、可达 2000+ 字，只看前 200 字会让裁判对后段引用无从判断"
+        "> 笔记正文可达 2000+ 字，只看前 200 字会让裁判对后段引用无从判断"
         "（2026-09-29 自检发现的口径缺陷）。**两版一起看**——全文更容易「找到」支持，",
         "> 支持率上升不全是好事；只报一版会掩盖差异。",
         "",

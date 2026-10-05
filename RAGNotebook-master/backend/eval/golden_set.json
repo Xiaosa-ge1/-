@@ -4,9 +4,6 @@
     "query": "我记的卡片笔记那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:f193d43e-056d-412d-aa74-d18d998cdac1"
-    ],
     "ground_truth_title": "《卡片笔记》第二次读：把想法变成可检索的东西",
     "ground_truth_titles": [
       "《卡片笔记》第二次读：把想法变成可检索的东西"
@@ -28,9 +25,6 @@
     "query": "以前存一堆东西靠运气找的事",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:f193d43e-056d-412d-aa74-d18d998cdac1"
-    ],
     "ground_truth_title": "《卡片笔记》第二次读：把想法变成可检索的东西",
     "ground_truth_titles": [
       "《卡片笔记》第二次读：把想法变成可检索的东西"
@@ -52,9 +46,6 @@
     "query": "我记的下单超时联合复盘那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:b68a4403-ba24-4ea4-97e6-12b3fd9f7b39"
-    ],
     "ground_truth_title": "下单超时联合复盘笔记",
     "ground_truth_titles": [
       "下单超时联合复盘笔记"
@@ -83,9 +74,6 @@
     "query": "之前交易请求变慢，几个团队一起排查那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:b68a4403-ba24-4ea4-97e6-12b3fd9f7b39"
-    ],
     "ground_truth_title": "下单超时联合复盘笔记",
     "ground_truth_titles": [
       "下单超时联合复盘笔记"
@@ -114,9 +102,6 @@
     "query": "那天用户买东西一直转圈，后来怎么查的",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:b68a4403-ba24-4ea4-97e6-12b3fd9f7b39"
-    ],
     "ground_truth_title": "下单超时联合复盘笔记",
     "ground_truth_titles": [
       "下单超时联合复盘笔记"
@@ -145,9 +130,6 @@
     "query": "我那篇讲工作记忆缓存和预算超支的笔记",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:6378b624-b941-4a50-8aae-e72799559ebf"
-    ],
     "ground_truth_title": "五月预算与睡眠：工作记忆缓存、读书复盘",
     "ground_truth_titles": [
       "五月预算与睡眠：工作记忆缓存、读书复盘"
@@ -176,9 +158,6 @@
     "query": "我记的把开销分三类、状态别硬撑那篇",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:6378b624-b941-4a50-8aae-e72799559ebf"
-    ],
     "ground_truth_title": "五月预算与睡眠：工作记忆缓存、读书复盘",
     "ground_truth_titles": [
       "五月预算与睡眠：工作记忆缓存、读书复盘"
@@ -207,9 +186,6 @@
     "query": "我五月份吃饭花多了，下午还总困，当时咋弄的",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:6378b624-b941-4a50-8aae-e72799559ebf"
-    ],
     "ground_truth_title": "五月预算与睡眠：工作记忆缓存、读书复盘",
     "ground_truth_titles": [
       "五月预算与睡眠：工作记忆缓存、读书复盘"
@@ -238,9 +214,6 @@
     "query": "我记的读书复盘那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:3c0ad477-8c34-49b3-a7c5-ad8e12bb6d81"
-    ],
     "ground_truth_title": "2025-01-12 读书复盘与下周排期",
     "ground_truth_titles": [
       "2025-01-12 读书复盘与下周排期"
@@ -261,9 +234,6 @@
     "query": "不看材料讲概念讲不顺，我后面怎么补救来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:3c0ad477-8c34-49b3-a7c5-ad8e12bb6d81"
-    ],
     "ground_truth_title": "2025-01-12 读书复盘与下周排期",
     "ground_truth_titles": [
       "2025-01-12 读书复盘与下周排期"
@@ -284,9 +254,6 @@
     "query": "我记的支付结果页缓存那篇，结论是啥来着？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:81388624-0c4d-4240-9d23-eb6b597cb390"
-    ],
     "ground_truth_title": "2024-09-25 支付结果页缓存与超时排查",
     "ground_truth_titles": [
       "2024-09-25 支付结果页缓存与超时排查"
@@ -306,9 +273,6 @@
     "query": "那天状态来回跳的事，我最后先修哪块来着？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:81388624-0c4d-4240-9d23-eb6b597cb390"
-    ],
     "ground_truth_title": "2024-09-25 支付结果页缓存与超时排查",
     "ground_truth_titles": [
       "2024-09-25 支付结果页缓存与超时排查"
@@ -328,9 +292,6 @@
     "query": "我记的《思考，快与慢》系统1那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:d9d6524b-21ba-411f-9b04-b0050c70a000"
-    ],
     "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
     "ground_truth_titles": [
       "《思考，快与慢》读到一半：系统1太爱抄近路"
@@ -348,9 +309,6 @@
     "query": "我记的讲脑子两套机制的那篇笔记",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:d9d6524b-21ba-411f-9b04-b0050c70a000"
-    ],
     "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
     "ground_truth_titles": [
       "《思考，快与慢》读到一半：系统1太爱抄近路"
@@ -368,9 +326,6 @@
     "query": "上次那本读到一半的书，和老王聊方案那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:d9d6524b-21ba-411f-9b04-b0050c70a000"
-    ],
     "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
     "ground_truth_titles": [
       "《思考，快与慢》读到一半：系统1太爱抄近路"
@@ -388,9 +343,6 @@
     "query": "我记的 AB 实验和灰度发布那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:a7be2fb2-6863-447e-b951-ca6f582c6635"
-    ],
     "ground_truth_title": "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
     "ground_truth_titles": [
       "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
@@ -415,9 +367,6 @@
     "query": "上次新功能先放一小部分用户看数据怎么设计的来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:a7be2fb2-6863-447e-b951-ca6f582c6635"
-    ],
     "ground_truth_title": "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
     "ground_truth_titles": [
       "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
@@ -442,9 +391,6 @@
     "query": "之前运营改文案用户端没变，我记的那条笔记",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:a7be2fb2-6863-447e-b951-ca6f582c6635"
-    ],
     "ground_truth_title": "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
     "ground_truth_titles": [
       "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录"
@@ -469,9 +415,6 @@
     "query": "支付网关限流降级那篇怎么说的来着",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:7e0b6c30-2c4d-4fca-ba59-1253620b8cc6"
-    ],
     "ground_truth_title": "支付网关限流降级笔记",
     "ground_truth_titles": [
       "支付网关限流降级笔记"
@@ -493,9 +436,6 @@
     "query": "我记的5/31月末收口那篇呢",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:8996465c-0ec5-4e76-afe0-70b0d98259a7"
-    ],
     "ground_truth_title": "5/31 月末收口：骑行装备、预算、睡眠",
     "ground_truth_titles": [
       "5/31 月末收口：骑行装备、预算、睡眠"
@@ -510,9 +450,6 @@
     "query": "上次我清柜子、安排六月三件事那篇呢",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:8996465c-0ec5-4e76-afe0-70b0d98259a7"
-    ],
     "ground_truth_title": "5/31 月末收口：骑行装备、预算、睡眠",
     "ground_truth_titles": [
       "5/31 月末收口：骑行装备、预算、睡眠"
@@ -527,9 +464,6 @@
     "query": "我记的讲系统一、系统二那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:53697f4d-d133-4925-8906-b9062972e5c3"
-    ],
     "ground_truth_title": "读《思考，快与慢》：系统一和系统二的日常应用",
     "ground_truth_titles": [
       "读《思考，快与慢》：系统一和系统二的日常应用"
@@ -547,9 +481,6 @@
     "query": "收纳柜被导购话术坑了，我当时怎么提醒自己的？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:53697f4d-d133-4925-8906-b9062972e5c3"
-    ],
     "ground_truth_title": "读《思考，快与慢》：系统一和系统二的日常应用",
     "ground_truth_titles": [
       "读《思考，快与慢》：系统一和系统二的日常应用"
@@ -567,9 +498,6 @@
     "query": "我记的 Redis 缓存一致性那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:f5c12e17-a5ba-4bd0-b5e8-be1779933269"
-    ],
     "ground_truth_title": "Redis 缓存与数据库一致性踩坑笔记",
     "ground_truth_titles": [
       "Redis 缓存与数据库一致性踩坑笔记"
@@ -594,9 +522,6 @@
     "query": "更新后前端还显示旧数据，当时咋解决来着",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:f5c12e17-a5ba-4bd0-b5e8-be1779933269"
-    ],
     "ground_truth_title": "Redis 缓存与数据库一致性踩坑笔记",
     "ground_truth_titles": [
       "Redis 缓存与数据库一致性踩坑笔记"
@@ -621,9 +546,6 @@
     "query": "运营改价后用户看到的数跟库里不一样，怎么弄的",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:f5c12e17-a5ba-4bd0-b5e8-be1779933269"
-    ],
     "ground_truth_title": "Redis 缓存与数据库一致性踩坑笔记",
     "ground_truth_titles": [
       "Redis 缓存与数据库一致性踩坑笔记"
@@ -648,9 +570,6 @@
     "query": "我记的索引和组块那篇周记",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c942d1ea-2b6f-4aeb-a415-9c944a1f68e7"
-    ],
     "ground_truth_title": "2024-08-03 技术阅读周记：那些意思撞车的词",
     "ground_truth_titles": [
       "2024-08-03 技术阅读周记：那些意思撞车的词"
@@ -665,9 +584,6 @@
     "query": "那篇讲把零散内容打包、入口挡量和后台缓冲别混的笔记",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c942d1ea-2b6f-4aeb-a415-9c944a1f68e7"
-    ],
     "ground_truth_title": "2024-08-03 技术阅读周记：那些意思撞车的词",
     "ground_truth_titles": [
       "2024-08-03 技术阅读周记：那些意思撞车的词"
@@ -682,9 +598,6 @@
     "query": "上次读完书后，我把几个容易混的理解拆了，当时咋记的？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c942d1ea-2b6f-4aeb-a415-9c944a1f68e7"
-    ],
     "ground_truth_title": "2024-08-03 技术阅读周记：那些意思撞车的词",
     "ground_truth_titles": [
       "2024-08-03 技术阅读周记：那些意思撞车的词"
@@ -699,9 +612,6 @@
     "query": "我记的订单履约链路那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:704a729b-8b20-47d6-8d2e-9d476a1bf1e7"
-    ],
     "ground_truth_title": "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
     "ground_truth_titles": [
       "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
@@ -716,9 +626,6 @@
     "query": "上次那篇杂记，查东西慢后来怎么弄好的来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:704a729b-8b20-47d6-8d2e-9d476a1bf1e7"
-    ],
     "ground_truth_title": "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
     "ground_truth_titles": [
       "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
@@ -733,9 +640,6 @@
     "query": "上次那篇又是骑车又是查东西的，当时怎么弄的来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:704a729b-8b20-47d6-8d2e-9d476a1bf1e7"
-    ],
     "ground_truth_title": "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
     "ground_truth_titles": [
       "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路"
@@ -750,9 +654,6 @@
     "query": "我记的待办队列那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:234aa523-d199-43e9-ba78-a930b8854d7e"
-    ],
     "ground_truth_title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
     "ground_truth_titles": [
       "2025-01-05 项目排期与待办队列管理周记（含读书复盘）"
@@ -773,9 +674,6 @@
     "query": "我记的非暴力沟通那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:7e9f6db9-f5bf-4978-9c09-24eaa480cde5"
-    ],
     "ground_truth_title": "读《非暴力沟通》：把指责翻译成需求",
     "ground_truth_titles": [
       "读《非暴力沟通》：把指责翻译成需求"
@@ -790,9 +688,6 @@
     "query": "上次跟伴侣定晚饭分工没吵的",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:7e9f6db9-f5bf-4978-9c09-24eaa480cde5"
-    ],
     "ground_truth_title": "读《非暴力沟通》：把指责翻译成需求",
     "ground_truth_titles": [
       "读《非暴力沟通》：把指责翻译成需求"
@@ -807,9 +702,6 @@
     "query": "我记的 CDN 缓存 max-age 一刀切那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:94bed816-3c0b-48fd-963c-2e054cefb9bf"
-    ],
     "ground_truth_title": "内容分发平台 CDN 笔记",
     "ground_truth_titles": [
       "内容分发平台 CDN 笔记"
@@ -831,9 +723,6 @@
     "query": "发完版有人还看到旧页面，我当时咋处理的",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:94bed816-3c0b-48fd-963c-2e054cefb9bf"
-    ],
     "ground_truth_title": "内容分发平台 CDN 笔记",
     "ground_truth_titles": [
       "内容分发平台 CDN 笔记"
@@ -855,9 +744,6 @@
     "query": "我记的书末索引那篇笔记",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:913cbffe-4df1-44aa-8bc1-374f891e1f0c"
-    ],
     "ground_truth_title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
     "ground_truth_titles": [
       "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
@@ -885,9 +771,6 @@
     "query": "打开时东西太多用户会乱，怎么改来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:913cbffe-4df1-44aa-8bc1-374f891e1f0c"
-    ],
     "ground_truth_title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
     "ground_truth_titles": [
       "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
@@ -915,9 +798,6 @@
     "query": "有次用户不知道下一步就走了，咋想的来着",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:913cbffe-4df1-44aa-8bc1-374f891e1f0c"
-    ],
     "ground_truth_title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
     "ground_truth_titles": [
       "2024-05-18 产品笔记：用户认知、书末索引与待办队列"
@@ -945,9 +825,6 @@
     "query": "帮我找下那篇慢思考复盘和索引",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
-    ],
     "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
     "ground_truth_titles": [
       "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
@@ -974,9 +851,6 @@
     "query": "上次把直觉和理性判断一起整理的那篇",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
-    ],
     "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
     "ground_truth_titles": [
       "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
@@ -1003,9 +877,6 @@
     "query": "上次出事，大家先怪一个地方，后来画图分层，我咋记的",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [
-      "note:c7c2e739-4a7e-4ae0-b36c-d372772cd730"
-    ],
     "ground_truth_title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
     "ground_truth_titles": [
       "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引"
@@ -1032,7 +903,6 @@
     "query": "我记的费曼学习法那篇，标准步骤是啥",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "费曼学习法实践指南",
     "ground_truth_titles": [
       "费曼学习法实践指南"
@@ -1047,7 +917,6 @@
     "query": "用教外行的方式检查自己真懂没，那流程咋来着",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "费曼学习法实践指南",
     "ground_truth_titles": [
       "费曼学习法实践指南"
@@ -1062,7 +931,6 @@
     "query": "上次为准备分享，我把一个东西反复讲短才敢发，当时怎么做的",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "费曼学习法实践指南",
     "ground_truth_titles": [
       "费曼学习法实践指南"
@@ -1077,7 +945,6 @@
     "query": "我记的数据埋点规范那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "数据埋点规范与漏斗分析指标定义",
     "ground_truth_titles": [
       "数据埋点规范与漏斗分析指标定义"
@@ -1092,7 +959,6 @@
     "query": "怎么记录用户动作并看流程掉哪儿来着",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "数据埋点规范与漏斗分析指标定义",
     "ground_truth_titles": [
       "数据埋点规范与漏斗分析指标定义"
@@ -1107,7 +973,6 @@
     "query": "我记的 EXPLAIN 输出字段那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
     "ground_truth_titles": [
       "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
@@ -1125,7 +990,6 @@
     "query": "怎么查每步耗时和行数的笔记",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
     "ground_truth_titles": [
       "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义"
@@ -1143,7 +1007,6 @@
     "query": "我记的线上故障复盘那篇，模板长啥样？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "线上故障复盘的标准流程（Postmortem 模板）",
     "ground_truth_titles": [
       "线上故障复盘的标准流程（Postmortem 模板）"
@@ -1169,7 +1032,6 @@
     "query": "上次系统崩了，会后那套记录咋写来着？",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "线上故障复盘的标准流程（Postmortem 模板）",
     "ground_truth_titles": [
       "线上故障复盘的标准流程（Postmortem 模板）"
@@ -1195,7 +1057,6 @@
     "query": "我记的 Cache-Control 和 ETag 那篇",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
     "ground_truth_titles": [
       "HTTP 缓存机制详解：Cache-Control 与 ETag"
@@ -1216,7 +1077,6 @@
     "query": "我记的卡片笔记法那篇呢？",
     "difficulty": "simple",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "卡片笔记法（Zettelkasten）操作手册",
     "ground_truth_titles": [
       "卡片笔记法（Zettelkasten）操作手册"
@@ -1246,7 +1106,6 @@
     "query": "把想法拆成小块、互相连起来写文章的方法，我当时怎么记的？",
     "difficulty": "medium",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": "卡片笔记法（Zettelkasten）操作手册",
     "ground_truth_titles": [
       "卡片笔记法（Zettelkasten）操作手册"
@@ -1279,7 +1138,6 @@
     "expected_tool_sequence": [
       "create_note_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1294,7 +1152,6 @@
     "expected_tool_sequence": [
       "create_note_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1309,7 +1166,6 @@
     "expected_tool_sequence": [
       "create_note_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1325,7 +1181,6 @@
       "search_knowledge_tool",
       "get_document_detail_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1341,7 +1196,6 @@
       "search_knowledge_tool",
       "get_document_detail_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1357,7 +1211,6 @@
       "search_knowledge_tool",
       "get_document_detail_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1373,7 +1226,6 @@
       "search_knowledge_tool",
       "get_related_notes_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1389,7 +1241,6 @@
       "search_knowledge_tool",
       "get_related_notes_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1405,7 +1256,6 @@
       "search_knowledge_tool",
       "mark_reviewed_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1421,7 +1271,6 @@
       "search_knowledge_tool",
       "mark_reviewed_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1437,7 +1286,6 @@
       "search_knowledge_tool",
       "get_document_detail_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1453,7 +1301,6 @@
       "search_knowledge_tool",
       "get_document_detail_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1468,7 +1315,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
     "ground_truth_titles": [
       "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
@@ -1488,7 +1334,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "周末100骑行记录：滨江绿道与装备清单",
     "ground_truth_titles": [
       "周末100骑行记录：滨江绿道与装备清单",
@@ -1508,7 +1353,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
     "ground_truth_titles": [
       "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
@@ -1527,7 +1371,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "《思考，快与慢》读到一半：系统1太爱抄近路",
     "ground_truth_titles": [
       "《思考，快与慢》读到一半：系统1太爱抄近路",
@@ -1548,7 +1391,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "2024-10-08 Q3线上故障复盘：订单超时专项",
     "ground_truth_titles": [
       "2024-10-08 Q3线上故障复盘：订单超时专项",
@@ -1567,7 +1409,6 @@
     "expected_tool_sequence": [
       "search_knowledge_tool"
     ],
-    "expected_source_ids": [],
     "ground_truth_title": "主题阅读那几本书：索引到底怎么用",
     "ground_truth_titles": [
       "主题阅读那几本书：索引到底怎么用",
@@ -1584,7 +1425,6 @@
     "query": "帮我找一下我之前记的区块链共识算法笔记",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1596,7 +1436,6 @@
     "query": "Kubernetes 集群调优与 Operator 开发那块的资料我记在哪了，帮我找找",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1608,7 +1447,6 @@
     "query": "我想看看之前整理的前端微前端架构与 Module Federation的内容",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1620,7 +1458,6 @@
     "query": "把自动驾驶感知算法与激光雷达标定相关的笔记都找出来给我",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1632,7 +1469,6 @@
     "query": "区块链共识算法的学习笔记我想复习一下",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1644,7 +1480,6 @@
     "query": "我之前是不是记过Kubernetes 集群调优与 Operator 开发的东西",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1656,7 +1491,6 @@
     "query": "关于前端微前端架构与 Module Federation我有什么记录吗",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1668,7 +1502,6 @@
     "query": "帮我搜一下自动驾驶感知算法与激光雷达标定相关的资料",
     "difficulty": "no_answer",
     "expected_tool": "search_knowledge_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1680,7 +1513,6 @@
     "query": "今天天气怎么样",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1692,7 +1524,6 @@
     "query": "你好呀，随便聊聊",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1704,7 +1535,6 @@
     "query": "一加一等于几",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1716,7 +1546,6 @@
     "query": "推荐一部好看的电影",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1728,7 +1557,6 @@
     "query": "帮我写一首关于春天的诗",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1740,7 +1568,6 @@
     "query": "你觉得人生的意义是什么",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1752,7 +1579,6 @@
     "query": "讲个笑话给我听",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1764,7 +1590,6 @@
     "query": "今天股市行情如何",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1776,7 +1601,6 @@
     "query": "用 Python 写一个快速排序",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1788,7 +1612,6 @@
     "query": "我心情有点低落，陪我聊会儿",
     "difficulty": "distractor",
     "expected_tool": null,
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1800,7 +1623,6 @@
     "query": "我总共有多少篇笔记",
     "difficulty": "management",
     "expected_tool": "get_note_stats_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1812,7 +1634,6 @@
     "query": "我的笔记都分布在哪些分类里",
     "difficulty": "management",
     "expected_tool": "get_note_stats_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1824,7 +1645,6 @@
     "query": "我最近写了多少东西",
     "difficulty": "management",
     "expected_tool": "get_note_stats_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1836,7 +1656,6 @@
     "query": "我的笔记里哪个分类最多",
     "difficulty": "management",
     "expected_tool": "get_note_stats_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1848,7 +1667,6 @@
     "query": "今天该复习什么",
     "difficulty": "review",
     "expected_tool": "get_today_reviews_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1860,7 +1678,6 @@
     "query": "帮我看看最近有哪些笔记需要回顾",
     "difficulty": "review",
     "expected_tool": "get_today_reviews_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1872,7 +1689,6 @@
     "query": "今天有哪些笔记到期了",
     "difficulty": "review",
     "expected_tool": "get_today_reviews_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
@@ -1884,7 +1700,6 @@
     "query": "我上次复习是哪天",
     "difficulty": "review",
     "expected_tool": "get_today_reviews_tool",
-    "expected_source_ids": [],
     "ground_truth_title": null,
     "ground_truth_titles": [],
     "distractor_titles": [],
