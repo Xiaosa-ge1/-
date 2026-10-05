@@ -14,8 +14,8 @@
 
 退出码：``0`` = 全绿；``1`` = 有断裂。
 
-> 为什么要脚本：`docs/README.md` 与 `MEMORY.md` 曾反复手写「代码注释 21 处」，
-> 实测已漂到 24 处。**手写的数字必然漂移，只脚本口径可信。**
+> 为什么要脚本：`docs/README.md` 与 `MEMORY.md` 曾反复手写「代码注释 N 处」这类数字，
+> 而且每次都会漂。**手写的数字必然腐化 —— 本脚本实时统计并打印，别再手写。**
 """
 
 from __future__ import annotations
@@ -47,6 +47,18 @@ CODE_REF_BARE = re.compile(
 # Markdown 相对链接 `](./xxx.md)` / `](../xxx.md)`
 MD_LINK = re.compile(r"\]\(([^)\s]+\.md)\)")
 
+# 统计口径：代码里对 docs 文档的**引用处数**。
+# 用**已知文档名**匹配，因此「带 docs/ 前缀」与「裸文件名」（如 `eval-plan.md`）都算 ——
+# 这正是文档 / 记忆里最常被手写的那个「代码注释 N 处」。别手写，读本脚本的输出。
+DOC_NAMES = sorted(
+    ({p.name for p in DOCS.rglob("*.md")} - {"README.md"}),
+    key=len,
+    reverse=True,
+)
+DOC_REF_ANY = re.compile(
+    r"(?<![\w-])(" + "|".join(re.escape(n) for n in DOC_NAMES) + r")"
+)
+
 SKIP_PARTS = {
     ".venv", "venv", "node_modules", "dist", "__pycache__",
     ".git", "_history", "backup_20260924", "backup_20260925_215824",
@@ -77,8 +89,13 @@ def main() -> int:
     code_files = list(_iter_files(REPO / "backend", (".py",))) + list(
         _iter_files(REPO / "front" / "src", (".ts", ".tsx"))
     )
+    code_ref_hits = 0
+    code_ref_names: set[str] = set()
     for path in code_files:
         for lineno, line in enumerate(_lines(path), 1):
+            for match in DOC_REF_ANY.finditer(line):
+                code_ref_hits += 1
+                code_ref_names.add(match.group(1))
             for match in CODE_REF.finditer(line):
                 ref = match.group(0)
                 if not (REPO / ref).exists():
@@ -121,11 +138,21 @@ def main() -> int:
             loc = f"{rel}:{lineno}" if lineno else rel
             print(f"  [{kind}] {loc}  ->  {ref}")
         print("\n提示：移动 / 改名文档后应复跑本脚本，直到归零。")
+        _print_summary(code_files, md_files, code_ref_hits, code_ref_names)
         return 1
 
     print("[OK] 文档引用完整性：全绿")
-    print(f"     扫描 代码 {len(code_files)} 个 / Markdown {len(md_files)} 个")
+    _print_summary(code_files, md_files, code_ref_hits, code_ref_names)
     return 0
+
+
+def _print_summary(code_files, md_files, code_ref_hits, code_ref_names) -> None:
+    """打印口径统计。**引用处数由脚本实时算出 —— 文档 / 记忆里别再手写这个数。**"""
+    print(f"     扫描 代码 {len(code_files)} 个 / Markdown {len(md_files)} 个")
+    print(
+        f"     代码引用 docs 文档 {code_ref_hits} 处"
+        f"（涉及 {len(code_ref_names)} 份；以此为准，勿手写）"
+    )
 
 
 if __name__ == "__main__":

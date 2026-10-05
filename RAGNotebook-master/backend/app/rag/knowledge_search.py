@@ -326,7 +326,7 @@ async def _search_knowledge_base(user_id: str, query: str, top_k: int) -> list[d
 
 
 async def _get_note_content(note_id: str, user_id: str) -> str | None:
-    """取笔记全文（笔记整篇存储，无需拼接切片）"""
+    """取笔记全文（从 MySQL 直取整篇，不走向量切片）"""
     from app.core.background_init import init_manager
     from app.db.db_config import AsyncSessionLocal
 
