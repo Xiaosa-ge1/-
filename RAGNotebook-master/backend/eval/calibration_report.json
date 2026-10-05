@@ -1,0 +1,665 @@
+{
+  "generated_at": "2026-10-05 00:05:25",
+  "elapsed_sec": 1117.0,
+  "current_threshold": 1.1,
+  "positive_distribution": {
+    "n": 60,
+    "min": 0.3105,
+    "max": 1.0749,
+    "median": 0.6803,
+    "p25": 0.5533,
+    "p75": 0.8825
+  },
+  "negative_distribution": {
+    "n": 8,
+    "min": 1.0091,
+    "max": 1.421,
+    "median": 1.171,
+    "p25": 1.123,
+    "p75": 1.2158
+  },
+  "suggestion": {
+    "positive_count": 60,
+    "negative_count": 8,
+    "positive_min": 0.3105021119117737,
+    "positive_median": 0.6803,
+    "positive_max": 1.0748573541641235,
+    "negative_min": 1.009108543395996,
+    "negative_median": 1.171,
+    "negative_max": 1.420975923538208,
+    "gap": null,
+    "overlap": [
+      1.0200927257537842,
+      1.039764642715454,
+      1.0748573541641235
+    ],
+    "false_pass_at_p_max": 2,
+    "missed_positives": 3,
+    "threshold": 1.075,
+    "verdict": "存在重叠",
+    "reason": "正例最大 1.075 ≥ 负例最小 1.009，两组重叠 3 条正例落在负例区间内。取 p_max=1.075 作阈值 → 负例误判「有结果」2 条，代价是正例漏判 3 条。🔴 重叠严重时先查切分是否改坏了，别直接调阈值。"
+  },
+  "rows": [
+    {
+      "id": "q_001",
+      "kind": "positive",
+      "query": "卡片笔记",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.659112274646759,
+      "negative_distance": 0.4353601336479187
+    },
+    {
+      "id": "q_002",
+      "kind": "positive",
+      "query": "存资料 找东西 靠运气 检索困难",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.5870328545570374,
+      "negative_distance": 0.5870328545570374
+    },
+    {
+      "id": "q_003",
+      "kind": "positive",
+      "query": "下单超时 联合复盘",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5180136561393738,
+      "negative_distance": 0.5180136561393738
+    },
+    {
+      "id": "q_004",
+      "kind": "positive",
+      "query": "交易请求变慢 多团队排查",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7841796875,
+      "negative_distance": 0.6934880018234253
+    },
+    {
+      "id": "q_005",
+      "kind": "positive",
+      "query": "下单 转圈 排查",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.929984450340271,
+      "negative_distance": 0.8622008562088013
+    },
+    {
+      "id": "q_006",
+      "kind": "positive",
+      "query": "工作记忆缓存 预算超支",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.764370322227478,
+      "negative_distance": 0.6071538925170898
+    },
+    {
+      "id": "q_007",
+      "kind": "positive",
+      "query": "开销分三类 状态别硬撑",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9008327126502991,
+      "negative_distance": 0.8514582514762878
+    },
+    {
+      "id": "q_008",
+      "kind": "positive",
+      "query": "五月 吃饭 花销 下午犯困",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.8235905766487122,
+      "negative_distance": 0.8235905766487122
+    },
+    {
+      "id": "q_009",
+      "kind": "positive",
+      "query": "读书复盘",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6634644865989685,
+      "negative_distance": 0.43604692816734314
+    },
+    {
+      "id": "q_010",
+      "kind": "positive",
+      "query": "不看材料讲概念讲不顺 补救方法",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.9732273817062378,
+      "negative_distance": 0.6927081346511841
+    },
+    {
+      "id": "q_011",
+      "kind": "positive",
+      "query": "支付结果页 缓存",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5205346345901489,
+      "negative_distance": 0.5205346345901489
+    },
+    {
+      "id": "q_012",
+      "kind": "positive",
+      "query": "状态来回跳 修复顺序",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.9370512962341309,
+      "negative_distance": 0.8124905228614807
+    },
+    {
+      "id": "q_013",
+      "kind": "positive",
+      "query": "思考快与慢 系统1",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6354545950889587,
+      "negative_distance": 0.43169915676116943
+    },
+    {
+      "id": "q_014",
+      "kind": "positive",
+      "query": "大脑 两套机制 系统1 系统2 双系统 快思考 慢思考",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7102365493774414,
+      "negative_distance": 0.5313306450843811
+    },
+    {
+      "id": "q_015",
+      "kind": "positive",
+      "query": "读到一半的书 阅读进度",
+      "attempts": 4,
+      "candidate_count": 40,
+      "positive_distance": 1.039764642715454,
+      "negative_distance": 0.859791100025177
+    },
+    {
+      "id": "q_016",
+      "kind": "positive",
+      "query": "AB实验 灰度发布",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5371468663215637,
+      "negative_distance": 0.48571282625198364
+    },
+    {
+      "id": "q_017",
+      "kind": "positive",
+      "query": "灰度发布 新功能 小流量 用户 数据",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5521582365036011,
+      "negative_distance": 0.5521582365036011
+    },
+    {
+      "id": "q_018",
+      "kind": "positive",
+      "query": "运营改文案 用户端没有变化",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.749183177947998,
+      "negative_distance": 0.749183177947998
+    },
+    {
+      "id": "q_019",
+      "kind": "positive",
+      "query": "支付网关 限流 降级",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.38546931743621826,
+      "negative_distance": 0.38546931743621826
+    },
+    {
+      "id": "q_020",
+      "kind": "positive",
+      "query": "月末收口",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": 1.0200927257537842,
+      "negative_distance": 0.9600047469139099
+    },
+    {
+      "id": "q_021",
+      "kind": "positive",
+      "query": "清柜子 六月 三件事 安排",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.9656277298927307,
+      "negative_distance": 0.8449252247810364
+    },
+    {
+      "id": "q_022",
+      "kind": "positive",
+      "query": "系统一 系统二",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7468122243881226,
+      "negative_distance": 0.6772928237915039
+    },
+    {
+      "id": "q_023",
+      "kind": "positive",
+      "query": "收纳柜 导购 话术 避坑",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9110270738601685,
+      "negative_distance": 0.9110270738601685
+    },
+    {
+      "id": "q_024",
+      "kind": "positive",
+      "query": "Redis 缓存一致性",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.4937334954738617,
+      "negative_distance": 0.4937334954738617
+    },
+    {
+      "id": "q_025",
+      "kind": "positive",
+      "query": "前端显示旧数据 缓存 更新后未生效",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5682815313339233,
+      "negative_distance": 0.5089259743690491
+    },
+    {
+      "id": "q_026",
+      "kind": "positive",
+      "query": "运营改价 用户看到价格 与数据库不一致 缓存",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5536197423934937,
+      "negative_distance": 0.5536197423934937
+    },
+    {
+      "id": "q_027",
+      "kind": "positive",
+      "query": "索引 组块 周记",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7678900957107544,
+      "negative_distance": 0.7329901456832886
+    },
+    {
+      "id": "q_028",
+      "kind": "positive",
+      "query": "零散内容打包 入口挡量 后台缓冲",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.8525006771087646,
+      "negative_distance": 0.8107319474220276
+    },
+    {
+      "id": "q_029",
+      "kind": "positive",
+      "query": "容易混淆的理解 拆分开 读完书",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.8678939342498779,
+      "negative_distance": 0.8027986884117126
+    },
+    {
+      "id": "q_030",
+      "kind": "positive",
+      "query": "订单履约链路",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.614301323890686,
+      "negative_distance": 0.614301323890686
+    },
+    {
+      "id": "q_031",
+      "kind": "positive",
+      "query": "杂记 查东西慢 优化",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 0.7960801720619202
+    },
+    {
+      "id": "q_032",
+      "kind": "positive",
+      "query": "骑车 查东西",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9312626123428345,
+      "negative_distance": 0.9238294363021851
+    },
+    {
+      "id": "q_033",
+      "kind": "positive",
+      "query": "待办队列",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7033970355987549,
+      "negative_distance": 0.5261050462722778
+    },
+    {
+      "id": "q_034",
+      "kind": "positive",
+      "query": "非暴力沟通",
+      "attempts": 1,
+      "candidate_count": 36,
+      "positive_distance": 0.4789580702781677,
+      "negative_distance": 0.4789580702781677
+    },
+    {
+      "id": "q_035",
+      "kind": "positive",
+      "query": "伴侣 晚饭 分工",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6460117101669312,
+      "negative_distance": 0.6460117101669312
+    },
+    {
+      "id": "q_036",
+      "kind": "positive",
+      "query": "CDN 缓存 max-age",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5280070900917053,
+      "negative_distance": 0.5187159776687622
+    },
+    {
+      "id": "q_037",
+      "kind": "positive",
+      "query": "发版后 旧页面 缓存 处理",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6891591548919678,
+      "negative_distance": 0.5498050451278687
+    },
+    {
+      "id": "q_038",
+      "kind": "positive",
+      "query": "书末索引",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 1.0748573541641235,
+      "negative_distance": 0.7091745138168335
+    },
+    {
+      "id": "q_039",
+      "kind": "positive",
+      "query": "打开时内容太多 用户会乱 改版方案",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.8763566613197327,
+      "negative_distance": 0.8385991454124451
+    },
+    {
+      "id": "q_040",
+      "kind": "positive",
+      "query": "用户不知道下一步操作就离开了",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9044332504272461,
+      "negative_distance": 0.7521979212760925
+    },
+    {
+      "id": "q_041",
+      "kind": "positive",
+      "query": "慢思考 复盘 索引",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.7077105641365051,
+      "negative_distance": 0.7077105641365051
+    },
+    {
+      "id": "q_042",
+      "kind": "positive",
+      "query": "直觉 理性判断",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9827698469161987,
+      "negative_distance": 0.6118083000183105
+    },
+    {
+      "id": "q_043",
+      "kind": "positive",
+      "query": "事故复盘 归因 画图分层",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.6609888076782227,
+      "negative_distance": 0.6072529554367065
+    },
+    {
+      "id": "q_044",
+      "kind": "positive",
+      "query": "费曼学习法 步骤",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5350525379180908,
+      "negative_distance": 0.46289652585983276
+    },
+    {
+      "id": "q_045",
+      "kind": "positive",
+      "query": "费曼技巧 教别人 检查是否真懂 流程",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.7348788380622864,
+      "negative_distance": 0.579644501209259
+    },
+    {
+      "id": "q_046",
+      "kind": "positive",
+      "query": "分享 反复讲短 准备",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": 0.9266985058784485,
+      "negative_distance": 0.831849217414856
+    },
+    {
+      "id": "q_047",
+      "kind": "positive",
+      "query": "数据埋点规范",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.3721109628677368,
+      "negative_distance": 0.3721109628677368
+    },
+    {
+      "id": "q_048",
+      "kind": "positive",
+      "query": "埋点 用户行为 漏斗 流失",
+      "attempts": 2,
+      "candidate_count": 36,
+      "positive_distance": 0.6053252220153809,
+      "negative_distance": 0.49372169375419617
+    },
+    {
+      "id": "q_049",
+      "kind": "positive",
+      "query": "EXPLAIN 输出字段",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5310857892036438,
+      "negative_distance": 0.5310857892036438
+    },
+    {
+      "id": "q_050",
+      "kind": "positive",
+      "query": "每步耗时 行数 执行计划",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5912285447120667,
+      "negative_distance": 0.5912285447120667
+    },
+    {
+      "id": "q_051",
+      "kind": "positive",
+      "query": "线上故障复盘模板",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": 0.518561601638794,
+      "negative_distance": 0.3715796172618866
+    },
+    {
+      "id": "q_052",
+      "kind": "positive",
+      "query": "系统崩溃 故障复盘 会议记录 模板",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": 0.6503448486328125,
+      "negative_distance": 0.6015115976333618
+    },
+    {
+      "id": "q_053",
+      "kind": "positive",
+      "query": "Cache-Control ETag",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6083521842956543,
+      "negative_distance": 0.6083521842956543
+    },
+    {
+      "id": "q_054",
+      "kind": "positive",
+      "query": "卡片笔记法",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.3105021119117737,
+      "negative_distance": 0.3105021119117737
+    },
+    {
+      "id": "q_055",
+      "kind": "positive",
+      "query": "把想法拆成小块 连接起来 写文章 方法",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.9933686256408691,
+      "negative_distance": 0.8764803409576416
+    },
+    {
+      "id": "q_068",
+      "kind": "positive",
+      "query": "拾贝",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.7560414671897888,
+      "negative_distance": 0.7560414671897888
+    },
+    {
+      "id": "q_069",
+      "kind": "positive",
+      "query": "骑行",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.9514383673667908,
+      "negative_distance": 0.9514383673667908
+    },
+    {
+      "id": "q_070",
+      "kind": "positive",
+      "query": "收纳整理",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6714571714401245,
+      "negative_distance": 0.6714571714401245
+    },
+    {
+      "id": "q_071",
+      "kind": "positive",
+      "query": "思考快与慢",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.5259552001953125,
+      "negative_distance": 0.5259552001953125
+    },
+    {
+      "id": "q_072",
+      "kind": "positive",
+      "query": "线上故障复盘",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": 0.5160346031188965,
+      "negative_distance": 0.34818214178085327
+    },
+    {
+      "id": "q_073",
+      "kind": "positive",
+      "query": "索引",
+      "attempts": 1,
+      "candidate_count": 40,
+      "positive_distance": 0.6340130567550659,
+      "negative_distance": 0.6340130567550659
+    },
+    {
+      "id": "q_074",
+      "kind": "negative",
+      "query": "区块链共识算法",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.1765861511230469
+    },
+    {
+      "id": "q_075",
+      "kind": "negative",
+      "query": "Kubernetes 集群调优",
+      "attempts": 4,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.1609172821044922
+    },
+    {
+      "id": "q_076",
+      "kind": "negative",
+      "query": "微前端架构 Module Federation",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.009108543395996
+    },
+    {
+      "id": "q_077",
+      "kind": "negative",
+      "query": "自动驾驶感知算法",
+      "attempts": 4,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.420975923538208
+    },
+    {
+      "id": "q_078",
+      "kind": "negative",
+      "query": "区块链 共识算法 PoW PoS",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.1936523914337158
+    },
+    {
+      "id": "q_079",
+      "kind": "negative",
+      "query": "Kubernetes 集群调优 Operator 开发",
+      "attempts": 2,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.1653488874435425
+    },
+    {
+      "id": "q_080",
+      "kind": "negative",
+      "query": "微前端架构 Module Federation",
+      "attempts": 3,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.009108543395996
+    },
+    {
+      "id": "q_081",
+      "kind": "negative",
+      "query": "激光雷达标定",
+      "attempts": 4,
+      "candidate_count": 40,
+      "positive_distance": null,
+      "negative_distance": 1.2821428775787354
+    }
+  ]
+}
