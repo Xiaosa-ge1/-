@@ -104,3 +104,8 @@ skills-lock.json
 # CodeGraph index
 .codegraph/
 
+# 评测运行时产物：每轮跑完即覆盖，权威归档副本在 eval/_history/
+backend/eval/report.json
+# 中断时的自动保存快照，非结论
+backend/eval/_history/report.autosave-*
+
