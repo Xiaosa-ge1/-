@@ -23,7 +23,12 @@ from app.services.database_session_manager import init_database_session_manager
 # 加载环境变量
 load_dotenv()
 
-app = FastAPI()
+app = FastAPI(
+    # 填了title/version，/docs 与导出的 OpenAPI 才是本项目而不是默认的 "FastAPI 0.1.0"
+    # （此前未设置，导致导出的 openapi.json 看起来像官方模板，掩盖了它内容过期的事实）
+    title="云笔迹 RAGNotebook",
+    version="0.1.0",
+)
 
 # 集成限流中间件（暂时注释掉，以免在调试阶段干扰正常请求）
 # RateLimitMiddleware 基于令牌桶实现，每 60 秒允许 100 个请求

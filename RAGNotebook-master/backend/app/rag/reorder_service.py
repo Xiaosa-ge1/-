@@ -9,16 +9,53 @@ from app.core.logger_handler import logger
 load_dotenv()
 
 
+#: 重排模型路径的环境变量名。
+#: 🔴 **不再有默认值**：此前 `os.getenv` 曾带一个机器特定的 Windows 绝对路径作为
+#: fallback，在 Linux/Docker 上该路径不存在，而 POSIX 下反斜杠是合法文件名字符
+#: ⇒ `os.makedirs` 会建出一个畸形单层目录且**不报错**。现在缺失即抛可操作的报错。
+RERANKER_MODEL_PATH_ENV = "RERANKER_MODEL_PATH"
+
+
+def resolve_model_path() -> str:
+    """
+    读取重排模型路径
+
+    :return: 模型目录路径
+    :raises RuntimeError: 未配置 `RERANKER_MODEL_PATH` 时抛出，报错信息指明要配哪个变量
+    """
+    path = os.getenv(RERANKER_MODEL_PATH_ENV, "").strip()
+    if not path:
+        raise RuntimeError(
+            f"未配置 {RERANKER_MODEL_PATH_ENV}：请在 .env 中设置为重排模型目录"
+            f"（模型可由check_and_download_reranker_model 自动下载到该目录）"
+        )
+    return path
+
+
 def find_model_path(base_path: str) -> str:
-    if os.path.exists(os.path.join(base_path, 'config.json')):
+    """
+    在 base_path 下定位真正含 `config.json` 的模型目录
+
+    模型可能是 `<base>/…/BAAI/bge-reranker-v2-m3/config.json` 这种嵌套结构，
+    所以要递归找一层。
+
+    🔴 **曾有未绑定变量 bug**：找不到 config.json 时会走到函数底部的日志分支，
+    而那里打印 `root` —— `root` 是 `os.walk` 的循环变量，**路径不存在时
+    `os.walk` 迭代 0 次**，`root` 根本没绑定 ⇒ `NameError`。
+    而「路径不存在」正是「模型缺失、准备下载」的前置步骤，
+    等于**下载永远走不到**。现已改为不引用循环变量。
+
+    :param base_path: 配置的模型根目录
+    :return: 定位到的模型目录；找不到时原样返回 base_path（由调用方决定如何处理）
+    """
+    if os.path.exists(os.path.join(base_path, "config.json")):
         return base_path
 
-    for root, dirs, files in os.walk(base_path):
-        if 'config.json' in files:
+    for root, _dirs, files in os.walk(base_path):
+        if "config.json" in files:
             return root
 
-    logger.info(f"✅ 模型路径：{base_path}")
-    logger.info(f"✅ 模型路径：{root}")
+    logger.info(f"ℹ️ 在 {base_path} 下未找到 config.json，将按原路径处理")
     return base_path
 
 
@@ -27,7 +64,7 @@ def check_and_download_reranker_model() -> None:
     from modelscope import snapshot_download
     from tqdm import tqdm
 
-    LOCAL_MODEL_PATH = os.getenv("RERANKER_MODEL_PATH", r"D:\Hugging_Face\models\bge-reranker-v2-m3")
+    LOCAL_MODEL_PATH = resolve_model_path()
     MODELSCOPE_MODEL_NAME = "BAAI/bge-reranker-v2-m3"
 
     try:
@@ -61,7 +98,7 @@ class ReorderService:
     def __init__(self):
         import torch
 
-        self.LOCAL_MODEL_PATH = os.getenv("RERANKER_MODEL_PATH", r"D:\Hugging_Face\models\bge-reranker-v2-m3")
+        self.LOCAL_MODEL_PATH = resolve_model_path()
         self.MODELSCOPE_MODEL_NAME = "BAAI/bge-reranker-v2-m3"
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self._model = None

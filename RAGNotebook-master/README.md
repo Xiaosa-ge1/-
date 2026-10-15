@@ -302,8 +302,12 @@ separators: ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]
 
 ### FastAPI 后端 API
 
-完整的 OpenAPI 规范文件：[backend/openapi.json](./backend/openapi.json)
-		启动服务后访问交互式文档：[http://localhost:8000/docs](http://localhost:8000/docs)
+启动服务后访问交互式文档：[http://localhost:8000/docs](http://localhost:8000/docs)
+
+> 该文档由 FastAPI 从运行中的代码实时生成，是唯一准确的接口契约。
+> 仓库中不再保留 `backend/openapi.json` 快照——它此前是 2026-08-01 的手工导出，
+> 缺少 `/note/*`、`/review/*`、`/note-template/*` 等全部路由且无自动化更新，会误导读者。
+> 如需离线查看，请自行执行：`python -c "import json,main;print(json.dumps(main.app.openapi()))" > openapi.json`
 
 ## 配置说明
 
