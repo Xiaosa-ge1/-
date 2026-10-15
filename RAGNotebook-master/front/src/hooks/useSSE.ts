@@ -81,7 +81,20 @@ export function useSSE() {
 
                 // Handle knowledge SSE format
                 if (data.event_type) {
-                  callbacks.onKnowledgeProgress?.(data as KnowledgeSSEMessage)
+                  const kmsg = data as KnowledgeSSEMessage
+                  callbacks.onKnowledgeProgress?.(kmsg)
+                  // 🔴 `event_type === 'error'` 此前**没有任何处理**，只被
+                  // onKnowledgeProgress 带过后直接 continue 掉——
+                  // 于是后端 `processor` / `_sync_slice_file` 辛苦拼出来的
+                  // `error_message`（例如「不支持 .doc，请另存为 .docx」）
+                  // **被整条丢弃**，用户只能看到文件状态变成「失败」，
+                  // 拿不到任何原因。
+                  // 这里补上：把 error_message 透给 onError，
+                  // 让调用方能展示「为什么失败」而不只是「失败了」。
+                  if (kmsg.event_type === 'error') {
+                    callbacks.onError?.(kmsg.error_message || kmsg.message || '文件处理失败')
+                    setError(kmsg.error_message || kmsg.message || '文件处理失败')
+                  }
                   if (data.event_type === 'finish') {
                     callbacks.onDone?.()
                   }

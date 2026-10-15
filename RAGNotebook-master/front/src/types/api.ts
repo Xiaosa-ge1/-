@@ -181,13 +181,28 @@ export interface SSEMessage {
 }
 
 export interface KnowledgeSSEMessage {
-  event_type: 'processing' | 'completed' | 'finish'
+  // ⚠️ `error` 与 `slicing_completed` / `writing` 是后端真实发出的类型
+  // （见 backend/app/router/knowledge_service.py 的 SSEEvent 构造），
+  // 此前这个联合类型漏了它们，导致前端**无法**对上传失败做任何处理 ——
+  // `useSSE` 只能原样透传给页面，页面无从区分成功与失败。
+  event_type:
+    | 'processing'
+    | 'completed'
+    | 'finish'
+    | 'error'
+    | 'slicing_completed'
+    | 'writing'
   filename?: string
   progress?: number
   current?: number
   total?: number
   message?: string
+  /** 🔴 失败的具体原因（如「不支持 .doc，请另存为 .docx」）。必须透给用户，不能只说「失败」 */
+  error_message?: string
   md5?: string
   knowledge_id?: string
   status?: string
+  step?: string
+  failed_count?: number
+  success_count?: number
 }

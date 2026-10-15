@@ -80,12 +80,17 @@ export default function KnowledgeBase() {
             loadDocs()
           }
         },
-        onError: () => {
+        onError: (reason?: string) => {
           setUploadFiles((prev) =>
             prev.map((uf) =>
               uf.status === 'uploading' ? { ...uf, status: 'fail' as const } : uf
             )
           )
+          // 🔴 之前只改状态、不给原因，用户看到「失败」却不知道该换成什么格式。
+          // useSSE 现已把后端的 error_message 透传下来（见 useSSE 的 event_type==='error' 分支）。
+          if (reason) {
+            toast.error(reason)
+          }
         },
       }
     )

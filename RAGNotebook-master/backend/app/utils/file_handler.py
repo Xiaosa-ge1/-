@@ -16,6 +16,57 @@ from langchain_core.documents import Document
 from app.core.logger_handler import logger
 from app.utils.path_tool import get_abstract_path
 
+# ---- Office 文档解析（.docx）----
+#
+# 🔴 **历史 bug 与其根因**：`word_loader` 曾用 `TextLoader(encoding='utf-8')` 读 .docx。
+# 但 .docx 是 **ZIP + OOXML**（可用 `zipfile.is_zipfile` 验证），不是纯文本 ——
+# 于是解码必然失败，`word_loader` 返回空列表，
+# 而上游 `DocumentProcessor` 把空列表当成「文件内容为空」**静默跳过**，
+# 用户上传 Word 后既搜不到、也看不到任何原因。
+#
+# 现在改用 `python-docx`（依赖已在环境中，见 requirements 的 python-docx）。
+#
+#🔴 **为什么失败要抛异常而不是返回空列表**：
+# 空列表无法区分「文件损坏」/「格式不支持」/「文档本身没有文字」三种完全不同的情况，
+# 而上游对它们的处理是一样的（跳过 + 报一句「内容为空」）⇒ 用户拿不到任何有用信息。
+# 抛异常后，`processor.py` 的 except 分支会把 `str(e)` 原样送进 `error_message`，
+# 用户至少知道**为什么**失败。
+
+#: 知识库当前**实际可用**的扩展名。由 `chroma.yaml: allow_knowledge_file_types` 驱动，
+#: 两者必须一致 —— 配置说支持而实际跑不通是最难排查的一类问题。
+#: ⚠️ `.doc`（Word 97-2003 二进制格式）**不在内**：`python-docx` 只支持 .docx，
+#:硬塞会抛出让用户看不懂的异常，因此明确移出支持范围。
+SUPPORTED_KNOWLEDGE_EXTENSIONS = frozenset({".txt", ".pdf", ".md", ".pptx", ".docx"})
+
+#: 命中不支持格式时给用户看的提示。必须**点名具体格式**，
+#: 只说「格式不支持」等于让用户自己猜。
+UNSUPPORTED_EXTENSIONS_HINT = (
+    "检测到 .doc（Word 97-2003）格式，暂不支持。请另存为 .docx（Word 2016 及以上默认格式）后重试。"
+)
+
+
+class UnsupportedKnowledgeFileTypeError(ValueError):
+    """知识库文件类型不受支持。
+
+    🔴 单独一个类型而不是直接用 ValueError，理由有二：
+    1. 调用方可以只捕获这一类（文件类型问题）而放过真正的解析失败（文件损坏），
+       两者对用户的建议完全不同；
+    2. 测试可以精确断言「不支持格式」这一条路径，而不被其它ValueError 误命中。
+
+    继承 ValueError 是为了保持向后兼容 —— 既有调用方若已按 ValueError 捕获也不会被打断。
+    """
+
+    def __init__(self, file_path: str):
+        extension = os.path.splitext(file_path)[1].lower()
+        self.file_path = file_path
+        self.extension = extension
+        super().__init__(
+            f"【知识库】不支持的文件格式：{extension or '（无扩展名）'}"
+            f"（{os.path.basename(file_path)}）。"
+            f"{UNSUPPORTED_EXTENSIONS_HINT}"
+            f"当前支持：{'、'.join(sorted(SUPPORTED_KNOWLEDGE_EXTENSIONS))}"
+        )
+
 
 class FontBBoxStreamFilter:
     def __init__(self, stream):
@@ -129,19 +180,71 @@ async def txt_loader(file_path: str) -> list[Document]:
     # 所有编码都失败，返回空列表
     return []
 
-async def word_loader(file_path: str) -> list[Document]:
-    """
-    加载WORD文件内容
-    :param file_path: WORD文件路径
-    :return: WORD文件内容
+def parse_office_document(file_path: str) -> list[Document]:
+    """解析 Office 文档（当前支持 .docx），返回单文档列表。
+
+    合并为一个 Document（`mode='single'` 语义）—— 与同文件里的
+    `markdown_loader` / `ppt_loader` 保持一致，调用方无需区分。
+
+    🔴 **失败一律抛异常，不返回空列表**。三种失败必须能被区分开：
+
+    ========== ==========================================================
+    异常类型含义
+    ========== ==========================================================
+    ValueError 文件为空 / 扩展名不受支持 / 文档里没有任何文字
+    RuntimeError 文件不存在
+    Exception其它（文件损坏、缺依赖等），原样抛出并保留原因
+    ========== ==========================================================
+
+    :param file_path: .docx 文件路径（相对路径按项目根解析）
+    :return: 长度为 1 的列表；内容为空时抛 ValueError
     """
     abs_file_path = get_abstract_path(file_path) if not os.path.isabs(file_path) else file_path
+
+    extension = os.path.splitext(abs_file_path)[1].lower()
+    if extension != ".docx":
+        raise UnsupportedKnowledgeFileTypeError(abs_file_path)
+
+    if not os.path.exists(abs_file_path):
+        raise RuntimeError(f"【WORD文件加载】文件不存在：{abs_file_path}")
+
     try:
-        loader = TextLoader(abs_file_path, encoding='utf-8')
-        return await asyncio.to_thread(loader.load)
+        import docx  # noqa: PLC0415 - 延迟导入，缺依赖时才报错
+    except ImportError as e:
+        raise RuntimeError(
+            "【WORD文件加载】缺少 python-docx 依赖，无法解析 .docx；"
+            "请在 backend 目录执行 pip install python-docx"
+        ) from e
+
+    try:
+        document = docx.Document(abs_file_path)
     except Exception as e:
-        logger.error(f"【WORD文件加载】加载文件 {abs_file_path} 时出错: {e}")
-        return []
+        # zipfile.BadZipFile / KeyError / xml 解压错误都落在这里
+        raise RuntimeError(
+            f"【WORD文件加载】无法打开 {os.path.basename(abs_file_path)}，"
+            f"文件可能已损坏或不是真正的 .docx：{type(e).__name__}: {e}"
+        ) from e
+
+    paragraphs = [p.text.strip() for p in document.paragraphs if p.text and p.text.strip()]
+    if not paragraphs:
+        raise ValueError(
+            f"【WORD文件加载】{os.path.basename(abs_file_path)} 里没有任何文字内容"
+            f"（纯图片 / 纯表格 / 空文档都无法直接抽取文字）"
+        )
+
+    return [Document(page_content="\n".join(paragraphs), metadata={})]
+
+
+async def word_loader(file_path: str) -> list[Document]:
+    """加载 WORD 文件内容（.docx）
+
+    🔴 **失败抛异常而非返回空列表**，原因见 `parse_office_document` 的说明。
+    调用方（`DocumentProcessor`）的 except 分支会把原因送进 SSE 的 `error_message`。
+
+    :param file_path: WORD文件路径
+    :return: WORD文件内容；解析失败时抛异常
+    """
+    return await asyncio.to_thread(parse_office_document, file_path)
 
 async def markdown_loader(file_path: str) -> list[Document]:
     """
@@ -245,16 +348,11 @@ def txt_loader_sync(file_path: str) -> list[Document]:
 def word_loader_sync(file_path: str) -> list[Document]:
     """
     同步加载WORD文件内容（用于多线程场景）
-    :param file_path: WORD文件路径
-    :return: WORD文件内容
+
+    与 `word_loader` 共用同一个实现 —— 两条路径都必须一致，
+    否则会出现「同步走通、异步挂掉」这类极难定位的问题。
     """
-    abs_file_path = get_abstract_path(file_path) if not os.path.isabs(file_path) else file_path
-    try:
-        loader = TextLoader(abs_file_path, encoding='utf-8')
-        return loader.load()
-    except Exception as e:
-        logger.error(f"【WORD文件加载】加载文件 {abs_file_path} 时出错: {e}")
-        return []
+    return parse_office_document(file_path)
 
 
 def markdown_loader_sync(file_path: str) -> list[Document]:
