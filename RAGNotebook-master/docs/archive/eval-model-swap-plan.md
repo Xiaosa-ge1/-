@@ -340,6 +340,16 @@ python -m eval.seed_corpus --user-id 1a73ddbb3cd84bb6b7473518   # → admin（�
 概率低但确实破坏隔离。建议后续单独出方案，修法是给 `assign_chunk_ids` 加用户维度
 （或在调用处传入），并补跨用户同名文件的回归测试。
 
+>✅ **本待办已于 2026-10-14 闭环（S2）**：`derive_chunk_id(md5, index, user_id=None)` /
+> `assign_chunk_ids(docs, md5, user_id=None)` 已内建混哈希 `md5(f"{user_id}:{md5}")`
+> （`user_id=None` 用占位 `"public"`），线上两处（`processor.py`、`knowledge_service.py`）
+> 与 `eval/seed_corpus.py` **三处调用点**均已传 user_id，跨用户回归测试已补。
+> 🔴 同时纠正本节的一处旧结论：**线上并非「与评测侧不同构」**——三处走的是同一个
+> `assign_chunk_ids`，只是评测侧当时在自己调用方预混了哈希。混哈希内建后
+> `seed_corpus.py` 已改为传**原始内容 md5**（否则会二次哈希、与线上不一致）。
+> ⚠️ 另：本节「重灌后 40 块」是 09-25 的历史数据，现库为 **108 块**（admin 20 + evaluser 88），
+> 且逐块重算证实 **108/108 均已含用户维度** ⇒ S2 **无需重灌**。
+
 ### 3.5 ✅ 线上对话模型切换（2026-09-29 完成）
 
 **改动**：`backend/.env` 仅一行 —— `LLM_TYPE=ALIYUN` → `LLM_TYPE=OPENAI_COMPAT`。

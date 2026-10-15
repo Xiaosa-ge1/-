@@ -10,6 +10,7 @@ from app.rag.source_formatter import assign_chunk_ids
 from app.rag.text_splitter import AsyncTextSplitter
 from app.utils.config import chroma_config
 from app.utils.file_handler import (
+    UnsupportedKnowledgeFileTypeError,
     get_file_md5_hex,
     listdir_allowed_type,
     markdown_loader,
@@ -42,7 +43,12 @@ class DocumentProcessor:
         )
 
     async def get_file_document(self, read_path: str, md5: str = None, user_id: str = None) -> list[Document]:
-        """异步加载文件"""
+        """异步加载文件
+
+        🔴 **不支持的格式必须抛异常，不能返回空列表**（修复前是 `return []`）：
+        空列表会被上层当成「文件内容为空」，用户既看不到原因、也不知道该换成什么格式。
+        抛出的异常消息会一路送到 SSE 的 `error_message` 字段。
+        """
         if read_path.endswith('.txt'):
             return await txt_loader(read_path)
         elif read_path.endswith('.pdf'):
@@ -58,11 +64,13 @@ class DocumentProcessor:
             return await ppt_loader(read_path)
         elif read_path.endswith('.docx'):
             return await word_loader(read_path)
-        else:
-            return []
+        raise UnsupportedKnowledgeFileTypeError(read_path)
 
     def get_file_document_sync(self, read_path: str, md5: str = None, user_id: str = None) -> list[Document]:
-        """同步加载文件（用于多线程场景）"""
+        """同步加载文件（用于多线程场景）
+
+        与异步版共用同一套分发逻辑与同一个异常类型 —— 两条路径行为必须一致。
+        """
         if read_path.endswith('.txt'):
             return txt_loader_sync(read_path)
         elif read_path.endswith('.pdf'):
@@ -75,8 +83,7 @@ class DocumentProcessor:
             return ppt_loader_sync(read_path)
         elif read_path.endswith('.docx'):
             return word_loader_sync(read_path)
-        else:
-            return []
+        raise UnsupportedKnowledgeFileTypeError(read_path)
 
     def split_documents_sync(self, documents: list[Document]) -> list[Document]:
         """同步分割文档（用于多线程场景）"""
@@ -200,7 +207,9 @@ class DocumentProcessor:
                 # 写入前分配稳定 chunk_id 并作为文档 ID 落库。
                 # 检索侧读的是 metadata['chunk_id']，不落库就会被 Chroma 自动生成 uuid，
                 # source_id 只能退化成临时文件路径 → 二级检索取全文必然失败。
-                chunk_ids = assign_chunk_ids(document, md5_hex)
+                # ⚠️ user_id 必须一起传入：ID 不含用户维度时，两个用户上传同一份文件
+                # 会得到相同 ID →按 ID upsert → 后灌的覆盖先灌的。
+                chunk_ids = assign_chunk_ids(document, md5_hex, user_id)
                 await asyncio.to_thread(self.vectors_store.add_documents, document, ids=chunk_ids)
 
                 original_filename = file_names.get(file_path, filename) if files else filename

@@ -10,6 +10,8 @@
 3. 笔记的 source_id 只到 note 粒度（二级检索取整篇），知识库到块粒度，因此两者取 ID 的方式不同。
 """
 
+import hashlib
+
 SNIPPET_MAX_LENGTH = 200
 
 NOTE_PREFIX = "note"
@@ -154,22 +156,40 @@ def build_source_id(metadata: dict, chroma_id: str = "") -> str:
     return f"{KB_PREFIX}:{doc_id}"
 
 
-def derive_chunk_id(md5: str, chunk_index: int) -> str:
+#: user_id 缺失（公共知识库）时混入哈希的稳定占位符。
+#: 不能因为 None 就跳过混哈希——否则公共库与任何用户库都可能撞 ID。
+_PUBLIC_USER_SCOPE = "public"
+
+
+def derive_chunk_id(md5: str, chunk_index: int, user_id: str | None = None) -> str:
     """
-    由文件 md5 与切片序号推导出稳定的切片 ID
+    由「用户 + 文件 md5 + 切片序号」推导出稳定的切片 ID
 
     用 md5 而非文件名：同一份文件重复上传、改名上传都得到同一批 ID，
     便于去重与定位；切片序号保证同一文件内各块互不相同。
     Chroma 的文档 ID 允许任意非空字符串，所以直接可用。
 
+    🔴 **user_id 必须参与派生**（2026-10 起）：`rag_collection` 里所有用户的文档
+    混在同一个 collection、检索时按 metadata.user_id 过滤，而 Chroma 按 **ID** upsert。
+    若 ID 只由「内容 md5 + 序号」派生，两个用户上传**同一份文件**就会得到完全相同的
+    ID ⇒ 后灌的覆盖先灌的（连user_id metadata 一起被改写）⇒ 先灌的用户再也检索不到。
+    实证曾出现 evaluser 的知识库被 admin 覆盖为 0、评测双源检索直接失效。
+
+    写法与 `eval/seed_corpus.py` 的既有绕过**完全一致**（md5(f"{user_id}:{md5}")），
+    这是刻意保持的：eval 语料已按该写法灌入库中，若不一致那批数据会因ID 变化需重灌，
+    评测基线就失去可比性。
+
     :param md5: 文件内容 md5（同内容必同 id）
     :param chunk_index: 该切片在文件内的序号（从 0 开始）
-    :return: 形如 "c_<md5>_<index>" 的切片 ID
+    :param user_id: 归属用户；None 表示公共知识库（用稳定占位符）
+    :return: 形如 "c_<32位hex>_<index>" 的切片 ID
     """
-    return f"c_{md5}_{chunk_index}"
+    scope = user_id or _PUBLIC_USER_SCOPE
+    digest = hashlib.md5(f"{scope}:{md5}".encode("utf-8")).hexdigest()
+    return f"c_{digest}_{chunk_index}"
 
 
-def assign_chunk_ids(documents: list, md5: str) -> list[str]:
+def assign_chunk_ids(documents: list, md5: str, user_id: str | None = None) -> list[str]:
     """
     给一批切片分配 chunk_id，并返回与之一一对应的文档 ID 列表
 
@@ -181,6 +201,8 @@ def assign_chunk_ids(documents: list, md5: str) -> list[str]:
 
     :param documents: Document 列表（会被就地补上 metadata['chunk_id']）
     :param md5: 文件内容 md5
+    :param user_id: 归属用户；None 表示公共知识库。必须与写入时的 user_id 一致，
+        否则ID 会在重灌后整体漂移。
     :return: 与 documents 等长的文档 ID 列表，供 add_documents(ids=...) 使用
     """
     ids: list[str] = []
@@ -190,7 +212,7 @@ def assign_chunk_ids(documents: list, md5: str) -> list[str]:
             metadata = {}
             doc.metadata = metadata
 
-        chunk_id = metadata.get("chunk_id") or derive_chunk_id(md5, index)
+        chunk_id = metadata.get("chunk_id") or derive_chunk_id(md5, index, user_id)
         metadata["chunk_id"] = chunk_id
         ids.append(chunk_id)
 

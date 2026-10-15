@@ -75,7 +75,9 @@ def _sync_slice_file(file_content: bytes, filename: str, file_index: int, user_i
             # 切片阶段就把稳定 chunk_id 写进 metadata。
             # 这里（线程内）完成，写入向量库时即可直接作为文档 ID 使用，
             # 避免检索侧读不到 chunk_id 而导致二级检索取全文失败。
-            assign_chunk_ids(split_docs, md5_hex)
+            # ⚠️ user_id 必须一起传入：ID 不含用户维度时，两个用户上传同一份文件
+            # 会得到相同 ID → 按 ID upsert → 后灌的覆盖先灌的（多租户互相清空）。
+            assign_chunk_ids(split_docs, md5_hex, user_id)
 
             queue.put(SliceResult.success_result(
                 file_index=file_index, filename=filename, documents=split_docs, md5=md5_hex

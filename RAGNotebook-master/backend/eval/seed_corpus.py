@@ -120,12 +120,14 @@ async def seed_knowledge_base(corpus: dict, user_id: str) -> list[dict]:
             chunk.metadata["md5"] = md5_hex
 
         # 与上传链路一致：分配 chunk_id 并作为文档 ID 写入，否则二级检索无据可取。
-        # ⚠️ chunk_id 只由「内容 md5 + 分块序号」派生：若把同一份语料灌给两个账号，
-        # 两边会推导出**完全相同**的 ID → Chroma 按 ID upsert → 后灌的覆盖先灌的
+        # 🔴 chunk_id 必须混入 user_id：`rag_collection` 里所有用户混在同一个 collection、
+        # 按 ID upsert，若 ID 只由「内容 md5 + 序号」派生，同一份语料灌给两个账号会
+        # 推导出**完全相同**的 ID ⇒ 后灌的覆盖先灌的
         # （实测：evaluser 的 20 块知识库被 admin 覆盖为 0，评测的双源检索会失效）。
-        # 因此种子必须混入 user_id；同用户重复上传仍得同一批 ID（去重语义不变）。
-        id_seed = hashlib.md5(f"{user_id}:{md5_hex}".encode("utf-8")).hexdigest()
-        chunk_ids = assign_chunk_ids(chunks, id_seed)
+        # 混哈希已内建于 `derive_chunk_id`，此处只需传原始内容 md5 + user_id；
+        # ⚠️ **不要**在此处预先混哈希，否则会二次哈希、与线上链路不一致。
+        # 同用户重复上传仍得同一批 ID（去重语义不变）。
+        chunk_ids = assign_chunk_ids(chunks, md5_hex, user_id)
         await asyncio.to_thread(vector_store.vectors_store.add_documents, chunks, ids=chunk_ids)
         seeded.append({"title": doc["title"], "source": source, "chunk_count": len(chunks)})
         logger.info(f"【灌库】知识库文档已写入: {filename}（{len(chunks)} 块）")
