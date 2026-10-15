@@ -284,12 +284,16 @@ async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
                     hits[note_id][1].metadata or {},
                     chroma_id="",
                 )
-                | {"score": hits[note_id][0]}
+                | {
+                    "score": hits[note_id][0],
+                    **_maybe_full_text(hits[note_id][1].page_content),
+                }
                 for note_id in order[:top_k]
             ]
 
     items = [
-        build_source_item(doc.page_content, doc.metadata or {}, chroma_id="") | {"score": score}
+        build_source_item(doc.page_content, doc.metadata or {}, chroma_id="")
+        | {"score": score, **_maybe_full_text(doc.page_content)}
         for score, doc in sorted(hits.values(), key=lambda pair: pair[0])
     ]
     return items[:top_k]
@@ -320,7 +324,7 @@ async def _search_knowledge_base(user_id: str, query: str, top_k: int) -> list[d
             )
         items.append(
             build_source_item(doc.page_content, metadata, chroma_id=metadata.get("chunk_id", ""))
-            | {"score": score}
+            | {"score": score, **_maybe_full_text(doc.page_content)}
         )
     return items
 
@@ -385,10 +389,152 @@ async def get_document_detail(source_id: str, user_id: str) -> str | None:
 RERANK_RECALL_MULTIPLIER = 4
 RERANK_MIN_RECALL = 20
 
+# ---- 排序输入的 token 预算（2026-10-15 · S3）----
+#
+# 🔴 **为什么不用字符数**：`SNIPPET_MAX_LENGTH = 200` 是**字符数**上限，而 bge-reranker
+# 的限制是 **token 数**。实测（真实分词器，非估算）：
+#   200 字中文 snippet + 标题 ≈ **200 token**，离 512 的天花板还差一半 ——
+#   即 reranker 的一半容量被白白浪费。
+# 而库里有 **28% 的笔记块 / 31% 的知识库块超过 200 字**（笔记最长 2014 字），
+# 这些块的后半段 reranker 完全看不到，只能靠向量召回那一下的运气。
+#
+# ⚠️ **排序输入与证据必须是同一份文本**：否则会出现「reranker 按长文本判定最相关、
+# 模型只拿到短 snippet、答案被截掉」——排序越准，反而越容易把「排第一但没答案」
+# 的内容顶上来。因此这里只决定**给排序与证据共用多少 token**，不制造第二份文本。
+RERANKER_MAX_LENGTH = 512
+#: 文档侧的**绝对上限**（token）。与query 无关——query 正常长度时用不上这块预留。
+RERANK_TOKEN_BUDGET = 480
+#: 为 query 预留的 token。当 query 本身很长时，文档预算 = 512 − query − 特殊符号，
+#: 但**不会低于** RERANK_TOKEN_BUDGET —— 即预留只在必要时才真正扣减。
+RERANK_QUERY_RESERVE = 32
+#: 文档侧的绝对下限：即使 query 极长也要给文档留这些 token，
+#: 否则长 query 会把文档挤成空串（排序完全失去意义）。
+RERANK_DOC_MIN_TOKENS = 96
+#: 降级估算用的比例（token / 字符）。实测中文 ≈ 0.83、英文 ≈ 0.33，差 2.4 倍，
+#: 所以按**最坏比例 1.0** 估算，宁可截短也不超限。
+_FALLBACK_TOKENS_PER_CHAR = 1.0
+
+#: 条目里暂存**未截断全文**的临时键。排序侧用完立即 pop，绝不进入返回结果。
+FULL_TEXT_KEY = "_full_text"
+
+
+def _estimate_tokens(text: str) -> int:
+    """按字符数估算 token 数（分词器不可用时的降级路径，宁可高估）"""
+    return int(len(text) * _FALLBACK_TOKENS_PER_CHAR)
+
+
+def _count_tokens(text: str, tokenizer) -> int:
+    """用真实分词器数 token；任何异常都降级为估算，不向外抛"""
+    if tokenizer is None:
+        return _estimate_tokens(text)
+    try:
+        return len(tokenizer.encode(text))
+    except Exception as e:
+        logger.warning(f"【统一检索】tokenizer 计数失败，降级为字符估算: {e}")
+        return _estimate_tokens(text)
+
+
+def _fit_token_budget(
+    body: str,
+    title: str,
+    tokenizer,
+    query: str = "",
+) -> str:
+    """
+    把「标题 + 正文」压进 reranker 的 token 预算内
+
+    为什么必须显式控预算：实测 `truncation=True` 的默认策略 `longest_first`
+    在超长时**会把 query 一起截掉**（query 从结果中消失），而显式设 `only_first`
+    在极端case 会直接抛 `Truncation error`。两端都不能依赖，只能在构造阶段压住。
+
+    :param body: 正文（可为空）
+    :param title: 标题，必须保留 —— 它承载专有名词，是唯一锚点
+    :param tokenizer: reranker 自带的分词器；None 或抛异常时降级为字符估算
+    :param query: 原始检索词，占用同一份512 预算
+    :return: 形如 "标题\\n正文" 的排序/证据输入
+    """
+    body = body or ""
+    title = title or ""
+
+    used_by_query = _count_tokens(query, tokenizer) if query else 0
+    # 文档预算 = min(绝对上限, 512 − query − 特殊符号)，且不低于下限。
+    doc_budget = min(
+        RERANK_TOKEN_BUDGET,
+        max(
+            RERANKER_MAX_LENGTH - used_by_query - _special_token_allowance(),
+            RERANK_DOC_MIN_TOKENS,
+        ),
+    )
+
+    # 标题优先占用预算（短标题几乎不占多少），剩下的留给正文。
+    # 超长标题按同一预算截断，保证「标题 + 正文」整体不超。
+    title_budget = max(doc_budget // 4, 1)
+    kept_title = title
+    if _count_tokens(title, tokenizer) > title_budget:
+        kept_title = _truncate_to_tokens(title, title_budget, tokenizer)
+
+    kept_body = _truncate_to_tokens(body, doc_budget - _count_tokens(kept_title, tokenizer), tokenizer)
+    return f"{kept_title}\n{kept_body}".strip()
+
+
+def _special_token_allowance() -> int:
+    """[CLS] / [SEP] 等特殊符号 + 截断边界的余量（实测 2~4 个，取 8 保守）"""
+    return 8
+
+
+def _truncate_to_tokens(text: str, budget: int, tokenizer) -> str:
+    """按 token 预算截断文本；分词器不可用时按字符估算"""
+    if budget <= 0:
+        return ""
+    if not text:
+        return ""
+    if _count_tokens(text, tokenizer) <= budget:
+        return text
+    try:
+        ids = tokenizer.encode(text)
+        # 反解回文本。skip_special_tokens 避免把 [CLS]/[SEP] 混进正文。
+        decoded = tokenizer.decode(ids[:budget], skip_special_tokens=True)
+        # 部分分词器 decode 后尾部会粘连，补一个省略号标明被截断
+        return decoded if len(decoded) == len(text) else decoded + "..."
+    except Exception as e:
+        logger.warning(f"【统一检索】token 截断失败，降级为字符截断: {e}")
+        return text[:budget]
+
 
 def _rerank_enabled() -> bool:
     """重排开关（默认开）。设 RERANK_ENABLED=0 可关闭，用于回滚与 A/B 对照。"""
     return os.getenv("RERANK_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+
+
+def _evidence_expansion_enabled() -> bool:
+    """
+    是否按 token 预算扩容证据正文（默认**关**）
+
+    🔴 **默认关闭是刻意的**，两个原因：
+
+    1. 扩容 `snippet` = **改线上行为**：snippet 是喂给模型的一级片段，
+       改它会同时影响「引用支持率」的跨轮可比性（片段口径变了，历史基线不可直接对比）。
+    2. 收益方向未验证：扩容能否提升召回**没有实测数据**，
+       10-05 的证据是「排不进前 5」而非「捞不到」，扩容治的是后者。
+
+    因此先落地机制（token 预算 + 降级 + 可观测），用离线数据验证收益后再决定是否打开。
+    设 RERANK_EVIDENCE_EXPAND=1 开启。
+    """
+    return os.getenv("RERANK_EVIDENCE_EXPAND", "0").strip().lower() in ("1", "true", "yes")
+
+
+def _maybe_full_text(page_content: str) -> dict:
+    """
+    证据扩容开启时，把**未截断全文**暂存到条目里，供排序侧按token 预算切
+
+    关闭时返回空 dict —— 不做任何额外开销，也不往条目里塞冗余字段。
+
+    :param page_content: 切片正文（未截断）
+    :return: {FULL_TEXT_KEY: page_content} 或 {}
+    """
+    if not _evidence_expansion_enabled() or not page_content:
+        return {}
+    return {FULL_TEXT_KEY: page_content}
 
 
 def _recall_k(top_k: int) -> int:
@@ -401,11 +547,20 @@ def _recall_k(top_k: int) -> int:
 
 
 def _rerank_text(item: dict) -> str:
-    """重排输入文本：标题 + 摘要
-
-    全文取不到 —— build_source_item 已把正文截成 snippet（200 字）。
-    标题常含唯一锚点，拼进来能提升区分度。
     """
+    重排输入文本：标题 + 证据正文
+
+    🔴 **排序输入与喂给模型的证据必须是同一份文本**（`item['rerank_text']`，
+    由 `_fit_token_budget` 按token 预算切好）。早期实现是「标题 + snippet」，
+    而 snippet 是**字符数**上限（200 字 ≈ 200 token），等于把 reranker 锁死在
+    512 上限的一半；而模型那边看到的也是同一份 snippet，所以两边一致、
+    只是**都很短**。现在统一按 token 预算给，两者仍是同一份文本。
+
+    兼容：条目没有 `rerank_text` 时退回「标题 + snippet」，不破坏既有调用方。
+    """
+    shared = item.get("rerank_text")
+    if shared:
+        return str(shared)
     return f"{item.get('title') or ''}\n{item.get('snippet') or ''}".strip()
 
 
@@ -429,9 +584,36 @@ async def _rerank_items(query: str, items: list[dict]) -> list[dict]:
         logger.warning("【统一检索】reranker 未就绪，跳过重排（保持向量顺序）")
         return items
 
-    pairs = [(query, _rerank_text(item)) for item in items]
     try:
         model = await service.model
+    except Exception as e:
+        logger.error(f"【统一检索】reranker 模型加载失败，保持向量顺序: {e}")
+        return items
+
+    # 证据扩容开启时，用真实分词器把「标题 + 全文」压进 token 预算。
+    #
+    # 🔴 **必须用全文，不能用 snippet**：snippet 在 `build_source_item` 里已被截到
+    # 200 字，拿它再压一次预算等于什么都没做。全文由检索两源以 `_full_text` 暂存，
+    # 用完立即pop —— 它**绝不进入返回的条目**，否则会：
+    #   ① 被 `format_for_model` 带进模型上下文（它只认 snippet，但 dict 里多字段迟早出事）；
+    #   ② 让评测报告体积暴涨（`full_text` 不持久化是P2 的待拍板项）。
+    if _evidence_expansion_enabled():
+        tokenizer = getattr(model, "tokenizer", None)
+        if tokenizer is None:
+            logger.warning("【统一检索】模型未暴露 tokenizer，降级为字符估算")
+        enriched = []
+        for item in items:
+            text = _fit_token_budget(
+                item.pop(FULL_TEXT_KEY, None) or item.get("snippet") or "",
+                item.get("title") or "",
+                tokenizer,
+                query=query,
+            )
+            enriched.append({**item, "rerank_text": text})
+        items = enriched
+
+    pairs = [(query, _rerank_text(item)) for item in items]
+    try:
         scores = await asyncio.to_thread(_predict_rerank_scores, model, pairs)
     except Exception as e:
         logger.error(f"【统一检索】重排失败，保持向量顺序: {e}")

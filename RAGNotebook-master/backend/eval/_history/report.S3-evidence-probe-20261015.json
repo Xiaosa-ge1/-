@@ -1,0 +1,124 @@
+{
+  "summary": {
+    "samples": 14,
+    "tokenizer": "real",
+    "old_len_avg": 144.5,
+    "new_len_avg": 230.5,
+    "expansion_ratio": 1.6,
+    "note": "单库探针无法测排序收益（金标块唯一、名次恒为1）；本脚本只证明「排序输入确实被扩容」。收益必须由 T2 全量评测确认。"
+  },
+  "records": [
+    {
+      "query_id": "q_044",
+      "candidates": 10,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 92,
+      "new_len": 92
+    },
+    {
+      "query_id": "q_045",
+      "candidates": 10,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 92,
+      "new_len": 92
+    },
+    {
+      "query_id": "q_046",
+      "candidates": 10,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 92,
+      "new_len": 92
+    },
+    {
+      "query_id": "q_047",
+      "candidates": 12,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 90,
+      "new_len": 90
+    },
+    {
+      "query_id": "q_048",
+      "candidates": 12,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 90,
+      "new_len": 90
+    },
+    {
+      "query_id": "q_049",
+      "candidates": 15,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 236,
+      "new_len": 263
+    },
+    {
+      "query_id": "q_050",
+      "candidates": 15,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 236,
+      "new_len": 263
+    },
+    {
+      "query_id": "q_051",
+      "candidates": 12,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 103,
+      "new_len": 103
+    },
+    {
+      "query_id": "q_052",
+      "candidates": 12,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 103,
+      "new_len": 103
+    },
+    {
+      "query_id": "q_053",
+      "candidates": 6,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 236,
+      "new_len": 534
+    },
+    {
+      "query_id": "q_054",
+      "candidates": 5,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 227,
+      "new_len": 653
+    },
+    {
+      "query_id": "q_055",
+      "candidates": 5,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 227,
+      "new_len": 653
+    },
+    {
+      "query_id": "q_071",
+      "candidates": 8,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 96,
+      "new_len": 96
+    },
+    {
+      "query_id": "q_072",
+      "candidates": 12,
+      "old_rank": 1,
+      "new_rank": 1,
+      "old_len": 103,
+      "new_len": 103
+    }
+  ]
+}
