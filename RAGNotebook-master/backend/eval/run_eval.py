@@ -83,6 +83,7 @@ from eval.metrics import (
     cited_in_range,
     summarize_layer1,
     summarize_layer2,
+    summarize_reference_ambiguity,
     summary_layer_retrieval,
 )
 from eval.post_cleanup import purge_created_notes
@@ -416,6 +417,7 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     # 为不破坏 report.json 既有字段可比性，这里**新增** `layer2_retrieval` 字段承载检索质量，
     # 而不去重命名旧字段。
     layer2_retrieval = summary_layer_retrieval(results)
+    reference_ambiguity = summarize_reference_ambiguity(results)
 
     # ---- 引用准确性（旧字段名 layer2_auto/layer2_judge）----
     # 裁判跑两版：`layer2_judge` = 一级片段口径（沿用历史，可比），
@@ -445,6 +447,7 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
         },
         "layer1": layer1,
         "layer2_retrieval": layer2_retrieval,
+        "reference_ambiguity": reference_ambiguity,
         "layer2_auto": layer2_auto,
         "layer2_judge": layer2_judge,
         "layer2_judge_full": layer2_judge_full,
@@ -508,6 +511,7 @@ async def rejudge() -> None:
     data["judgements_full"] = judgements_full
     # 检索质量同样可以复用轨迹（依赖 record["sources"]，不依赖 Agent 重跑）
     data["layer2_retrieval"] = summary_layer_retrieval(records)
+    data["reference_ambiguity"] = summarize_reference_ambiguity(records)
     data["meta"]["rejudged_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     data["meta"]["judge_model"] = os.getenv("JUDGE_MODEL")
     data["meta"]["judge_thinking"] = os.getenv("JUDGE_ENABLE_THINKING", "false")
@@ -530,6 +534,7 @@ def render_markdown(report: dict) -> str:
     """把评测结果渲染成可读报告"""
     layer1 = report["layer1"]
     retrieval = report.get("layer2_retrieval") or {}
+    ambiguity = report.get("reference_ambiguity") or {}
     auto = report["layer2_auto"]
     judge = report["layer2_judge"]
     judge_full = report.get("layer2_judge_full") or {}
@@ -597,6 +602,26 @@ def render_markdown(report: dict) -> str:
             ]
     else:
         lines += ["（本轮无检索型样本）", ""]
+
+    # 指代题 vs 明确题分组对比：这批漏召回里有多少是「题目本身没说清是哪一篇」
+    if ambiguity.get("vague_total") and ambiguity.get("clear_total"):
+        lines += [
+            "### 2.1 指代题 vs 明确题（找短板题型）",
+            "",
+            "| 题型 | 样本 | 召回率 |",
+            "|---|---|---|",
+            f"| 明确题（点出唯一关键词，如「EXPLAIN 输出字段」） | {ambiguity['clear_total']} | "
+            f"{ambiguity['clear_recall_rate']:.1%}（{ambiguity['clear_recalled']}/{ambiguity['clear_total']}） |",
+            f"| 指代题（「我记的那篇」，语料中同主题有多篇） | {ambiguity['vague_total']} | "
+            f"{ambiguity['vague_recall_rate']:.1%}（{ambiguity['vague_recalled']}/{ambiguity['vague_total']}） |",
+            "",
+            f"> 差距 **{ambiguity['clear_minus_vague']:+.1%}**。⚠️ 指代题的漏召回**不能一律算检索的锅** ——"
+            " 2026-10-20 用裁判逐条核过 19 条漏召回，金标判定为 correct/ambiguous/wrong = 8/8/3，"
+            "即 **58% 是金标指代歧义**（同主题多篇，判谁都不公平）。",
+            "> 本表按词面分组，**只用于看题型短板，不能逐条判金标对错**：逐条判定对裁判结论的"
+            "准确率仅 15/19（初版规则过判 6 条，已改为「指代词 + 无具体技术名词」后收敛）。",
+            "",
+        ]
 
     lines += [
         "## 三、Layer 3 引用准确性",
@@ -694,6 +719,7 @@ def print_summary(report: dict) -> None:
     """终端摘要"""
     layer1 = report["layer1"]
     retrieval = report.get("layer2_retrieval") or {}
+    ambiguity = report.get("reference_ambiguity") or {}
     judge = report["layer2_judge"]
     judge_full = report.get("layer2_judge_full") or {}
     print("\n" + "=" * 56)
@@ -709,6 +735,12 @@ def print_summary(report: dict) -> None:
         if "recall_any" in retrieval:
             print(f"召回率(不限位置)   : {retrieval['recall_any']:.1%}（{retrieval['recall_any_hits']}/{retrieval['retrieval_total']}）")
         print(f"MRR               : {retrieval['mrr']:.3f}")
+        if ambiguity.get("vague_total") and ambiguity.get("clear_total"):
+            print(f"  └ 明确题召回     : {ambiguity['clear_recall_rate']:.1%}"
+                  f"（{ambiguity['clear_recalled']}/{ambiguity['clear_total']}）")
+            print(f"  └ 指代题召回     : {ambiguity['vague_recall_rate']:.1%}"
+                  f"（{ambiguity['vague_recalled']}/{ambiguity['vague_total']}）"
+                  f"　差 {ambiguity['clear_minus_vague']:+.1%}")
         print(f"抗干扰率          : {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}）")
     print(f"幻觉引用条数      : {report['layer2_auto']['hallucination_count']}")
     print(f"引用支持率(片段)  : {judge['citation_support_rate']:.1%}（判定 {judge['judged_records']} 条）")

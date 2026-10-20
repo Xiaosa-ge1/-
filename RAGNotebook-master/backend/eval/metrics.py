@@ -335,6 +335,109 @@ def first_relevant_rank(record: dict) -> int | None:
     return None
 
 
+# 🔴 2026-10-20 新增：指代题分组对比。
+#
+# 起因：本轮 19 条「未召回」交给裁判判金标合理性，结果 8 correct / 8 ambiguous / 3 wrong
+# —— **58% 的漏召回其实是金标问题，不是检索问题**。ambiguous那批有极强规律：
+# 题目用「我记的那篇」「我当时怎么记的」这类**指代**，而语料里同一主题有多篇，
+# 指代消解不出唯一目标，判谁都不公平。
+#
+# ⚠️ **这个指标只能做分组对比，绝不能用来判单条**（实测踩过的坑）：
+# 初版想用它逐条判定「这题有没有歧义」，拿裁判结论交叉验证时过判 6 条
+# （q_044/047/049/051/052/053 被误判为歧义，但那批金标是对的），准确率只有 12/19。
+# 根因是初版把「我记的 EXPLAIN 输出字段那篇」也当成指代 —— **「我记的」不是歧义信号**，
+# 8 条金标正确样本里 5 条都带它。改为「指代词 + 无具体技术名词」后准确率 15/19、过判 1 条。
+#
+# 但**分组统计**是稳的，噪声被平均掉了：
+#   明确题 34/35 = 97.1%  vs  指代题 19/26 = 73.1%
+# 差异 24.1 个点，清晰且有意义。它回答的是「哪类题是短板」，不是「哪条金标错了」。
+# 要判单条金标对错，请用 eval/probe_gold_quality.py（调裁判，
+# 本轮实测结论在 eval/_history/gold-probe-20261020.json）。
+
+# 纯指代词：出现即说明题目没点出标题，只在指代某篇笔记。
+# ⚠️ 「我记的」「上次」**故意不收** —— 实测 8 条金标正确的题目里 5 条都带这些词
+# （"我记的 EXPLAIN 输出字段那篇"、"我记的费曼学习法那篇"），
+# 收进去会把明确题全误判成指代题。区分点不是「有没有指代词」，
+# 而是**指代词之前有没有足以唯一定位的具体短语**。
+VAGUE_REFERENCE_MARKERS = (
+    "那篇", "那本", "那条", "那份", "那个", "哪篇", "哪本", "哪条",
+    "怎么记的", "咋记的", "怎么做的",
+)
+
+# 具体度信号：题目里出现这些，说明有可定位的技术名词/标识符。
+# 命中即视为「明确题」，即使句尾跟着「那篇」。
+# 🔴 全部必须**小写** —— `has_vague_reference` 会先把 query 转小写再匹配，
+# 这里混进大写词（初版写了 "explAIN"）会导致该词永远匹配不上。
+# 取自本轮 8 条金标正确样本的实际措辞。
+CONCRETE_TERMS = (
+    "explain", "cache-control", "etag", "postmortem", "redis", "kafka", "rabbitmq",
+    "b+树", "索引失效", "限流", "熔断", "幂等", "削峰", "回表", "覆盖索引",
+    "费曼", "卡片笔记法", "zettelkasten", "数据埋点", "漏斗", "故障复盘",
+    "组块", "工作记忆", "系统一", "系统二", "cdn", "http",
+)
+
+
+def has_vague_reference(record: dict) -> bool:
+    """
+    题目是否使用了不可唯一定位的口语指代。
+
+    判定规则（不是单纯找指代词）：
+      **含指代词，且不含任何具体技术名词** → 视为指代题。
+      「我记的 EXPLAIN 输出字段那篇」有 "EXPLAIN" → 明确题（实测金标正确、召回命中）。
+      「我记的卡片笔记那篇」无任何具体名词 → 指代题（实测金标歧义、召回失败）。
+
+    ⚠️ 词面判断，**仍有误判**。只用于 `summarize_reference_ambiguity` 的分组统计，
+    不要拿去判单条样本的成败（逐条准确率实测仅 12/19）。
+
+    :param record: 评测记录
+    :return: 是否为指代题
+    """
+    query = (record.get("query") or "").lower()
+    if not any(marker in query for marker in VAGUE_REFERENCE_MARKERS):
+        return False
+    return not any(term in query for term in CONCRETE_TERMS)
+
+
+def summarize_reference_ambiguity(records: list) -> dict:
+    """
+    按「指代题 / 明确题」分组统计召回率，定位短板题型。
+
+    用途：把「模型没找到」和「题目本身没说是哪一篇」分开。
+    一批指代题整体漏召回时，**先怀疑金标，再怀疑检索** —— 本轮就是这么发现的。
+
+    只统计**有金标且非失败**的样本（与检索指标同分母），否则两类题的分母不可比。
+
+    :param records: 评测记录列表
+    :return: 统计字典
+    """
+    valid = [r for r in records if not r.get("error")]
+    pool = [r for r in valid if expected_titles(r)]
+
+    def _hit_rate(group: list) -> tuple[int, int]:
+        hit = sum(1 for r in group if first_relevant_rank(r) is not None)
+        return hit, len(group)
+
+    vague = [r for r in pool if has_vague_reference(r)]
+    clear = [r for r in pool if not has_vague_reference(r)]
+    vague_hit, vague_n = _hit_rate(vague)
+    clear_hit, clear_n = _hit_rate(clear)
+
+    return {
+        "retrieval_total": len(pool),
+        "vague_total": vague_n,
+        "vague_recalled": vague_hit,
+        "vague_recall_rate": vague_hit / vague_n if vague_n else 0.0,
+        "clear_total": clear_n,
+        "clear_recalled": clear_hit,
+        "clear_recall_rate": clear_hit / clear_n if clear_n else 0.0,
+        # 差值越大，说明「题目指代不清」这一因素对召回的拖累越明显
+        "clear_minus_vague": (
+            (clear_hit / clear_n if clear_n else 0.0)
+            - (vague_hit / vague_n if vague_n else 0.0)
+        ),
+    }
+
+
 def is_recall_hit(record: dict, top_k: int = RETRIEVAL_TOP_K) -> bool:
     """标准来源是否出现在前 top_k 条"""
     rank = first_relevant_rank(record)
