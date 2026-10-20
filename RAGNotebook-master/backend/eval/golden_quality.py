@@ -202,6 +202,104 @@ def all_titles(corpus: dict) -> set[str]:
     }
 
 
+# ---------------------------------------------------------------------------
+# 指代歧义闸门（2026-10-20 新增）
+# ---------------------------------------------------------------------------
+#
+# 起因：2026-10-20 全量评测把 19 条漏召回交给裁判判金标合理性，
+# 结果 correct/ambiguous/wrong = 8/8/3 —— **58% 的漏召回是金标问题**。
+# ambiguous 那批规律极强：query 用「我记的那篇」「我当时怎么记的」这类**指代**，
+# 而语料里同一主题有**多篇**，指代消解不出唯一目标，判谁都不公平。
+#
+# 为什么这是**闸门问题**而不是「标注手误」：
+# 金标是 `golden_set.py` 从文档**反向出题**生成的（query 的 ground truth
+# 就是它来源的那篇文档）。反向出题保证了「题与文一一对应」，
+# 但**没保证「这道题只有它能答」** —— 语料里兄弟篇越多，
+# 指代题的概率就越高，此前四道闸门（来源存在 / 词汇重合 / 干扰项存在 /
+# 全量标题命中）一条都拦不住。
+#
+# 修法：出题时就拒掉「有兄弟篇却用指代措辞」的样本，
+# 强制它要么换唯一关键词、要么把兄弟篇一并标成多来源。
+
+# 指代措辞。⚠️ **不含「我记的」「上次」** —— 实测 8 条金标正确样本里 5 条都带这些
+# （"我记的 EXPLAIN 输出字段那篇"、"我记的费曼学习法那篇"），
+# 它们有具体技术名词可唯一定位，不是歧义题。收进来会误杀正常样本。
+VAGUE_QUERY_MARKERS = (
+    "那篇", "那本", "那条", "那份", "哪个", "哪篇", "哪本", "哪条",
+    "怎么记的", "咋记的", "怎么做的", "当时咋", "当时怎么",
+)
+
+# 具体技术名词：出现即说明 query 有可定位对象，即使句尾跟着「那篇」也算明确。
+# 与 metrics.CONCRETE_TERMS 同源但独立维护 —— 这里是出题侧闸门，
+# 那里是评测侧分组统计，两边容错策略不同（这里宁可漏拦，那边宁可少分一组）。
+CONCRETE_QUERY_TERMS = (
+    "explain", "cache-control", "etag", "postmortem", "redis", "kafka", "rabbitmq",
+    "b+树", "索引失效", "限流", "熔断", "幂等", "削峰", "回表", "覆盖索引",
+    "费曼", "卡片笔记法", "zettelkasten", "数据埋点", "漏斗", "故障复盘",
+    "组块", "工作记忆", "系统一", "系统二", "cdn", "http", "okr", "sql",
+)
+
+
+def query_is_vague(query: str) -> bool:
+    """
+    query 是否使用了**不可唯一定位**的口语指代。
+
+    判定规则：含指代词 **且** 不含任何具体技术名词。
+
+    ⚠️ 这只用来在**出题阶段**拒掉歧义样本，不用来评测单条结果。
+    评测侧另有一套分组口径（`metrics.has_vague_reference`），
+    两者独立演进，不要互相引用。
+
+    :param query: 评测问题
+    :return: 是否为指代题
+    """
+    low = (query or "").lower()
+    if not any(m in low for m in VAGUE_QUERY_MARKERS):
+        return False
+    return not any(t in low for t in CONCRETE_QUERY_TERMS)
+
+
+def find_sibling_titles(title: str, corpus: dict, index: dict) -> list[str]:
+    """
+    找出与 `title` **同主题**的兄弟文档（不含自己）。
+
+    「同主题」判定用**标题字符 bigram 交集**，比 category 粗但比纯词面稳：
+    实测同 category 下有大量不同主题（「读书」类里既有《思考，快与慢》
+    也有《非暴力沟通》），而标题共享 3 字以上片段基本就是同一主题
+    （如《卡片笔记先记三行》vs《卡片笔记法（Zettelkasten）操作手册》
+    共享「卡片笔记」）。
+
+    :param title: 目标标题
+    :param corpus: 语料
+    :param index: 索引
+    :return: 兄弟文档标题列表
+    """
+    def _sig(text: str) -> set[str]:
+        # 只保留中文与字母数字，其余（书名号、括号、标点、连字符）全部剔除，
+        # 再切 4 字滑窗。⚠️ 别复用本模块的 _CJK_RUN / _ALNUM_RUN ——
+        # 那两个是**提取**用的 findall 语义，拿来做清洗会把中文整个删光
+        # （初版踩过：所有标题的 _sig 都成了空集，兄弟篇恒为 0）。
+        clean = re.sub(r"[^一-鿿a-zA-Z0-9]+", "", normalize_title(text))
+        grams = {clean[i : i + 4] for i in range(len(clean) - 3)}
+        # 🔴 丢掉**纯数字/纯日期**片段。语料里大量笔记标题以「2024-05-06 拾贝笔记：」开头，
+        # 不丢的话任意两篇日期笔记都共享 `2024`/`2024-` 这类片段 ——
+        # 实测《2024-09-25 支付结果页缓存与超时排查》会被判出 14 个假兄弟，
+        # 闸门误杀率飙到 24/99。同理《2025-01-12 读书复盘》会被《2024-12-20 季度OKR》
+        # 认成兄弟（共享 `202`），那是彻底的无中生有。
+        return {g for g in grams if not g.isdigit()}
+
+    base = _sig(title)
+    if not base:
+        return []
+    siblings = []
+    for other in sorted(all_titles(corpus)):
+        if other == title:
+            continue
+        if len(base & _sig(other)) >= 1:
+            siblings.append(other)
+    return siblings
+
+
 def find_distractors(title: str, corpus: dict, index: dict) -> list[str]:
     """
     按「共享关键词但跨域」原则找干扰项
@@ -230,10 +328,18 @@ def validate(candidate: dict, corpus: dict, index: dict) -> tuple[bool, str]:
     """
     质量闸门；返回 (是否通过, 不通过的原因)
 
-    三件事一起做：标准来源确实存在、query 与原文有足够词汇交集、
-    干扰项确实存在。任何一条不满足都拒绝入库——
+    五件事一起做：标准来源确实存在、query 与原文有足够词汇交集、
+    干扰项确实存在、**query 不是无法唯一定位的指代题**、多来源标注自洽。
+    任何一条不满足都拒绝入库——
     「标注指向不存在的文档」比「标注不精确」更致命，它会让指标恒为 0，
     而读报告的人会以为是模型不行。
+
+    🔴 第五道闸门（指代歧义，2026-10-20 加）的由来：
+    全量评测把 19 条漏召回交裁判判金标合理性 → correct/ambiguous/wrong = 8/8/3，
+    58% 的漏召回是金标问题而非模型失败。ambiguous 那批全是「我记的那篇」类指代，
+    而金标文档在语料里**有兄弟篇**，谁都能答。
+    金标是反向出题生成的（ground truth 就是来源那篇），**天然不保证「只有它能答」**，
+    前四道闸门也拦不住 —— 必须补第五道。
     """
     title = candidate.get("ground_truth_title")
     if not title:
@@ -252,6 +358,19 @@ def validate(candidate: dict, corpus: dict, index: dict) -> tuple[bool, str]:
     for d in candidate.get("distractor_titles") or []:
         if d not in titles:
             return False, f"干扰项《{d}》不在语料中"
+
+    # ---- 第五道：指代歧义 ----
+    # 只在 query 用了指代措辞时才查兄弟篇 —— 「我记的 EXPLAIN 输出字段那篇」
+    # 有具体关键词，本来就唯一，不需要拦。
+    if query_is_vague(candidate["query"]):
+        siblings = find_sibling_titles(title, corpus, index)
+        if siblings and not candidate.get("difficulty") == "multi_source":
+            return False, (
+                f"指代题歧义：query《{candidate['query']}》用了「那篇/怎么记的」类指代，"
+                f"而标准来源《{title}》有 {len(siblings)} 篇兄弟文档"
+                f"（如《{siblings[0]}》），无法唯一定位。"
+                f"改法：换成带具体关键词的问法，或把兄弟篇一并标成 multi_source"
+            )
     return True, ""
 
 

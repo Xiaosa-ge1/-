@@ -496,6 +496,30 @@ async def rejudge() -> None:
     data = json.loads(REPORT_JSON.read_text(encoding="utf-8"))
     records = data["records"]
 
+    # 🔴 2026-10-20：用**最新金标**覆盖标注类字段，轨迹仍复用旧的。
+    # 为什么必须这一步：rejudge 只重算指标、不重跑 Agent，所以轨迹来自上一次全量。
+    # 但金标可能已经更新过（本轮新增了 `gold_ambiguity` 指代歧义标记）——
+    # 若不覆盖，旧 records 里没有这些字段，新指标会静默算成「0 条歧义」，
+    # 看起来一切正常，实则整个新指标形同虚设。这是**静默失效**，最难发现。
+    # 只覆盖标注（annotation）字段，sources/answer/tools_called 等轨迹一律保留。
+    golden = {
+        g["id"]: g
+        for g in json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+        if isinstance(g, dict) and g.get("id")
+    }
+    refreshed = 0
+    for rec in records:
+        g = golden.get(rec.get("id"))
+        if not g:
+            continue
+        for key in ("ground_truth_title", "ground_truth_titles",
+                    "distractor_titles", "difficulty", "gold_ambiguity"):
+            if key in g:
+                rec[key] = g[key]
+        refreshed += 1
+    if refreshed:
+        logger.info(f"【评测】已用最新金标刷新 {refreshed} 条样本的标注字段")
+
     # 全文版裁判要取原文 → 需要 DB 与向量库就绪（但不加载重排器，不碰 torch）
     init_info = await ensure_initialized(need_reranker=False)
     logger.info(f"【评测】复算初始化完成 {init_info}")
@@ -614,10 +638,23 @@ def render_markdown(report: dict) -> str:
             f"{ambiguity['clear_recall_rate']:.1%}（{ambiguity['clear_recalled']}/{ambiguity['clear_total']}） |",
             f"| 指代题（「我记的那篇」，语料中同主题有多篇） | {ambiguity['vague_total']} | "
             f"{ambiguity['vague_recall_rate']:.1%}（{ambiguity['vague_recalled']}/{ambiguity['vague_total']}） |",
+        ]
+        # 可信召回率：排除金标本身有歧义的样本。这是**最接近真实能力**的数字。
+        if ambiguity.get("gold_ambiguous_total"):
+            lines += [
+                f"| **可信召回率**（排除金标歧义 {ambiguity['gold_ambiguous_total']} 条） "
+                f"| {ambiguity['trusted_total']} | "
+                f"**{ambiguity['trusted_recall_rate']:.1%}**"
+                f"（{ambiguity['trusted_recalled']}/{ambiguity['trusted_total']}） |",
+            ]
+        lines += [
             "",
             f"> 差距 **{ambiguity['clear_minus_vague']:+.1%}**。⚠️ 指代题的漏召回**不能一律算检索的锅** ——"
             " 2026-10-20 用裁判逐条核过 19 条漏召回，金标判定为 correct/ambiguous/wrong = 8/8/3，"
             "即 **58% 是金标指代歧义**（同主题多篇，判谁都不公平）。",
+            "> 「可信召回率」= 排除金标歧义样本后的召回率，**最接近模型真实能力**；"
+            "上方的 Recall@5 混了金标问题，偏保守。分母从"
+            f" {ambiguity['retrieval_total']} 缩到 {ambiguity['trusted_total']}，口径变化已明示。",
             "> 本表按词面分组，**只用于看题型短板，不能逐条判金标对错**：逐条判定对裁判结论的"
             "准确率仅 15/19（初版规则过判 6 条，已改为「指代词 + 无具体技术名词」后收敛）。",
             "",
@@ -741,6 +778,10 @@ def print_summary(report: dict) -> None:
             print(f"  └ 指代题召回     : {ambiguity['vague_recall_rate']:.1%}"
                   f"（{ambiguity['vague_recalled']}/{ambiguity['vague_total']}）"
                   f"　差 {ambiguity['clear_minus_vague']:+.1%}")
+            if ambiguity.get("gold_ambiguous_total"):
+                print(f"  └ 可信召回率    : {ambiguity['trusted_recall_rate']:.1%}"
+                      f"（{ambiguity['trusted_recalled']}/{ambiguity['trusted_total']}）"
+                      f"　已排除金标歧义 {ambiguity['gold_ambiguous_total']} 条 ← 最接近真实能力")
         print(f"抗干扰率          : {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}）")
     print(f"幻觉引用条数      : {report['layer2_auto']['hallucination_count']}")
     print(f"引用支持率(片段)  : {judge['citation_support_rate']:.1%}（判定 {judge['judged_records']} 条）")

@@ -341,3 +341,154 @@ def test_normalize_title_then_compare_resolves_md_mismatch():
     golden_title = "数据库索引优化实践"
     returned_from_search = "数据库索引优化实践.md"
     assert normalize_title(golden_title) == normalize_title(returned_from_search)
+
+
+# ---------- 第五道闸门：指代歧义（2026-10-20 新增）----------
+#
+# 由来：全量评测把 19 条漏召回交裁判判金标合理性 → correct/ambiguous/wrong=8/8/3，
+# **58% 的漏召回是金标问题**。ambiguous那批全是「我记的那篇」类指代，
+# 而金标文档在语料里有兄弟篇，谁都能答。
+#
+# 金标是反向出题生成的（ground truth 就是来源那篇），**天然不保证「只有它能答」**，
+# 前四道闸门（来源存在/词汇重合/干扰项存在/标题全命中）一条都拦不住。
+
+from eval.golden_quality import (  # noqa: E402
+    find_sibling_titles,
+    query_is_vague,
+)
+
+
+def _sibling_corpus():
+    """语料里同主题有三篇卡片笔记，另有一篇独一份的 EXPLAIN 文档"""
+    return {
+        "notes": [
+            {"title": "卡片笔记先记三行", "content": "x" * 300},
+            {"title": "卡片笔记法（Zettelkasten）操作手册", "content": "y" * 300},
+            {"title": "读《卡片笔记》那次的笔记", "content": "z" * 300},
+            {"title": "PostgreSQL 查询计划踩坑记录", "content": "w" * 300},
+        ],
+        "kb_docs": [],
+    }
+
+
+def test_query_is_vague_detects_unresolvable_reference():
+    assert query_is_vague("我记的卡片笔记那篇")
+    assert query_is_vague("我当时怎么记的？")
+
+
+def test_concrete_term_makes_query_not_vague():
+    """
+    「我记的 EXPLAIN 输出字段那篇」**不算**歧义 —— 有具体关键词可定位。
+    实测 8 条金标正确样本里 5 条都带「我记的」，收进指代词会误杀正常样本。
+    """
+    assert not query_is_vague("我记的 EXPLAIN 输出字段那篇")
+    assert not query_is_vague("我记的费曼学习法那篇，标准步骤是啥")
+
+
+def test_query_without_pronoun_is_never_vague():
+    """不含指代词 → 永远不是指代题，哪怕没有任何具体名词"""
+    assert not query_is_vague("Redis 缓存与数据库一致性怎么处理")
+    assert not query_is_vague("讲讲索引失效")
+
+
+def test_find_sibling_titles_groups_same_topic():
+    """标题共享 4 字片段 → 同主题兄弟篇"""
+    corpus = _sibling_corpus()
+    sib = find_sibling_titles("卡片笔记先记三行", corpus, {})
+    assert "卡片笔记法（Zettelkasten）操作手册" in sib
+    assert "读《卡片笔记》那次的笔记" in sib
+    assert "PostgreSQL 查询计划踩坑记录" not in sib, "不同主题不该算兄弟"
+
+
+def test_find_sibling_titles_ignores_date_digits():
+    """
+    🔴 纯数字/日期片段必须排除，否则任意两篇日期笔记都互为兄弟。
+    初版没排除，`2024-09-25 支付结果页缓存与超时排查` 被判出 14 个假兄弟，
+    闸门误杀率飙到 24/99。
+    """
+    corpus = {
+        "notes": [
+            {"title": "2024-09-25 支付结果页缓存与超时排查", "content": "a" * 300},
+            {"title": "2024-05-06 拾贝笔记：新用户访谈", "content": "b" * 300},
+            {"title": "Redis 缓存踩坑", "content": "c" * 300},
+        ],
+        "kb_docs": [],
+    }
+    sib = find_sibling_titles("2024-09-25 支付结果页缓存与超时排查", corpus, {})
+    assert sib == [], f"日期笔记不应互为兄弟，实际: {sib}"
+
+
+def test_validate_rejects_vague_query_with_siblings():
+    """第五道闸门：指代题 + 有兄弟篇 → 拒绝，并给出可操作的改法"""
+    corpus = _sibling_corpus()
+    ok, why = validate(
+        {
+            "query": "我记的卡片笔记那篇",
+            "difficulty": "simple",
+            "ground_truth_title": "卡片笔记先记三行",
+            "distractor_titles": [],
+        },
+        corpus,
+        {},
+    )
+    assert not ok
+    assert "指代题歧义" in why
+    assert "卡片笔记法" in why, "报错应指出具体兄弟篇，便于修"
+
+
+def test_validate_allows_vague_query_without_siblings():
+    """指代措辞但独一份 → 放行（语料里没有竞争文档，指向是唯一的）"""
+    corpus = _sibling_corpus()
+    ok, why = validate(
+        {
+            "query": "我记的 PostgreSQL 那篇",
+            "difficulty": "simple",
+            "ground_truth_title": "PostgreSQL 查询计划踩坑记录",
+            "distractor_titles": [],
+        },
+        corpus,
+        {},
+    )
+    assert ok, why
+
+
+def test_validate_allows_vague_query_with_concrete_keyword():
+    """指代措辞 + 具体关键词 → 放行（本轮实测这类金标全部正确、召回命中）"""
+    corpus = {
+        "notes": [
+            {"title": "PostgreSQL 查询计划踩坑记录",
+             "content": "EXPLAIN 输出字段：cost、rows、actual time，BUFFERS 与 shared hit 要一起看。"},
+        ],
+        "kb_docs": [],
+    }
+    ok, why = validate(
+        {
+            "query": "我记的 EXPLAIN 输出字段那篇",
+            "difficulty": "simple",
+            "ground_truth_title": "PostgreSQL 查询计划踩坑记录",
+            "distractor_titles": [],
+        },
+        corpus,
+        {},
+    )
+    assert ok, why
+
+
+def test_validate_allows_multi_source_vague_query():
+    """
+    多来源样本本身就说「都找出来」，兄弟篇正是期望答案 → 必须放行。
+    否则第五道闸门会把所有 multi_source 的指代题误杀。
+    """
+    corpus = _sibling_corpus()
+    ok, why = validate(
+        {
+            "query": "我那些卡片笔记的，都找出来",
+            "difficulty": "multi_source",
+            "ground_truth_title": "卡片笔记先记三行",
+            "ground_truth_titles": ["卡片笔记先记三行", "卡片笔记法（Zettelkasten）操作手册"],
+            "distractor_titles": [],
+        },
+        corpus,
+        {},
+    )
+    assert ok, why

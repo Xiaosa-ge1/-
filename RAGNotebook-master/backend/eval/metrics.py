@@ -422,6 +422,14 @@ def summarize_reference_ambiguity(records: list) -> dict:
     vague_hit, vague_n = _hit_rate(vague)
     clear_hit, clear_n = _hit_rate(clear)
 
+    # 🔴 2026-10-20：金标集新增 `gold_ambiguity` 标记字段后，可给出**可信召回率** ——
+    # 排除「金标本身有歧义」的样本再算。这是给读者一个不被误导的数字：
+    # Recall@5 把金标歧义和真检索失败混在一起，会低估模型真实能力。
+    # ⚠️ 排除的是**样本**，不是把失败抹掉：分母与命中数同时变小，口径变化要明示。
+    trusted = [r for r in pool if not r.get("gold_ambiguity")]
+    trusted_hit, trusted_n = _hit_rate(trusted)
+    ambiguous = [r for r in pool if r.get("gold_ambiguity")]
+
     return {
         "retrieval_total": len(pool),
         "vague_total": vague_n,
@@ -435,6 +443,10 @@ def summarize_reference_ambiguity(records: list) -> dict:
             (clear_hit / clear_n if clear_n else 0.0)
             - (vague_hit / vague_n if vague_n else 0.0)
         ),
+        "gold_ambiguous_total": len(ambiguous),
+        "trusted_total": trusted_n,
+        "trusted_recalled": trusted_hit,
+        "trusted_recall_rate": trusted_hit / trusted_n if trusted_n else 0.0,
     }
 
 

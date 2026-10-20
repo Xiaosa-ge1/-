@@ -389,3 +389,47 @@ def test_summarize_ambiguity_empty_is_safe():
     assert result["vague_recall_rate"] == 0.0
     assert result["clear_recall_rate"] == 0.0
     assert result["clear_minus_vague"] == 0.0
+
+
+def test_summarize_ambiguity_reports_trusted_recall_rate():
+    """
+    可信召回率 = 排除金标歧义样本后的召回率。
+    金标集带 `gold_ambiguity` 标记的样本，唯一答案不成立，不该算检索的锅。
+    """
+    records = [
+        _record(id="t1", query="我记的 EXPLAIN 输出字段那篇"),        # 无歧义 + 命中
+        _record(id="t2", query="我记的 Cache-Control 那篇"),           # 无歧义 + 命中
+        _record(id="a1", query="我记的卡片笔记那篇",
+                sources=[{"title": "噪声"}],
+                gold_ambiguity={"sibling_count": 3}),                # 歧义 + 漏
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["gold_ambiguous_total"] == 1
+    assert result["trusted_total"] == 2
+    assert result["trusted_recalled"] == 2
+    assert result["trusted_recall_rate"] == 1.0
+
+
+def test_trusted_recall_rate_reflects_only_trusted_pool():
+    """歧义样本的命中/失败都不得影响可信召回率的分子分母"""
+    records = [
+        _record(id="t1", query="我记的 EXPLAIN 输出字段那篇"),
+        _record(id="a1", query="我记的卡片笔记那篇",
+                gold_ambiguity={"sibling_count": 2}),   # 歧义但命中，也不进可信池
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["trusted_total"] == 1
+    assert result["trusted_recalled"] == 1
+    assert result["trusted_recall_rate"] == 1.0
+
+
+def test_trusted_rate_zero_when_no_ambiguity_marked():
+    """没有金标歧义标记时，可信召回率应等于全体召回（不是 0）"""
+    records = [
+        _record(id="t1", query="EXPLAIN 输出字段"),
+        _record(id="t2", query="另一篇", sources=[{"title": "噪声"}]),
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["gold_ambiguous_total"] == 0
+    assert result["trusted_total"] == 2
+    assert result["trusted_recall_rate"] == 0.5
