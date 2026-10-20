@@ -11,9 +11,14 @@ Layer 2 裁判：判断引用是否真的被来源支撑
 某轮 30 条样本里刷出 30 条虚假「编造编号」，把引用支持率从 79% 压到 47%。
 所以 fabricated 由 metrics.find_out_of_range_citations 独立计算。
 
-裁判**与生产模型异源**（`deepseek-flash` @ DeepSeek 官方，见 `eval-plan.md` §1）：
+裁判**与生产模型异源**（`deepseek-ai/DeepSeek-V4.1-Flash` @ SiliconFlow，见 `eval-plan.md` §1）：
 若裁判用生产模型，等于既当运动员又当裁判，结果只能是偏宽容的上界估计。
 模型由 `build_judge_model()` 独立构造，读 `JUDGE_*` 配置，与 `CHAT_*` 完全分离。
+
+⚠️ 裁判服务商换过（2026-10-20）：DeepSeek 官方余额欠费（返 402），已切 SiliconFlow。
+被测模型在阿里云百炼、裁判在 SiliconFlow，异源性依然成立。
+换服务商时务必实测三件事：① `/v1/models` 里有这个 id；② `response_format` json_mode 可用；
+③ 单条耗时（决定 `JUDGE_CALL_TIMEOUT_SECONDS` 是否还够）。
 """
 
 import asyncio
@@ -47,7 +52,12 @@ JUDGE_CALL_TIMEOUT_SECONDS = float(os.getenv("JUDGE_CALL_TIMEOUT_SECONDS") or 18
 
 def build_judge_model():
     """
-    构造评测裁判模型（异源，`deepseek-flash` @ DeepSeek 官方）
+    构造评测裁判模型（异源，`deepseek-ai/DeepSeek-V4.1-Flash` @ SiliconFlow）
+
+    🔴 2026-10-20 实测：SiliconFlow 端点**同样关不掉思考** —— 返回体带
+    `reasoning_content` 字段且内容很长。所以 `JUDGE_ENABLE_THINKING=false`
+    在这里仍只是「传了但不生效」的兼容项，`max_tokens` 给小了照样会被思考吃光。
+    单条实测 ~11s（短 prompt）；长 prompt 仍按上面 50s+ 估。
 
     三点设计：
     - **与生产 Agent 分离**：读 `JUDGE_*` 而非 `CHAT_*`。不拆开的话，
