@@ -79,21 +79,63 @@ def read_memory() -> dict | None:
     }
 
 
-def judge_memory(mem: dict | None) -> tuple[bool, str]:
+def judge_memory(mem: dict | None, baseline_mem: dict | None = None) -> tuple[bool, str]:
     """
     判定内存是否够跑（纯函数，便于单测）。
 
     ⚠️ 两个阈值都要满足：物理不够 → 换页抖动；**commit 不够 → 直接崩**。
+
+    🔴 **baseline_mem：修正「自身开销」造成的误判**（2026-10-15）
+
+    现象：`run_eval` 反复报「物理可用 3.0GB < 需 3.5GB」拒绝启动，
+    而同一时刻在另一个进程里测却是 3.78GB（多次采样稳定）。
+
+    根因（实测定位）：`import langchain_text_splitters` 会连带拉入
+    **1197 个 torch 子模块、约 0.8GB**。`run_eval.py` 在文件顶部就import 了它
+    （经 eval.trace → knowledge_search → note_chunker），**然后**才调检查
+    ⇒ 拿「扣掉自己 0.8GB 开销后的余额」去比阈值，把够用的机器误判成内存不足。
+
+    因此调用方必须在**重 import 之前**先测一次 `read_memory()` 并传进来；
+    判定时取「基线」与「当前」中**物理可用更大者**。
+
+    ⚠️ 基线**只修正自身开销，不是无条件放行**：基线本身不达标、或 commit 不够，
+    一律照拦（见 tests/test_precheck_memory_timing.py 的两条护栏测试）。
+
+    :param mem: 当前时刻的内存读数
+    :param baseline_mem: 进程刚启动（重 import 之前）的内存读数；None 时只用 mem
     """
-    if mem is None:
+    if mem is None and baseline_mem is None:
         return True, "非 Windows 或取数失败，跳过内存检查（不阻塞）"
-    phys_ok = mem["avail_phys_gb"] >= MIN_AVAIL_PHYS_GB
-    commit_ok = mem["avail_commit_gb"] >= MIN_AVAIL_COMMIT_GB
-    detail = (
-        f"物理可用 {mem['avail_phys_gb']:.1f}GB（需 >= {MIN_AVAIL_PHYS_GB}）"
-        f" · commit 可用 {mem['avail_commit_gb']:.1f}GB（需 >= {MIN_AVAIL_COMMIT_GB}）"
-        f" · 负载 {mem['load_pct']}%"
-    )
+
+    # 基线可用取「物理可用更大者」；其余字段沿用当前读数（commit/负载看当下更准）
+    if baseline_mem is not None:
+        used = mem if mem is not None else baseline_mem
+        effective = (
+            baseline_mem
+            if mem is None or baseline_mem["avail_phys_gb"] > mem["avail_phys_gb"]
+            else used
+        )
+    else:
+        effective = mem
+
+    phys_ok = effective["avail_phys_gb"] >= MIN_AVAIL_PHYS_GB
+    commit_ok = effective["avail_commit_gb"] >= MIN_AVAIL_COMMIT_GB
+
+    if baseline_mem is not None and effective is baseline_mem and mem is not None:
+        # 说明用的是基线读数——必须写进详情，否则事后无法判断这个「通过」可不可信。
+        # ⚠️ 无基线时保持原格式（1 位小数），既有测试断言的是 "2.0GB" 这种写法。
+        detail = (
+            f"物理可用 基线（进程启动时）{effective['avail_phys_gb']:.2f}GB（需 >= {MIN_AVAIL_PHYS_GB}）"
+            f" · 当前 {mem['avail_phys_gb']:.2f}GB（含本进程导入 torch 的开销）"
+            f" · commit 可用 {effective['avail_commit_gb']:.1f}GB（需 >= {MIN_AVAIL_COMMIT_GB}）"
+            f" · 负载 {effective['load_pct']}%"
+        )
+    else:
+        detail = (
+            f"物理可用 {effective['avail_phys_gb']:.1f}GB（需 >= {MIN_AVAIL_PHYS_GB})"
+            f" · commit 可用 {effective['avail_commit_gb']:.1f}GB（需 >= {MIN_AVAIL_COMMIT_GB})"
+            f" · 负载 {effective['load_pct']}%"
+        )
     return (phys_ok and commit_ok), detail
 
 
@@ -144,7 +186,10 @@ def check_judge(timeout: float = 30.0) -> tuple[bool, str]:
 
 
 def run_precheck(
-    skip_judge: bool = False, skip_memory: bool = False, verbose: bool = True
+    skip_judge: bool = False,
+    skip_memory: bool = False,
+    verbose: bool = True,
+    baseline_mem: dict | None = None,
 ) -> dict:
     """
     跑完整前置检查。
@@ -154,6 +199,10 @@ def run_precheck(
         复算复用已有轨迹、`ensure_initialized(need_reranker=False)` **不加载重排器**，
         而下面的内存阈值是**按加载 2.27GB reranker 标定的**，对复算是误拦。
     :param verbose: 是否打印明细
+    :param baseline_mem: 进程启动时（重 import 之前）的内存读数。
+        🔴 **调用方必须传**：`run_eval.py` 顶部import `langchain_text_splitters`
+        会连带拉入 1197 个 torch 子模块（约 0.8GB），不传基线就会把够用的机器
+        误判成内存不足而拒绝启动（2026-10-15 实测踩到）。
     :return: {"ok": bool, "checks": [{"name", "ok", "detail"}], "failed": [name, ...]}
     """
     svc_ok, svc_detail = check_services()
@@ -161,7 +210,7 @@ def run_precheck(
     if skip_memory:
         mem_check = {"name": "内存", "ok": True, "detail": "已跳过（复算不加载重排器）"}
     else:
-        mem_ok, mem_detail = judge_memory(read_memory())
+        mem_ok, mem_detail = judge_memory(read_memory(), baseline_mem=baseline_mem)
         mem_check = {"name": "内存", "ok": mem_ok, "detail": mem_detail}
 
     checks = [mem_check, {"name": "依赖服务", "ok": svc_ok, "detail": svc_detail}]

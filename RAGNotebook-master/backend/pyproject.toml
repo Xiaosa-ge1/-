@@ -72,6 +72,10 @@ select = ["E", "F", "I", "W"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# run_eval.py 必须在业务 import 之前采集内存基线（顶部 import langchain_text_splitters
+# 会连带拉入 torch 的约 0.8GB，不先测就会被自己的开销误判成内存不足）。
+# 该文件 import 不在顶部是**刻意且必要的**，故豁免 E402。
+"eval/run_eval.py" = ["E402"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -16,6 +16,49 @@
 不必再花几分钟跑一次不可复现的 Agent 调用；也不会加载 torch，规避页面文件问题。
 """
 
+# 🔴 **必须在任何重 import 之前**采集内存基线（2026-10-15）
+#
+# `import langchain_text_splitters`（本文件顶部经eval.trace → knowledge_search →
+# note_chunker 间接引入）会连带拉入 1197 个 torch 子模块、约 0.8GB。
+# 若等main() 里调precheck 时才测，拿到的已是「扣掉这0.8GB 后」的余额
+# ⇒ 一台物理可用 3.78GB 的够用机器会被误判成内存不足（实测稳定复现）。
+#
+# 因此这里抢在任何业务 import 之前先把「进程刚起来时」的读数存下来，
+# 判定时以基线与当前中物理可用更大者为准（见 eval/precheck.py: judge_memory）。
+# ⚠️ 只修正「自身开销」造成的误判，**不放宽真实阈值**：基线本身不够照样拦。
+_BASELINE_MEMORY = None
+try:
+    import ctypes as _ctypes
+
+    class _MemoryStatusEx(_ctypes.Structure):
+        """Windows GlobalMemoryStatusEx 结构（wmic / PowerShell 在本环境均不可用）"""
+
+        _fields_ = [
+            ("dwLength", _ctypes.c_ulong),
+            ("dwMemoryLoad", _ctypes.c_ulong),
+            ("ullTotalPhys", _ctypes.c_ulonglong),
+            ("ullAvailPhys", _ctypes.c_ulonglong),
+            ("ullTotalPageFile", _ctypes.c_ulonglong),
+            ("ullAvailPageFile", _ctypes.c_ulonglong),
+            ("ullTotalVirtual", _ctypes.c_ulonglong),
+            ("ullAvailVirtual", _ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", _ctypes.c_ulonglong),
+        ]
+
+    _st = _MemoryStatusEx()
+    _st.dwLength = _ctypes.sizeof(_MemoryStatusEx)
+    if _ctypes.windll.kernel32.GlobalMemoryStatusEx(_ctypes.byref(_st)):
+        _gib = 2 ** 30
+        _BASELINE_MEMORY = {
+            "total_phys_gb": _st.ullTotalPhys / _gib,
+            "avail_phys_gb": _st.ullAvailPhys / _gib,
+            "total_commit_gb": _st.ullTotalPageFile / _gib,
+            "avail_commit_gb": _st.ullAvailPageFile / _gib,
+            "load_pct": _st.dwMemoryLoad,
+        }
+except Exception:  # noqa: BLE001 —— 取不到基线不影响运行，判定退回当前读数
+    _BASELINE_MEMORY = None
+
 import argparse
 import asyncio
 import json
@@ -308,7 +351,8 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     # 🔴 开跑前的四项检查（内存 / 裁判额度 / 依赖服务）。
     # 10-05 实测：内存不足 → 加载 reranker 段错误，白跑一小时；
     #           裁判额度耗尽 → 99 条跑完才发现 L3 全是废数据。都不该等到跑完才知道。
-    precheck = run_precheck()
+    # 内存判定用「进程启动时的基线」修正本文件顶部 import torch 造成的自身开销。
+    precheck = run_precheck(baseline_mem=_BASELINE_MEMORY)
     if not precheck["ok"]:
         logger.error(
             f"【评测】前置检查未通过：{'、'.join(precheck['failed'])} → 拒绝启动"
@@ -529,11 +573,28 @@ def render_markdown(report: dict) -> str:
             "|---|---|",
             f"| 检索型样本 | {retrieval['retrieval_total']} |",
             f"| Recall@{retrieval['recall_at_k']} | {retrieval['recall']:.1%}（{retrieval['recall_hits']}/{retrieval['retrieval_total']}） |",
+        ]
+        # 召回率(不限位置)：区分「排序靠后」与「根本没召回」——两者在 Recall@5 里同为 0 分，
+        # 但只有前者是重排能救的，后者是召回层的问题。不改 Recall@5 定义，只做补充。
+        if "recall_any" in retrieval:
+            lines += [
+                f"| 召回率(不限位置) | {retrieval['recall_any']:.1%}"
+                f"（{retrieval['recall_any_hits']}/{retrieval['retrieval_total']}） |",
+            ]
+        lines += [
             f"| MRR | {retrieval['mrr']:.3f} |",
             f"| Precision@1 | {retrieval['precision_at_1']:.1%}（{retrieval['precision_at_1_hits']}/{retrieval['retrieval_total']}） |",
             f"| 抗干扰率 | {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}） |",
             "",
         ]
+        if retrieval.get("rank_histogram"):
+            order = ["第1位", "第2-3位", "第4-5位", "第6-10位", "第11位以后", "未召回"]
+            parts = [f"{k} {retrieval['rank_histogram'][k]}" for k in order if retrieval["rank_histogram"].get(k)]
+            lines += [
+                "> 期望来源首命中排名分布：" + " · ".join(parts),
+                "> 「第6-10位」是在候选集里但被 top5 切掉的，属排序问题；「未召回」是召回层问题。",
+                "",
+            ]
     else:
         lines += ["（本轮无检索型样本）", ""]
 
@@ -645,6 +706,8 @@ def print_summary(report: dict) -> None:
     print(f"过度调用次数      : {layer1['over_call_count']}")
     if retrieval.get("retrieval_total"):
         print(f"Recall@{retrieval['recall_at_k']}          : {retrieval['recall']:.1%}（{retrieval['recall_hits']}/{retrieval['retrieval_total']}）")
+        if "recall_any" in retrieval:
+            print(f"召回率(不限位置)   : {retrieval['recall_any']:.1%}（{retrieval['recall_any_hits']}/{retrieval['retrieval_total']}）")
         print(f"MRR               : {retrieval['mrr']:.3f}")
         print(f"抗干扰率          : {retrieval['distractor_resistance']:.1%}（{retrieval['distractor_resistant_hits']}/{retrieval['distractor_total']}）")
     print(f"幻觉引用条数      : {report['layer2_auto']['hallucination_count']}")
