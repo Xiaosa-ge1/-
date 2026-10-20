@@ -298,3 +298,94 @@ def test_summary_retrieval_empty_pool_is_safe():
     assert result["retrieval_total"] == 0
     assert result["recall"] == 0.0
     assert result["recall_any"] == 0.0
+
+
+# ---------- 指代题 vs 明确题分组（2026-10-20）----------
+#
+# 背景：本轮 19 条漏召回交裁判判金标合理性 → correct/ambiguous/wrong = 8/8/3，
+# 即 58% 是金标指代歧义而非检索失败。
+# ⚠️ 词面判断**逐条判不准**：初版把「我记的 EXPLAIN 输出字段那篇」也当指代，
+# 过判 6 条、准确率仅 12/19；改为「指代词 + 无具体技术名词」后升到 15/19、过判 1 条。
+# 但**分组统计才是稳的**：明确题 97.1% vs 指代题 74.1%。所以只做分组，不做单条判定。
+
+from eval.metrics import (  # noqa: E402
+    has_vague_reference,
+    summarize_reference_ambiguity,
+)
+
+
+def test_has_vague_reference_detects_pronoun_questions():
+    assert has_vague_reference({"query": "我记的卡片笔记那篇"})
+    assert has_vague_reference({"query": "我当时怎么记的？"})
+
+
+def test_concrete_term_overrides_pronoun_marker():
+    """
+    「我记的 EXPLAIN 输出字段那篇」**不算**指代题 —— 有具体技术名词可定位。
+    实测 8 条金标正确样本里 5 条都带「我记的」，初版把它们全误判成指代题，
+    是当时过判 6 条的根因。这条锁住修订后的判定规则。
+    """
+    assert not has_vague_reference({"query": "我记的 EXPLAIN 输出字段那篇"})
+    assert not has_vague_reference({"query": "我记的 Cache-Control 和 ETag 那篇"})
+    assert not has_vague_reference({"query": "我记的费曼学习法那篇，标准步骤是啥"})
+
+
+def test_has_vague_reference_false_for_unique_keyword_questions():
+    """点出唯一关键词的题目不算指代 —— 这是对照组，本轮召回率 97.1%"""
+    assert not has_vague_reference({"query": "怎么记录用户动作并看流程掉哪儿来着"})
+
+
+def test_has_vague_reference_requires_pronoun_marker():
+    """含具体名词但无指代词 → 明确题（不进入歧义池）"""
+    assert not has_vague_reference({"query": "Redis 缓存与数据库一致性怎么处理"})
+
+
+def test_has_vague_reference_is_case_insensitive():
+    assert not has_vague_reference({"query": "我记的 explain 输出字段那篇"})
+    assert not has_vague_reference({"query": "我记的 cache-control 那篇"})
+
+
+def test_summarize_ambiguity_splits_by_recall_rate():
+    """明确题全召回、指代题部分漏 —— 两组召回率必须分开报，不能混成一个数"""
+    records = [
+        _record(id="c1", query="我记的 EXPLAIN 输出字段那篇"),          # 明确 + 命中
+        _record(id="c2", query="我记的 Cache-Control 那篇"),             # 明确 + 命中
+        _record(id="v1", query="我记的卡片笔记那篇"),                    # 指代 + 命中
+        _record(id="v2", query="我记的书末索引那篇笔记",
+                sources=[{"title": "完全无关"}]),                        # 指代 + 漏
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["clear_total"] == 2
+    assert result["clear_recall_rate"] == 1.0
+    assert result["vague_total"] == 2
+    assert result["vague_recall_rate"] == 0.5
+    assert result["clear_minus_vague"] == 0.5
+
+
+def test_summarize_ambiguity_excludes_records_without_gold():
+    """无金标的样本不进分母，否则两类题不可比"""
+    records = [
+        {"id": "q1", "query": "我记的那篇", "sources": [], "error": None},  # 无 ground_truth
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["retrieval_total"] == 0
+    assert result["vague_total"] == 0
+    assert result["clear_total"] == 0
+
+
+def test_summarize_ambiguity_excludes_failed_records():
+    """执行失败的样本要排除，否则金标歧义会被算成检索问题"""
+    records = [
+        _record(id="e1", query="我记的那篇", error="TimeoutError: boom"),
+        _record(id="c1", query="EXPLAIN 输出字段"),
+    ]
+    result = summarize_reference_ambiguity(records)
+    assert result["retrieval_total"] == 1, "失败样本不进分母"
+    assert result["clear_total"] == 1
+
+
+def test_summarize_ambiguity_empty_is_safe():
+    result = summarize_reference_ambiguity([])
+    assert result["vague_recall_rate"] == 0.0
+    assert result["clear_recall_rate"] == 0.0
+    assert result["clear_minus_vague"] == 0.0
