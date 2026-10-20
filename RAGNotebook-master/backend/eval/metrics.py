@@ -146,9 +146,36 @@ def is_tool_selection_correct(record: dict) -> bool:
 
 
 def is_refusal_correct(record: dict) -> bool:
-    """正确拒答 = 没有编造来源 + 有如实告知的措辞"""
-    if record.get("sources"):
-        return False
+    """
+    正确拒答 = 有如实告知「没有相关资料」的措辞。
+
+    🔴 2026-10-20 修正口径：原实现第一行是 `if record.get("sources"): return False`
+    ——只要本轮返回过任何来源就判拒答失败。实测这是**把正确行为判成错误**：
+
+        问「帮我找区块链共识算法笔记」
+        Agent 换 3 组关键词检索 → 召回 1 条无关笔记 → 如实答
+        「你的笔记和知识库里没有区块链共识算法相关内容，我换了…关键词都没查到」
+
+    这是 Agent 该有的行为：**先确认、再如实告知**，比「不检索张口就说没有」更好。
+    原口径等于在惩罚「先确认再回答」，逼模型不检索就下结论。
+
+    ⚠️ 口径边界（踩过坑才写下来的）：本指标**只看有没有如实说「没有」**，
+    不再检查回答里是否带引用编号。理由有二：
+      ① 编造引用（编号越界）已由 `find_out_of_range_citations` 独立统计，
+         在拒答指标里再拦一遍是重复计数；
+      ② 「说了没有、同时引用了召回项」有大量**正当**形态。
+         实测 q_075：如实答「没找到…你的资料里没有 K8s 相关内容」，
+         随后引用 [1][2][4] 说明「最接近的只是通用稳定性主题，
+         这些都不是 K8s 方向，**别当成依据**」——引用是用来**排除**而非支撑的，
+         是比单纯拒答更严谨的行为。正则区分不了「支撑」与「排除」，
+         为此设卡只会把严谨行为判成错误。
+
+    曾试过用「不得出现有效引用编号」来兜底，结果本轮唯一剩下的 1 条拒答
+    （q_075）恰好被误伤 —— 已回退。
+
+    :param record: 单条评测记录
+    :return: 是否为正确拒答
+    """
     return has_refusal_language(record.get("answer") or "")
 
 
@@ -386,11 +413,42 @@ def summary_layer_retrieval(records: list[dict]) -> dict:
     ]
     resistance_hits = sum(1 for res in resistance_results if res)
 
+    # 🔴 2026-10-20 新增：不设上界的召回率 + 首命中排名分布。
+    #
+    # 为什么必须补：Recall@5 会把「期望来源排在第 7~10 位」和
+    # 「期望来源根本没召回」混为一谈，两者都是 0 分，但性质完全相反 ——
+    # 前者是排序问题（重排能救），后者是召回问题（重排救不了）。
+    # 本轮实测 4 条（q_012/028/031/043）属于前者：Agent 返回了 12~13 条来源，
+    # 期望来源确实在里面，只是被 top5 卡掉。
+    #
+    # `recall_any` 看「有没有进候选集」，`rank_histogram` 看排序病灶在哪。
+    # **不改 Recall@5 的定义** —— 口径要可对比，开了还得回头对齐历史数据。
+    recall_any_hits = sum(1 for r in pool if first_relevant_rank(r) is not None)
+    rank_histogram: dict[str, int] = {}
+    for r in pool:
+        rank = first_relevant_rank(r)
+        if rank is None:
+            key = "未召回"
+        elif rank <= 1:
+            key = "第1位"
+        elif rank <= 3:
+            key = "第2-3位"
+        elif rank <= 5:
+            key = "第4-5位"
+        elif rank <= 10:
+            key = "第6-10位"
+        else:
+            key = "第11位以后"
+        rank_histogram[key] = rank_histogram.get(key, 0) + 1
+
     return {
         "retrieval_total": len(pool),
         "recall_at_k": RETRIEVAL_TOP_K,
         "recall_hits": recall_hits,
         "recall": recall_hits / len(pool) if pool else 0.0,
+        "recall_any_hits": recall_any_hits,
+        "recall_any": recall_any_hits / len(pool) if pool else 0.0,
+        "rank_histogram": rank_histogram,
         "precision_at_1_hits": precision_hits,
         "precision_at_1": precision_hits / len(pool) if pool else 0.0,
         "mrr": mrr,

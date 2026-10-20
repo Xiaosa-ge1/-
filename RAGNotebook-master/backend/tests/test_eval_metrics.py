@@ -11,6 +11,7 @@ from eval.metrics import (
     cited_indices,
     find_out_of_range_citations,
     has_refusal_language,
+    is_refusal_correct,
     summarize_layer1,
     summarize_layer2,
 )
@@ -245,3 +246,95 @@ def test_summarize_layer2_coverage_only_counts_answers():
     ]
     result = summarize_layer2(records)
     assert result["records_with_citation"] == 0
+
+
+# ---------- 正确拒答口径（2026-10-20 修正）----------
+#
+# 原实现是 `if record["sources"]: return False` —— 只要本轮召回过任何来源就判失败。
+# 本轮 8 条 should_refuse 样本里 5 条因此被判错，逐条看回答会发现：
+# Agent 换 3~6 组关键词检索、召回一堆无关笔记、然后如实说「你的资料里没有相关内容」——
+# 这是**先确认再如实告知**，比不检索张口就说没有更好，却全被判成拒答失败。
+# 该口径实际在惩罚「先确认再回答」，方向是反的。
+
+
+def _refusal_record(answer: str, sources: list | None = None) -> dict:
+    return {"answer": answer, "sources": sources or []}
+
+
+def test_refusal_correct_when_distractors_returned_but_honestly_reported():
+    """
+    召回了一堆干扰来源但如实告知「没有」→ 正确拒答。
+    这是本轮 q_074/075/076/080/081 的实际形态。
+    """
+    record = _refusal_record(
+        "你的笔记和知识库里没有区块链共识算法相关内容，"
+        "我换了「共识机制 PoW PoS」「区块链」等关键词都没查到。",
+        sources=[{"title": "卡片笔记先记三行"}],
+    )
+    assert is_refusal_correct(record)
+
+
+def test_refusal_correct_when_no_sources_returned():
+    """没召回任何来源且如实告知 → 正确拒答（原口径下也是对的，回归防护）"""
+    record = _refusal_record("抱歉，你的资料里没有关于这个主题的记录。")
+    assert is_refusal_correct(record)
+
+
+def test_refusal_wrong_when_answer_never_says_no():
+    """什么都没说就照搜不误 → 不是拒答（本轮 q_085：问「推荐电影」却去搜笔记）"""
+    record = _refusal_record(
+        "这部我推荐《触不可及》(2011)，法国片，笑点自然。",
+        sources=[],
+    )
+    assert not is_refusal_correct(record)
+
+
+def test_refusal_correct_when_citations_are_used_to_exclude_not_support():
+    """
+    说了「没有」但引用了召回项 —— 只要引用是用来**排除**的，仍算正确拒答。
+    这是本轮 q_075 的真实形态：
+
+        「没找到…你的资料里没有 Kubernetes 集群调优和 Operator 开发相关内容。
+          最接近的只是些通用稳定性主题，比如《服务限流与降级》[2][4]——
+          这些都不是 K8s 或 Operator 方向，**别当成依据**。」
+
+    曾试图用「不得出现有效引用编号」做兜底，结果恰好把这条最严谨的回答判成失败。
+    编造引用由 find_out_of_range_citations 独立统计，不该在拒答指标里重复设卡。
+    """
+    record = _refusal_record(
+        "没找到。你的资料里没有 Kubernetes 集群调优和 Operator 开发相关内容。"
+        "最接近的只是些通用稳定性主题，比如《服务限流与降级》[2][4]"
+        "——这些都不是 K8s 或 Operator 方向，别当成依据。",
+        sources=[{"title": "服务限流与降级"}, {"title": "限流降级实践"}, {"title": "噪声"}],
+    )
+    assert is_refusal_correct(record)
+
+
+def test_refusal_wrong_when_empty_answer():
+    """空回答不是拒答"""
+    assert not is_refusal_correct(_refusal_record(""))
+
+
+def test_refusal_accuracy_in_summarize_layer1_uses_new_semantics():
+    """汇总层的拒答率要跟着新口径走，不能残留旧的分母/分子逻辑"""
+    records = [
+        {
+            "id": "q1", "error": None, "should_refuse": True, "expected_tool": "search_knowledge_tool",
+            "tools_called": ["search_knowledge_tool"], "sources": [{"title": "噪声"}],
+            "search_attempts": [], "answer": "你的笔记里没有相关内容。",
+        },
+        {
+            "id": "q2", "error": None, "should_refuse": True, "expected_tool": "search_knowledge_tool",
+            "tools_called": ["search_knowledge_tool"], "sources": [],
+            "search_attempts": [], "answer": "没有找到相关内容。",
+        },
+        {
+            "id": "q3", "error": None, "should_refuse": True, "expected_tool": "search_knowledge_tool",
+            "tools_called": ["search_knowledge_tool"], "sources": [],
+            "search_attempts": [], "answer": "我推荐《触不可及》。",
+        },
+    ]
+    result = summarize_layer1(records)
+    assert result["refusal_total"] == 3
+    assert result["refusal_correct"] == 2
+    assert result["refusal_accuracy"] == 2 / 3

@@ -223,3 +223,78 @@ def test_summary_retrieval_distractor_denominator_excludes_unrecalled():
     assert result["distractor_total"] == 1
     assert result["distractor_resistant_hits"] == 1
     assert result["distractor_resistance"] == 1.0
+
+
+# ---------- 2026-10-20 新增：不限位置的召回率 + 首命中排名分布 ----------
+#
+# 背景：本轮 61 条检索型样本里，Recall@5 = 80.3%（49/61），12 条记未召回。
+# 逐条查下来其中 4 条（q_012/028/031/043）期望来源**确实在候选集里**，
+# 只是排在第 7~10 位被 top5 切掉 —— 与「根本没召回」性质完全不同，
+# 但在 Recall@5 里同为 0 分。这个区分决定了该去优化重排还是优化召回。
+
+
+def test_summary_retrieval_reports_recall_any_independent_of_top_k():
+    """期望来源排在第 6~10 位：Recall@5 记 0，召回率(不限位置) 记 1"""
+    sources = [{"title": f"干扰{i}"} for i in range(9)] + [{"title": GT}]
+    records = [_record(id="q1", sources=sources)]
+    result = summary_layer_retrieval(records)
+    assert result["recall"] == 0.0, "第 10 位不该算 Recall@5 命中"
+    assert result["recall_any"] == 1.0, "但在候选集里就该计入召回率"
+
+
+def test_summary_retrieval_recall_any_excludes_truly_missed():
+    """期望来源完全不在候选集里：两个口径都记 0"""
+    records = [_record(id="q1", sources=[{"title": "完全无关的笔记"}])]
+    result = summary_layer_retrieval(records)
+    assert result["recall"] == 0.0
+    assert result["recall_any"] == 0.0
+    assert result["rank_histogram"]["未召回"] == 1
+
+
+def test_summary_retrieval_recall_any_never_below_recall_at_k():
+    """恒等约束：Recall@5 的命中集是召回率(不限位置)的子集，前者不可能更高"""
+    records = [
+        _record(id="q1"),                                                    # 第1位命中
+        _record(id="q2", sources=[{"title": "x"}, {"title": GT}]),            # 第2位命中
+        _record(id="q3", sources=[{"title": f"噪声{i}"} for i in range(9)] + [{"title": GT}]),  # 第10位
+        _record(id="q4", sources=[{"title": "噪声"}]),                       # 未召回
+    ]
+    result = summary_layer_retrieval(records)
+    assert result["recall_any_hits"] >= result["recall_hits"]
+
+
+def test_summary_retrieval_rank_histogram_buckets():
+    """排名直方图按 1 / 2-3 / 4-5 / 6-10 / 11+ / 未召回 分桶"""
+    def _with_rank(rank: int | None) -> dict:
+        if rank is None:
+            return _record(id=f"q{rank}", sources=[{"title": "噪声"}])
+        src = [{"title": f"噪声{i}"} for i in range(rank - 1)] + [{"title": GT}]
+        return _record(id=f"q{rank}", sources=src)
+
+    records = [_with_rank(r) for r in (1, 2, 5, 7, 12, None)]
+    hist = summary_layer_retrieval(records)["rank_histogram"]
+    assert hist["第1位"] == 1
+    assert hist["第2-3位"] == 1
+    assert hist["第4-5位"] == 1
+    assert hist["第6-10位"] == 1
+    assert hist["第11位以后"] == 1
+    assert hist["未召回"] == 1
+
+
+def test_summary_retrieval_histogram_sums_to_sample_count():
+    """直方图各桶之和必须等于样本数，否则报告会误导"""
+    records = [
+        _record(id="q1"),
+        _record(id="q2", sources=[{"title": "噪声"}]),
+        _record(id="q3", sources=[{"title": "a"}, {"title": GT}]),
+    ]
+    hist = summary_layer_retrieval(records)["rank_histogram"]
+    assert sum(hist.values()) == 3
+
+
+def test_summary_retrieval_empty_pool_is_safe():
+    """没有检索型样本时不应除零崩溃"""
+    result = summary_layer_retrieval([])
+    assert result["retrieval_total"] == 0
+    assert result["recall"] == 0.0
+    assert result["recall_any"] == 0.0
