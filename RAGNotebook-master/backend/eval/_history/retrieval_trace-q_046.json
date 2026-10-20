@@ -1,0 +1,600 @@
+{
+  "case": "q_046",
+  "gold_titles": [
+    "费曼学习法实践指南"
+  ],
+  "queries": [
+    {
+      "query": "准备分享 反复讲短 才敢发",
+      "layers": {
+        "kb_vector": {
+          "recall_k": 20,
+          "returned": 20,
+          "gold_present": true,
+          "gold_rank": 1,
+          "gold_score": 0.9986,
+          "top5": [
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "卡片笔记法（Zettelkasten）操作手册"
+          ],
+          "all": [
+            {
+              "title": "费曼学习法实践指南",
+              "score": 0.9986,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_5"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0006,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_3"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0271,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.036,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_9"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.0381,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0523,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_4"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.1511,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_0"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1626,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_8"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.1714,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_4"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.1729,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_2"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.1898,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1908,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_0"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2032,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_2"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.2087,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_3"
+            },
+            {
+              "title": "数据埋点规范与漏斗分析指标定义",
+              "score": 1.2097,
+              "chunk_id": "c_6c499f07ab6061f8935c64252cc42664_4"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.221,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_9"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.2241,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_6"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2339,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_7"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.2405,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_1"
+            },
+            {
+              "title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
+              "score": 1.2405,
+              "chunk_id": "c_ba1425594691945d7da2b05744cd0142_1"
+            }
+          ]
+        },
+        "note_vector": {
+          "returned": 13,
+          "gold_present": false,
+          "top5": [
+            "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+            "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+            "五月预算与睡眠：工作记忆缓存、读书复盘",
+            "2024-08-03 技术阅读周记：那些意思撞车的词",
+            "跟老王聊完：复述检验比划线有用"
+          ]
+        },
+        "bm25_note": {
+          "enabled": false
+        },
+        "unified_after_rerank": {
+          "returned": 5,
+          "gold_present": false,
+          "gold_rank": null,
+          "titles": [
+            "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+            "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+            "跟老王聊完：复述检验比划线有用",
+            "《思考，快与慢》读到一半：系统1太爱抄近路",
+            "用户访谈与需求挖掘：别把抱怨当成需求"
+          ],
+          "elapsed_s": 4.66
+        }
+      }
+    },
+    {
+      "query": "分享 讲给外行听 压缩成短句 发布前",
+      "layers": {
+        "kb_vector": {
+          "recall_k": 20,
+          "returned": 20,
+          "gold_present": true,
+          "gold_rank": 1,
+          "gold_score": 0.8781,
+          "top5": [
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "卡片笔记法（Zettelkasten）操作手册"
+          ],
+          "all": [
+            {
+              "title": "费曼学习法实践指南",
+              "score": 0.8781,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_3"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0054,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0098,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_5"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0536,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_0"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.0816,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0946,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_9"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0951,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_4"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1577,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_8"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.161,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_2"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.1813,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_4"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.2288,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_6"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.2296,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_1"
+            },
+            {
+              "title": "数据埋点规范与漏斗分析指标定义",
+              "score": 1.2311,
+              "chunk_id": "c_6c499f07ab6061f8935c64252cc42664_11"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2438,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_7"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.2473,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_5"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.248,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_0"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2586,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_2"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.2613,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_8"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.2656,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_4"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.2687,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_0"
+            }
+          ]
+        },
+        "note_vector": {
+          "returned": 13,
+          "gold_present": false,
+          "top5": [
+            "2024-08-03 技术阅读周记：那些意思撞车的词",
+            "跟老王聊完：复述检验比划线有用",
+            "《思考，快与慢》读到一半：系统1太爱抄近路",
+            "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+            "2025-01-05 项目排期与待办队列管理周记（含读书复盘）"
+          ]
+        },
+        "bm25_note": {
+          "enabled": false
+        },
+        "unified_after_rerank": {
+          "returned": 5,
+          "gold_present": false,
+          "gold_rank": null,
+          "titles": [
+            "《思考，快与慢》读到一半：系统1太爱抄近路",
+            "睡眠曲线：把精力当预算管",
+            "跟老王聊完：复述检验比划线有用",
+            "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+            "读《思考，快与慢》：系统一和系统二的日常应用"
+          ],
+          "elapsed_s": 1.17
+        }
+      }
+    },
+    {
+      "query": "内部分享 准备稿子 反复修改 简化",
+      "layers": {
+        "kb_vector": {
+          "recall_k": 20,
+          "returned": 20,
+          "gold_present": true,
+          "gold_rank": 1,
+          "gold_score": 0.9948,
+          "top5": [
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "卡片笔记法（Zettelkasten）操作手册",
+            "费曼学习法实践指南"
+          ],
+          "all": [
+            {
+              "title": "费曼学习法实践指南",
+              "score": 0.9948,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_3"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0077,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_5"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.0591,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_9"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.072,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1093,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_1"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.1546,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_2"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1671,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_2"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.1689,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_6"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1858,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_8"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.1927,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_0"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.1967,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_3"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1972,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_4"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.2261,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_4"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2493,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_7"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.2496,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_9"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.2538,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_7"
+            },
+            {
+              "title": "线上故障复盘的标准流程（Postmortem 模板）",
+              "score": 1.2798,
+              "chunk_id": "c_8d9f227d64c08e038fd3a831829968c2_0"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2803,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_6"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2845,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_0"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.2923,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_2"
+            }
+          ]
+        },
+        "note_vector": {
+          "returned": 12,
+          "gold_present": false,
+          "top5": [
+            "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+            "用户访谈与需求挖掘：别把抱怨当成需求",
+            "读《非暴力沟通》：把指责翻译成需求",
+            "家庭收纳与断舍离实践：从满到空的三个月",
+            "读《思考，快与慢》：系统一和系统二的日常应用"
+          ]
+        },
+        "bm25_note": {
+          "enabled": false
+        },
+        "unified_after_rerank": {
+          "returned": 5,
+          "gold_present": false,
+          "gold_rank": null,
+          "titles": [
+            "五月预算与睡眠：工作记忆缓存、读书复盘",
+            "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+            "读《非暴力沟通》：把指责翻译成需求",
+            "用户访谈与需求挖掘：别把抱怨当成需求",
+            "卡片笔记先记三行"
+          ],
+          "elapsed_s": 1.06
+        }
+      }
+    },
+    {
+      "query": "老王 听懂 讲短 一页 版本",
+      "layers": {
+        "kb_vector": {
+          "recall_k": 20,
+          "returned": 20,
+          "gold_present": true,
+          "gold_rank": 1,
+          "gold_score": 1.1925,
+          "top5": [
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南",
+            "费曼学习法实践指南"
+          ],
+          "all": [
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.1925,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_5"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2012,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_4"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2531,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_3"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2543,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_0"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.2862,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_1"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.3096,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_1"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.3254,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_9"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.3552,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_1"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.3564,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_4"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.3803,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_2"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.3864,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_6"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.3922,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_2"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.4026,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_6"
+            },
+            {
+              "title": "费曼学习法实践指南",
+              "score": 1.4101,
+              "chunk_id": "c_da5af30060cb279174a11a9de5c3c34c_8"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.4111,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_0"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.4145,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_8"
+            },
+            {
+              "title": "卡片笔记法（Zettelkasten）操作手册",
+              "score": 1.4199,
+              "chunk_id": "c_7e7e610abc78b8ef7355ece59f82e7b9_0"
+            },
+            {
+              "title": "数据埋点规范与漏斗分析指标定义",
+              "score": 1.4204,
+              "chunk_id": "c_6c499f07ab6061f8935c64252cc42664_8"
+            },
+            {
+              "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+              "score": 1.4206,
+              "chunk_id": "c_d76b71e3250e2ca3d7af71f3fab281be_10"
+            },
+            {
+              "title": "《思考，快与慢》核心概念梳理",
+              "score": 1.4287,
+              "chunk_id": "c_608e029fbf1117c3b1944794cdc053e9_0"
+            }
+          ]
+        },
+        "note_vector": {
+          "returned": 11,
+          "gold_present": false,
+          "top5": [
+            "跟老王聊完：复述检验比划线有用",
+            "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+            "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+            "《思考，快与慢》读到一半：系统1太爱抄近路",
+            "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来"
+          ]
+        },
+        "bm25_note": {
+          "enabled": false
+        },
+        "unified_after_rerank": {
+          "returned": 5,
+          "gold_present": false,
+          "gold_rank": null,
+          "titles": [
+            "跟老王聊完：复述检验比划线有用",
+            "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+            "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+            "《卡片笔记》第二次读：把想法变成可检索的东西",
+            "2024-12-20 季度OKR复盘与下季度目标（个人版）"
+          ],
+          "elapsed_s": 0.76
+        }
+      }
+    }
+  ]
+}

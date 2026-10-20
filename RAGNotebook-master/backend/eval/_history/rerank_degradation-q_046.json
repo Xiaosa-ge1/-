@@ -1,0 +1,685 @@
+{
+  "case": "q_046",
+  "query": "准备分享 反复讲短 才敢发",
+  "gold_titles": [
+    "费曼学习法实践指南"
+  ],
+  "ceiling": 1.1,
+  "distances": {
+    "note_min": 0.8613638877868652,
+    "note_max": 1.0232899188995361,
+    "kb_min": 0.9985604286193848,
+    "kb_max": 1.2404756546020508
+  },
+  "final": [
+    "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+    "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+    "跟老王聊完：复述检验比划线有用",
+    "《思考，快与慢》读到一半：系统1太爱抄近路",
+    "用户访谈与需求挖掘：别把抱怨当成需求"
+  ],
+  "note_raw": [
+    {
+      "title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "distance": 0.8613638877868652
+    },
+    {
+      "title": "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "distance": 0.8682069778442383
+    },
+    {
+      "title": "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "distance": 0.8741082549095154
+    },
+    {
+      "title": "2024-08-03 技术阅读周记：那些意思撞车的词",
+      "distance": 0.8760799169540405
+    },
+    {
+      "title": "跟老王聊完：复述检验比划线有用",
+      "distance": 0.882000207901001
+    },
+    {
+      "title": "读《非暴力沟通》：把指责翻译成需求",
+      "distance": 0.8847631216049194
+    },
+    {
+      "title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "distance": 0.8932231068611145
+    },
+    {
+      "title": "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+      "distance": 0.8956341743469238
+    },
+    {
+      "title": "5/31 月末收口：骑行装备、预算、睡眠",
+      "distance": 0.9107980728149414
+    },
+    {
+      "title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "distance": 0.9148248434066772
+    },
+    {
+      "title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+      "distance": 0.9228301644325256
+    },
+    {
+      "title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "distance": 0.923618733882904
+    },
+    {
+      "title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "distance": 0.9268726110458374
+    },
+    {
+      "title": "用户访谈与需求挖掘：别把抱怨当成需求",
+      "distance": 0.9294565916061401
+    },
+    {
+      "title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "distance": 0.9299430847167969
+    },
+    {
+      "title": "睡眠曲线：把精力当预算管",
+      "distance": 0.9444169402122498
+    },
+    {
+      "title": "读《思考，快与慢》：系统一和系统二的日常应用",
+      "distance": 0.9624017477035522
+    },
+    {
+      "title": "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "distance": 0.9897631406784058
+    },
+    {
+      "title": "周末100骑行记录：滨江绿道与装备清单",
+      "distance": 1.0037391185760498
+    },
+    {
+      "title": "下单超时联合复盘笔记",
+      "distance": 1.0232899188995361
+    }
+  ],
+  "kb_raw": [
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 0.9985604286193848
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.000570297241211
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.027148962020874
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.0360217094421387
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "distance": 1.0381035804748535
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.0522814989089966
+    },
+    {
+      "title": "线上故障复盘的标准流程（Postmortem 模板）.md",
+      "distance": 1.1511425971984863
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.1625735759735107
+    },
+    {
+      "title": "《思考，快与慢》核心概念梳理.md",
+      "distance": 1.1713674068450928
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "distance": 1.1728624105453491
+    },
+    {
+      "title": "《思考，快与慢》核心概念梳理.md",
+      "distance": 1.1897978782653809
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.1908023357391357
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.2032368183135986
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "distance": 1.208667278289795
+    },
+    {
+      "title": "数据埋点规范与漏斗分析指标定义.md",
+      "distance": 1.2097328901290894
+    },
+    {
+      "title": "线上故障复盘的标准流程（Postmortem 模板）.md",
+      "distance": 1.2209628820419312
+    },
+    {
+      "title": "线上故障复盘的标准流程（Postmortem 模板）.md",
+      "distance": 1.2240574359893799
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "distance": 1.2339136600494385
+    },
+    {
+      "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+      "distance": 1.2404735088348389
+    },
+    {
+      "title": "HTTP 缓存机制详解：Cache-Control 与 ETag.md",
+      "distance": 1.2404756546020508
+    }
+  ],
+  "pool": [
+    {
+      "title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4258,
+      "snippet_len": 81,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4212,
+      "snippet_len": 111,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4173,
+      "snippet_len": 129,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "2024-08-03 技术阅读周记：那些意思撞车的词",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4159,
+      "snippet_len": 125,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "跟老王聊完：复述检验比划线有用",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.412,
+      "snippet_len": 113,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "读《非暴力沟通》：把指责翻译成需求",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4102,
+      "snippet_len": 18,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4045,
+      "snippet_len": 145,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.4029,
+      "snippet_len": 203,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "5/31 月末收口：骑行装备、预算、睡眠",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3928,
+      "snippet_len": 97,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3901,
+      "snippet_len": 142,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3848,
+      "snippet_len": 131,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3843,
+      "snippet_len": 44,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3821,
+      "snippet_len": 203,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "用户访谈与需求挖掘：别把抱怨当成需求",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3804,
+      "snippet_len": 157,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.38,
+      "snippet_len": 89,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "睡眠曲线：把精力当预算管",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3704,
+      "snippet_len": 79,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "读《思考，快与慢》：系统一和系统二的日常应用",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3584,
+      "snippet_len": 141,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3402,
+      "snippet_len": 119,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.3343,
+      "snippet_len": 107,
+      "rerank_text_len": 0,
+      "is_gold": true
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.333,
+      "snippet_len": 131,
+      "rerank_text_len": 0,
+      "is_gold": true
+    },
+    {
+      "title": "周末100骑行记录：滨江绿道与装备清单",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3308,
+      "snippet_len": 68,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "下单超时联合复盘笔记",
+      "source_type": "note",
+      "distance": null,
+      "similarity": 0.3178,
+      "snippet_len": 120,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.3152,
+      "snippet_len": 100,
+      "rerank_text_len": 0,
+      "is_gold": true
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.3093,
+      "snippet_len": 81,
+      "rerank_text_len": 0,
+      "is_gold": true
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.3079,
+      "snippet_len": 95,
+      "rerank_text_len": 0,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "source_type": "knowledge_base",
+      "distance": null,
+      "similarity": 0.2985,
+      "snippet_len": 118,
+      "rerank_text_len": 0,
+      "is_gold": true
+    }
+  ],
+  "pre_rerank_order": [
+    {
+      "title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "similarity": 0.4258,
+      "is_gold": false
+    },
+    {
+      "title": "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "similarity": 0.4212,
+      "is_gold": false
+    },
+    {
+      "title": "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "similarity": 0.4173,
+      "is_gold": false
+    },
+    {
+      "title": "2024-08-03 技术阅读周记：那些意思撞车的词",
+      "similarity": 0.4159,
+      "is_gold": false
+    },
+    {
+      "title": "跟老王聊完：复述检验比划线有用",
+      "similarity": 0.412,
+      "is_gold": false
+    },
+    {
+      "title": "读《非暴力沟通》：把指责翻译成需求",
+      "similarity": 0.4102,
+      "is_gold": false
+    },
+    {
+      "title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "similarity": 0.4045,
+      "is_gold": false
+    },
+    {
+      "title": "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+      "similarity": 0.4029,
+      "is_gold": false
+    },
+    {
+      "title": "5/31 月末收口：骑行装备、预算、睡眠",
+      "similarity": 0.3928,
+      "is_gold": false
+    },
+    {
+      "title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "similarity": 0.3901,
+      "is_gold": false
+    },
+    {
+      "title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+      "similarity": 0.3848,
+      "is_gold": false
+    },
+    {
+      "title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "similarity": 0.3843,
+      "is_gold": false
+    },
+    {
+      "title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "similarity": 0.3821,
+      "is_gold": false
+    },
+    {
+      "title": "用户访谈与需求挖掘：别把抱怨当成需求",
+      "similarity": 0.3804,
+      "is_gold": false
+    },
+    {
+      "title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "similarity": 0.38,
+      "is_gold": false
+    },
+    {
+      "title": "睡眠曲线：把精力当预算管",
+      "similarity": 0.3704,
+      "is_gold": false
+    },
+    {
+      "title": "读《思考，快与慢》：系统一和系统二的日常应用",
+      "similarity": 0.3584,
+      "is_gold": false
+    },
+    {
+      "title": "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "similarity": 0.3402,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "similarity": 0.3343,
+      "is_gold": true
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "similarity": 0.333,
+      "is_gold": true
+    },
+    {
+      "title": "周末100骑行记录：滨江绿道与装备清单",
+      "similarity": 0.3308,
+      "is_gold": false
+    },
+    {
+      "title": "下单超时联合复盘笔记",
+      "similarity": 0.3178,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "similarity": 0.3152,
+      "is_gold": true
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "similarity": 0.3093,
+      "is_gold": true
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "similarity": 0.3079,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "similarity": 0.2985,
+      "is_gold": true
+    }
+  ],
+  "post_rerank": [
+    {
+      "title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "rerank_score": 0.0039,
+      "is_gold": false
+    },
+    {
+      "title": "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+      "rerank_score": 0.0026,
+      "is_gold": false
+    },
+    {
+      "title": "跟老王聊完：复述检验比划线有用",
+      "rerank_score": 0.0022,
+      "is_gold": false
+    },
+    {
+      "title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+      "rerank_score": 0.0015,
+      "is_gold": false
+    },
+    {
+      "title": "用户访谈与需求挖掘：别把抱怨当成需求",
+      "rerank_score": 0.0012,
+      "is_gold": false
+    },
+    {
+      "title": "读《思考，快与慢》：系统一和系统二的日常应用",
+      "rerank_score": 0.0011,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "rerank_score": 0.0008,
+      "is_gold": true
+    },
+    {
+      "title": "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "rerank_score": 0.0007,
+      "is_gold": false
+    },
+    {
+      "title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "rerank_score": 0.0006,
+      "is_gold": false
+    },
+    {
+      "title": "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "rerank_score": 0.0006,
+      "is_gold": false
+    },
+    {
+      "title": "5/31 月末收口：骑行装备、预算、睡眠",
+      "rerank_score": 0.0005,
+      "is_gold": false
+    },
+    {
+      "title": "下单超时联合复盘笔记",
+      "rerank_score": 0.0005,
+      "is_gold": false
+    },
+    {
+      "title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "rerank_score": 0.0004,
+      "is_gold": false
+    },
+    {
+      "title": "读《非暴力沟通》：把指责翻译成需求",
+      "rerank_score": 0.0003,
+      "is_gold": false
+    },
+    {
+      "title": "睡眠曲线：把精力当预算管",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "rerank_score": 0.0002,
+      "is_gold": true
+    },
+    {
+      "title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "2024-08-03 技术阅读周记：那些意思撞车的词",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "rerank_score": 0.0002,
+      "is_gold": true
+    },
+    {
+      "title": "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "周末100骑行记录：滨江绿道与装备清单",
+      "rerank_score": 0.0002,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "rerank_score": 0.0002,
+      "is_gold": true
+    },
+    {
+      "title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "rerank_score": 0.0001,
+      "is_gold": false
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册.md",
+      "rerank_score": 0.0001,
+      "is_gold": false
+    },
+    {
+      "title": "费曼学习法实践指南.md",
+      "rerank_score": 0.0001,
+      "is_gold": true
+    }
+  ]
+}

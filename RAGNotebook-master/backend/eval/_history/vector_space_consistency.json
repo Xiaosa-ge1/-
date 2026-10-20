@@ -1,0 +1,28 @@
+{
+  "query": "准备分享 反复讲短 才敢发",
+  "query_norm": 1.0,
+  "kb": {
+    "n": 60,
+    "norm_mean": 1.0,
+    "norm_min": 1.0,
+    "norm_max": 1.0,
+    "l2_mean": 1.1517,
+    "cos_mean": 0.3341,
+    "cos_max": 0.5007,
+    "l2_after_normalize_mean": 1.1517,
+    "l2_after_normalize_max": 1.3167,
+    "passes_ceiling_after_norm": 14
+  },
+  "note": {
+    "n": 60,
+    "norm_mean": 1.0,
+    "norm_min": 1.0,
+    "norm_max": 1.0,
+    "l2_mean": 1.0648,
+    "cos_mean": 0.4322,
+    "cos_max": 0.5255,
+    "l2_after_normalize_mean": 1.0648,
+    "l2_after_normalize_max": 1.1667,
+    "passes_ceiling_after_norm": 51
+  }
+}
