@@ -1,6 +1,7 @@
 """
-Layer 2 裁判：判断引用是否真的被来源支撑
+评测裁判：Layer 2 引用支撑判定 + Layer 4 要点覆盖度判定
 
+**Layer 2（引用支撑）**：判断引用是否真的被来源支撑。
 自动指标只能抓「编号越界」这种硬幻觉，抓不到**软幻觉**：
 编号合法、但来源内容根本不支持那句话。这类只能靠裁判判断。
 
@@ -19,6 +20,20 @@ Layer 2 裁判：判断引用是否真的被来源支撑
 被测模型在阿里云百炼、裁判在 SiliconFlow，异源性依然成立。
 换服务商时务必实测三件事：① `/v1/models` 里有这个 id；② `response_format` json_mode 可用；
 ③ 单条耗时（决定 `JUDGE_CALL_TIMEOUT_SECONDS` 是否还够）。
+
+---
+
+**Layer 4（要点覆盖）**：判断回答有没有答到标准来源里的要点（`build_coverage_prompt` 起）。
+
+🔴 **两层问法相反，混用会直接把指标测歪**：
+| | Layer 2 引用支撑 | Layer 4 要点覆盖 |
+|---|---|---|
+| 方向 | 保守（宁严勿松） | 宽松（宁松勿严） |
+| 同义改写 | 削弱「有出处」 | **算命中** |
+| 答到但说错 | 判 unsupported | 仍算 covered（错属Layer 3） |
+
+把 Layer 4 的宽松口径套到 Layer 2（或反过来），会让两层的数字同时失真
+且方向相反，很难事后分辨。
 """
 
 import asyncio
@@ -269,6 +284,146 @@ async def judge_citations(
     except Exception as e:
         logger.error(f"【裁判】调用失败: {e}")
         return None
+
+
+def build_coverage_prompt(query: str, answer: str, key_points: list[dict]) -> str:
+    """
+    构造 Layer 4 要点覆盖度的裁判 prompt
+
+    🔴 **与 Layer 2 引用判定是两种不同的问法，不能混用**：
+    - Layer 2 问「这句话有没有出处」 → 是**保守**问题（宁严勿松）
+    - Layer 4 问「这个要点答到了没有」 → 是**宽松**问题（宁松勿严）
+
+    两者对「同义改写」的处理必须相反：Layer 2 里改写会削弱「有出处」，
+    Layer 4 里改写**必须算命中**（用户用自己的话讲对了几件事，
+    就是答到了点；要求逐字一致是评测而非能力）。
+
+    🔴 **不把`evidence` 送进 prompt**（自检实测发现的诱导）：
+    提炼出来的 evidence 往往与 `point` 几乎一字不差，裁判看到「参考原文」
+    就会转向字面比对，与「同义改写算命中」这条指令直接打架 ——
+    两道互相矛盾的指令会产出噪声判定。evidence 只用于入库前的幻觉校验，
+    判定阶段一律不给裁判看。
+
+    ⚠️ **只判覆盖、不判正确**。一条要点被答到但说错了，Layer 4 记 1覆盖
+    （那是 Layer 3 的职责）。两层分开看，才能定位「召回对了但答错了」
+    还是「压根没召回到」。
+
+    :param key_points: 要点列表，每项含 `point`（要判定的话）
+                       与 `evidence`（**只作参考**，帮助裁判理解要点含义）
+    :return: prompt 文本
+    """
+    points_block = "\n".join(
+        f"{i}. 要点：{kp['point']}"
+        for i, kp in enumerate(key_points, 1)
+    )
+    return f"""你在判定一份回答的完整程度。逐条判断下面每个「要点」是否被回答覆盖。
+
+判定标准（按宽松口径，宁松勿严）：
+- 回答里用**自己的话**表达了要点的意思 → 算 covered
+- 回答里有等价说法、同义改写、或更具体/更概括的表述 → 算 covered
+- 回答只沾边但没说到这个要点本身（如只说了话题、没说结论）→ 算 missed
+- 回答完全没提这个方向 → 算 missed
+- 回答**先说「资料里没有记录这件事」但随后补充了相关内容** →
+  只要补充部分覆盖了要点，就算 covered。开头的能力说明不是答案的一部分。
+
+⚠️ 只判断「答没答到」，**不判断答得对不对**。
+一条要点被提到但细节说错了，这里依然算 covered（准确性是另一层的职责）。
+
+⚠️ **不要要求逐字一致**。用户用自己的话讲对了几件事，就是答到了点；
+拿字面重合当标准会把「说得更好」误判成「没答到」。
+
+【用户问题】
+{query}
+
+【回答】
+{answer}
+
+【要点清单】
+{points_block}
+
+请只输出 JSON，不要任何其他文字：
+{{"covered": [被覆盖的要点编号], "missed": [未覆盖的要点编号]}}"""
+
+
+def parse_coverage_result(text: str) -> dict | None:
+    """
+    解析 Layer 4 裁判输出，结构与 `parse_judge_result` 同构
+
+    :return: {"covered", "missed"}；解析失败返回 None
+    """
+    if not text:
+        return None
+
+    match = JUDGE_JSON_PATTERN.search(text)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    return {
+        key: sorted(int(x) for x in data.get(key) or []
+                    if isinstance(x, (int, str)) and str(x).isdigit())
+        for key in ("covered", "missed")
+    }
+
+
+def align_coverage(result: dict, total: int) -> dict:
+    """
+    把覆盖度判定对齐到要点全集（防虚增 / 防漏判）
+
+    规则与 `align_judgement` 一致：
+    - 越界编号丢弃
+    - 同时出现在两边的算 covered
+    - **漏判的一律算 missed** —— 未被证明覆盖就不算覆盖
+
+    :param result: parse_coverage_result 的产物
+    :param total: 要点总数
+    """
+    valid = set(range(1, total + 1))
+    covered = {i for i in result.get("covered") or [] if i in valid}
+    missed = {i for i in result.get("missed") or [] if i in valid}
+    missed -= covered
+    missed |= {i for i in valid if i not in (covered | missed)}
+    return {"covered": sorted(covered), "missed": sorted(missed)}
+
+
+async def judge_coverage(model, query: str, answer: str, key_points: list[dict]) -> dict | None:
+    """
+    判定一份回答覆盖了多少要点（Layer 4）
+
+    :param key_points: 要点列表（`eval/key_points.py` 提炼）
+    :return: {"covered", "missed", "coverage_rate"}；调用或解析失败返回 None
+    """
+    from app.core.logger_handler import logger
+
+    if not key_points:
+        return {"covered": [], "missed": [], "coverage_rate": 0.0}
+
+    try:
+        prompt = build_coverage_prompt(query, answer, key_points)
+        response = await asyncio.wait_for(
+            model.ainvoke(prompt), timeout=JUDGE_CALL_TIMEOUT_SECONDS
+        )
+        text = response.content if hasattr(response, "content") else str(response)
+        result = parse_coverage_result(text)
+        if result is None:
+            logger.warning(f"【覆盖度裁判】解析失败，原始输出: {text[:200]}")
+            return None
+        aligned = align_coverage(result, len(key_points))
+    except TimeoutError:
+        logger.error(
+            f"【覆盖度裁判】调用超时（>{JUDGE_CALL_TIMEOUT_SECONDS:.0f}s），跳过该条"
+        )
+        return None
+    except Exception as e:
+        logger.error(f"【覆盖度裁判】调用失败: {e}")
+        return None
+
+    return aligned | {"coverage_rate": len(aligned["covered"]) / len(key_points)}
 
 
 def summarize_judgement(judgements: list[dict | None]) -> dict:

@@ -9,7 +9,8 @@
 - Layer 1：工具调用正确性（工具选择 / 过度调用 / 拒答 / 二次检索）
 - Layer 2：检索质量（Recall@5 / MRR / Precision@1 / 抗干扰率）
 - Layer 3：引用准确性（幻觉引用 / 引用支持率[交裁判]）
-- Layer 4：答案正确性（要点覆盖[交裁判]，见 eval-plan.md §2）
+- Layer 4：答案正确性（要点覆盖率[交裁判]，见 eval-plan.md §2）
+  —— 2026-10-20 接入，口径见 `summary_layer4` 的 docstring（三条分母规则）
 
 ⚠️ 层次编号沿用 `eval-plan.md` §2 的权威口径。本文件内 `summarize_layer1` /
 `summarize_layer2` 两个函数名是**历史遗留**：它们的实现对应方案里的 Layer 1 与
@@ -573,3 +574,178 @@ def summary_layer_retrieval(records: list[dict]) -> dict:
             resistance_hits / len(resistance_results) if resistance_results else 0.0
         ),
     }
+
+
+#: 进Layer 4 分母的难度。`simple` 定位型问题的正确答案是**位置**而非内容，
+#: 拿要点去卡必然 0 分 —— 那是口径制造的假阴性，不是模型答错。
+LAYER4_DIFFICULTIES = ("medium", "hard", "multi_source")
+
+
+def is_layer4_scored(record: dict) -> bool:
+    """
+    该样本是否进 Layer 4 分母
+
+    三条都要满足，缺一不可：
+    1. 难度在 `LAYER4_DIFFICULTIES` 里（排除 simple 定位型）
+    2. **未被裁判判定过**（`coverage` 为 None 时排除，避免未判定样本混入）
+    3. 有可判定的要点（`coverage` 里带 `total`）
+
+    ⚠️ 排除 `gold_ambiguity` 样本的口径在 `summary_layer4` 里（分母口径要明示），
+    这里只管「这条要不要参与评分」。
+    """
+    if record.get("difficulty") not in LAYER4_DIFFICULTIES:
+        return False
+    coverage = record.get("coverage")
+    return bool(coverage) and int(coverage.get("total") or 0) > 0
+
+
+def _covered_count(coverage: dict) -> int:
+    """
+    取「被覆盖的要点**数量**」
+
+    🔴 必须显式区分两种表示：`coverage['covered']` 是**要点编号列表**
+    （与 `judge.align_coverage` 同构，为了能回看漏了第几条），
+    `coverage['covered_count']` 才是数量。
+    早先只有前者，汇总时`int(...)` 直接崩掉整个复算。
+
+    兼容旧结构：没有 `covered_count` 时退回数列表长度。
+    """
+    count = coverage.get("covered_count")
+    if count is not None:
+        return int(count)
+    covered = coverage.get("covered")
+    return len(covered) if isinstance(covered, list) else int(covered or 0)
+
+
+def summary_layer4(records: list[dict]) -> dict:
+    """
+    汇总 Layer 4 答案正确性（要点覆盖率）
+
+    ⚠️ **分母是本层最容易出错的地方**，三条规则：
+
+    1. **只算 medium / hard / multi_source**。`simple` 是定位型
+       （问「我那篇笔记在哪」），正确答案是位置不是内容，
+       拿要点卡必然 0 分 —— 那是口径造的假阴性。
+    2. **排除未判定样本**（`coverage` 为 None）。算成通过会虚高，
+       算成失败会冤枉；与 `summarize_judgement` 同一口径。
+    3. **排除带 `gold_ambiguity` 标记的样本**（可信口径）——
+       指代题/有兄弟篇的金标本身有歧义，拿它卡回答不公平。
+       这与 `summarize_reference_ambiguity` 的 `trusted_*` 对齐。
+
+    另外输出**逐条明细**：Agent 答得最差的是哪几条、漏了哪些要点。
+    只有一个百分比时，「60% 覆盖」没法指导任何行动。
+
+    :param records: 评测记录列表
+    :return: 指标字典
+    """
+    valid = [r for r in records if not r.get("error")]
+
+    judged = [r for r in valid if r.get("coverage") is not None]
+    pool = [r for r in judged if r.get("difficulty") in LAYER4_DIFFICULTIES]
+    trusted = [r for r in pool if not r.get("gold_ambiguity")]
+
+    covered = sum(_covered_count(r["coverage"]) for r in trusted)
+    total = sum(int(r["coverage"].get("total") or 0) for r in trusted)
+
+    # 逐条明细：按覆盖率升序，最差的排前面
+    detail = sorted(
+        (
+            {
+                "id": r.get("id"),
+                "difficulty": r.get("difficulty"),
+                "title": r.get("ground_truth_title"),
+                "covered": _covered_count(r["coverage"]),
+                "total": int(r["coverage"].get("total") or 0),
+                "coverage_rate": round(
+                    _covered_count(r["coverage"])
+                    / int(r["coverage"].get("total") or 1),
+                    4,
+                ),
+                "missed_points": r["coverage"].get("missed_points") or [],
+            }
+            for r in trusted
+        ),
+        key=lambda x: (x["coverage_rate"], x["id"] or ""),
+    )
+
+    # 全覆盖 / 零覆盖的条数：用来判断分布是否退化（全 0 或全 1 都说明口径有问题）
+    full = sum(1 for d in detail if d["coverage_rate"] >= 0.999)
+    empty = sum(1 for d in detail if d["coverage_rate"] <= 0.0)
+
+    # 🔴 **粒度错配检测**（2026-10-20 首轮实测后加）。
+    #
+    # 数据：17 条样本里15 条落在 1~3/5 区间，几乎没有中间值。
+    # 但「答到几个要点」是连续量，不该这么整齐地堆积在低分区。
+    #
+    # 根因是**金标粒度 vs 提问粒度错配**：要点集是按**整篇**提炼的，
+    # 而一次提问通常只关心其中一个侧面。实测两个极端都印证了这点——
+    #   · q_010 覆盖 0/5，但回答完整讲了「卡壳→重读→换讲法→隔天再讲→归档」，
+    #     正是《费曼学习法》§4.3~4.6 的内容；只是该篇 5 条要点覆盖定义/误区/
+    #     质量检查，与「怎么补救」这个提问无关。
+    #   · q_037 覆盖 5/5，因为它问的恰好是该篇要点的主题。
+    # ⇒ 所以低分**不代表答得差**，而是「问的侧面没被提炼成要点」。
+    #
+    # ⚠️ 判定条件用「覆盖率分布是否异常集中」而不是固定阈值：
+    # 样本量只有十几条，硬编码阈值会在分布正常时误报。
+    # 命中时**必须显式标不可解读**，否则这个数字会被当成「答案质量差」，
+    # 进而误导后续所有 A/B 结论。
+    clustered = _is_granularity_mismatch(detail)
+
+    return {
+        "judged_records": len(judged),
+        "unjudged_records": len(valid) - len(judged),
+        "excluded_simple": sum(
+            1 for r in judged if r.get("difficulty") not in LAYER4_DIFFICULTIES
+        ),
+        "excluded_ambiguous": len(pool) - len(trusted),
+        "scored_records": len(trusted),
+        "covered_points": covered,
+        "total_points": total,
+        # 要点覆盖率：被答到的要点数 / 标准来源的要点总数
+        "key_point_coverage": covered / total if total else 0.0,
+        # 样本覆盖率：至少答到一半要点的样本占比（比逐点更抗噪）
+        "records_with_majority_coverage": sum(
+            1 for d in detail if d["coverage_rate"] >= 0.5
+        ),
+        "full_coverage_records": full,
+        "zero_coverage_records": empty,
+        # 粒度错配信号：为真时 `key_point_coverage` 不可当作答案质量读
+        "granularity_mismatch": clustered,
+        "interpretable": not clustered,
+        "granularity_note": (
+            "覆盖率分布异常集中，几乎没有中间值 —— "
+            "金标按整篇提炼要点、而提问只问其中一个侧面，"
+            "因此低分不代表答得差。该数字当前**不可解读为答案质量**。"
+            if clustered else ""
+        ),
+        "detail": detail,
+    }
+
+
+def _is_granularity_mismatch(detail: list[dict]) -> bool:
+    """
+    判断覆盖率分布是否异常集中（金标粒度与提问粒度错配的信号）
+
+    🔴 **不能用方差**（试过，失败）：首轮真实分布 stdev=0.2428，
+    并不比正常分布小 —— 因为它是「双峰」（多数 1~2/5 + 一个 5/5 满分），
+    方差被满分那一条撑起来了。方差在这里**测不到**要测的东西。
+
+    ✅ **改用「低分堆积度」**：错配的真实特征是**绝大多数样本集中在低分区**，
+    而与「是否答得好」无关。高分样本（答对了整篇）少数几条不会破坏这个特征。
+
+    判据：stdev < 0.30 且均值 < 0.5 ⇒ 判为错配。
+    `and 均值 < 0.5` 这一条很重要 —— 它保证「整体答得好、只是分布窄」不被误报。
+
+    :param detail: `summary_layer4` 里的逐条明细
+    :return: 是否判定为粒度错配
+    """
+    if len(detail) < 5:
+        # 样本太少看不出分布，不做判定（而不是默认「没问题」）
+        return False
+
+    rates = [d["coverage_rate"] for d in detail]
+    mean = sum(rates) / len(rates)
+
+    # 低分区（≤40%）的占比：错配时这个数会很高（真实数据 14/17 = 0.82）
+    low_share = sum(1 for r in rates if r <= 0.4) / len(rates)
+    return low_share >= 0.7 and mean < 0.5

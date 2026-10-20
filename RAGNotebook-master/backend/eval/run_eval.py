@@ -77,13 +77,17 @@ from eval.judge import (
     attach_full_text,
     build_judge_model,
     judge_citations,
+    judge_coverage,
     summarize_judgement,
 )
+from eval.key_points import load_key_points
 from eval.metrics import (
+    LAYER4_DIFFICULTIES,
     cited_in_range,
     summarize_layer1,
     summarize_layer2,
     summarize_reference_ambiguity,
+    summary_layer4,
     summary_layer_retrieval,
 )
 from eval.post_cleanup import purge_created_notes
@@ -224,6 +228,92 @@ async def _judge_pass(judge_model, records: list[dict], use_full_text: bool) -> 
                 f"【裁判】{label}口径 {index}/{len(records)}（已判 {judged}，空 {failed}）"
             )
     return out
+
+
+async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> dict | None:
+    """
+    对单条记录做 Layer 4 要点覆盖判定
+
+    🔴 **只对 medium / hard / multi_source 判定**，理由见
+    `metrics.LAYER4_DIFFICULTIES`：`simple` 是定位型（问「我那篇笔记在哪」），
+    正确答案是**位置**而不是内容，拿要点去卡必然 0 分 —— 那是口径造的假阴性。
+
+    ⚠️ 这里**不**排除 `gold_ambiguity`：那些样本同样要判定并写进 `coverage`，
+    否则 `summary_layer4` 的 `unjudged_records` 会把「主动排除」误报成「裁判失败」。
+    口径上的排除统一在 `summary_layer4` 里做，且排除条数会被显式输出。
+
+    :param key_points: `{title: [要点, ...]}`，来自 `eval/key_points.py`
+    :return: 覆盖度结果；不参与判定或调用失败返回 None
+    """
+    if record.get("error") or not record.get("answer"):
+        return None
+    if record.get("difficulty") not in LAYER4_DIFFICULTIES:
+        return None
+
+    title = record.get("ground_truth_title")
+    points = key_points.get(title) if title else None
+    if not points:
+        # 金标篇目没有要点 → 无法判定。要显式跳过而不是让裁判空判，
+        # 空判会被 align_coverage 算成「全部 missed」，制造一个假的 0 分。
+        logger.warning(
+            f"【Layer4】{record.get('id')} 的金标《{title}》没有要点，跳过覆盖度判定"
+        )
+        return None
+
+    judged = await judge_coverage(judge_model, record["query"], record["answer"], points)
+    if judged is None:
+        return None
+
+    # 把漏掉的要点原文带出来，报告里能直接看出「漏了什么」而不只是「漏了几个」
+    missed_points = [points[i - 1]["point"] for i in judged["missed"] if 1 <= i <= len(points)]
+    return {
+        "id": record["id"],
+        # ⚠️ `covered` / `missed` 是**要点编号列表**（与judge.align_coverage 同构），
+        # 而 `covered_count` 才是数量。两者必须并存且命名区分：
+        # 曾经只存编号、汇总时当数量用，直接 TypeError 崩掉整个复算。
+        "covered": judged["covered"],
+        "missed": judged["missed"],
+        "covered_count": len(judged["covered"]),
+        "missed_count": len(judged["missed"]),
+        "total": len(points),
+        "coverage_rate": judged["coverage_rate"],
+        "missed_points": missed_points,
+    }
+
+
+async def _judge_coverage_all(judge_model, records: list[dict]) -> dict[str, dict]:
+    """
+    跑 Layer 4 覆盖度判定，把结果按 id 索引回写到 record 的 `coverage` 字段
+
+    **就地回写**而不是另返列表：`summary_layer4` 直接读 `record['coverage']`，
+    这样它与 Layer 2/3 读同一份 records，不存在两份数据对不齐的风险
+    （上轮 `--rejudge` 静默失效就是两份数据不同步造成的）。
+    """
+    key_points = load_key_points()
+    if not key_points:
+        logger.warning("【Layer4】要点集为空，跳过覆盖度判定（先跑 eval.build_key_points）")
+        return {}
+
+    pool = [
+        r for r in records
+        if r.get("difficulty") in LAYER4_DIFFICULTIES and not r.get("error")
+    ]
+    if not pool:
+        return {}
+
+    ok = failed = 0
+    for index, record in enumerate(pool, start=1):
+        result = await judge_coverage_record(judge_model, record, key_points)
+        if result is None:
+            failed += 1
+        else:
+            record["coverage"] = result
+            ok += 1
+        if index % JUDGE_PROGRESS_EVERY == 0 or index == len(pool):
+            logger.info(
+                f"【Layer4】覆盖度判定 {index}/{len(pool)}（已判 {ok}，跳过 {failed}）"
+            )
+    return {r["id"]: r["coverage"] for r in pool if r.get("coverage")}
 
 
 def _model_meta() -> dict:
@@ -427,6 +517,12 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     layer2_judge = summarize_judgement(judgements)
     layer2_judge_full = summarize_judgement(judgements_full)
 
+    # ---- Layer 4 答案正确性（要点覆盖率）----
+    # 必须在 Layer 2/3 判定之后：它复用同一批 judge_model，
+    # 而顺序串行执行能避免两个阶段并发打爆第三方网关。
+    await _judge_coverage_all(judge_model, results)
+    layer4 = summary_layer4(results)
+
     # ---- 后置清理：删掉 create_note 样本真实创建的笔记 ----
     # 不做的话，evaluser 语料每跑一轮就多 3 篇 → 下一轮前提变了、指标不可比。
     purged = await _purge_created(results, purge)
@@ -453,6 +549,7 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
         "layer2_judge_full": layer2_judge_full,
         # 裁判失败率超阈值 → 显式标「L3 不可信」，避免 49/99 条算出的数字被当真实结果
         "judge_health": judge_health(layer2_judge, layer2_judge_full),
+        "layer4": layer4,
         "records": results,
         "judgements": judgements,
         "judgements_full": judgements_full,
@@ -536,6 +633,14 @@ async def rejudge() -> None:
     # 检索质量同样可以复用轨迹（依赖 record["sources"]，不依赖 Agent 重跑）
     data["layer2_retrieval"] = summary_layer_retrieval(records)
     data["reference_ambiguity"] = summarize_reference_ambiguity(records)
+    # 🔴 复算前必须清掉旧 `coverage`：若上轮判定过而本轮要点集变了（或判定被跳过），
+    # 残留的 coverage 会让 summary_layer4 用**上一轮的口径**算出本轮的数字，
+    # 且不报错 —— 与本函数上方记录的 `gold_ambiguity` 静默失效同一类错误。
+    stale = sum(1 for r in records if r.pop("coverage", None) is not None)
+    if stale:
+        logger.info(f"【评测】已清除 {stale} 条样本的旧覆盖度结果，准备按当前要点集重判")
+    await _judge_coverage_all(judge_model, records)
+    data["layer4"] = summary_layer4(records)
     data["meta"]["rejudged_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     data["meta"]["judge_model"] = os.getenv("JUDGE_MODEL")
     data["meta"]["judge_thinking"] = os.getenv("JUDGE_ENABLE_THINKING", "false")
@@ -693,7 +798,65 @@ def render_markdown(report: dict) -> str:
         f"| **引用支持率** | **{judge['citation_support_rate']:.1%}** "
         f"| **{judge_full.get('citation_support_rate', 0.0):.1%}** |",
         "",
-        "## 四、失败案例明细",
+    ]
+
+    # ---- Layer 4 答案正确性（要点覆盖率）----
+    layer4 = report.get("layer4") or {}
+    if layer4.get("scored_records"):
+        lines += [
+            "## 四、Layer 4 答案正确性（要点覆盖率）",
+            "",
+            "> 判的是「答没答到点子上」，**不是**「答得对不对」——准确性归 Layer 3。",
+            "> 裁判按**宽松口径**：同义改写、换个说法、更具体/更概括的表述都算命中。",
+            ">",
+            "> **分母三条规则**（都是口径踩过的坑）：",
+            "> ① 只算 medium / hard / multi_source —— `simple` 是定位型"
+            "（「我那篇笔记在哪」），正确答案是**位置**而非内容，拿要点卡必然 0 分；",
+            "> ② 排除裁判未判定的样本（算成通过会虚高，算成失败会冤枉）；",
+            "> ③ 排除带 `gold_ambiguity` 标记的样本 —— 指代题的金标本身有歧义。",
+            "",
+            "| 指标 | 数值 |",
+            "|---|---|",
+            f"| 计入样本 | {layer4['scored_records']} 条"
+            f"（已排除 simple {layer4.get('excluded_simple', 0)} 条、"
+            f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条） |",
+            f"| 裁判未判定 | {layer4.get('unjudged_records', 0)} 条 |",
+            f"| 要点总数 | {layer4['total_points']} |",
+            f"| 被覆盖要点 | {layer4['covered_points']} |",
+            f"| **要点覆盖率** | **{layer4['key_point_coverage']:.1%}** |",
+            f"| 全覆盖样本 | {layer4.get('full_coverage_records', 0)} 条"
+            f"／零覆盖 {layer4.get('zero_coverage_records', 0)} 条 |",
+            "",
+        ]
+        if layer4.get("granularity_mismatch"):
+            lines += [
+                f"> 🔴 **该覆盖率当前不可解读为「答案质量」**：{layer4.get('granularity_note')}",
+                f"> 机制与口径已跑通（裁判判定 {layer4['judged_records']} 条，"
+                f"分母排除了 simple {layer4.get('excluded_simple', 0)} 条、"
+                f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条），"
+                "但数字要等金标粒度细化后才可用。",
+                ">",
+                "> 典型例子：`q_010` 覆盖 0/5，但回答完整讲了"
+                "「卡壳→重读→换讲法→隔天再讲→归档」，"
+                "正是《费曼学习法实践指南》§4.3~4.6 的内容 —— "
+                "只是该篇要点覆盖定义/误区/质量检查，与「怎么补救」这个提问无关。",
+                "",
+            ]
+        lines += [
+            "### 4.1 逐条明细（覆盖率升序，最差的在前）",
+            "",
+            "| 样本 | 难度 | 标准来源 | 覆盖 | 覆盖率 |",
+            "|---|---|---|---|---|",
+        ]
+        for item in layer4.get("detail") or []:
+            lines.append(
+                f"| {item['id']} | {item['difficulty']} | 《{item['title']}》 "
+                f"| {item['covered']}/{item['total']} | {item['coverage_rate']:.0%} |"
+            )
+        lines.append("")
+
+    lines += [
+        "## 五、失败案例明细",
         "",
     ]
 
@@ -788,6 +951,19 @@ def print_summary(report: dict) -> None:
     if judge_full:
         print(f"引用支持率(全文)  : {judge_full.get('citation_support_rate', 0.0):.1%}"
               f"（判定 {judge_full.get('judged_records', 0)} 条）")
+    layer4 = report.get("layer4") or {}
+    if layer4.get("scored_records"):
+        print(f"要点覆盖率(L4)    : {layer4['key_point_coverage']:.1%}"
+              f"（{layer4['covered_points']}/{layer4['total_points']} 要点，"
+              f"{layer4['scored_records']} 条样本）")
+        if layer4.get("granularity_mismatch"):
+            print("  └ ⚠️ 不可解读   :覆盖率分布异常集中（金标按整篇提炼要点、"
+                  "提问只问一个侧面）—— 机制跑通，但数字不代表答案质量")
+        worst = [d for d in (layer4.get("detail") or []) if d["coverage_rate"] <= 0.0]
+        if worst:
+            print(f"  └ 零覆盖样本    : {len(worst)} 条 ← 召回对了却没答到点，重点看这些")
+            for item in worst[:3]:
+                print(f"      {item['id']} 《{item['title']}》")
     purged = (report.get("meta") or {}).get("purged_note_ids") or []
     print(f"已清理新建笔记    : {len(purged)} 篇")
     print(f"\n报告: {REPORT_MD}")
