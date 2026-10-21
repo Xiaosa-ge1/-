@@ -738,6 +738,11 @@ def summary_layer4(records: list[dict]) -> dict:
                 "scope": r["coverage"].get("scope") or "full",
                 "focus_ids": r["coverage"].get("focus_ids") or [],
                 "focus_total": int(r["coverage"].get("focus_total") or 0),
+                # 🔴 投票留痕：判定分歧率是「这个指标有多可信」的直接度量
+                "judge_votes": r["coverage"].get("judge_votes") or {},
+                "judge_runs": r["coverage"].get("judge_runs") or 1,
+                "judge_disputed": r["coverage"].get("judge_disputed") or [],
+                "judge_disagreement_rate": r["coverage"].get("judge_disagreement_rate"),
             }
             for r in trusted
         ),
@@ -841,6 +846,11 @@ def summary_layer4(records: list[dict]) -> dict:
         # 粒度错配信号：为真时 `key_point_coverage` 不可当作答案质量读
         "granularity_mismatch": clustered,
         "interpretable": interpretable,
+        # 🔴 **判定分歧率**（2026-10-21）：自一致性投票后的不一致比例。
+        # 这是「这个指标有多可信」的直接度量 —— 分歧高说明
+        # `key_point_coverage` 那个数字本身就不该被当精确值读。
+        "judge_disagreement_rate": _judge_disagreement_rate(detail),
+        "judge_votes_used": _judge_votes_used(detail),
         "granularity_note": _granularity_note(
             clustered,
             scope_counts,
@@ -851,6 +861,41 @@ def summary_layer4(records: list[dict]) -> dict:
         ),
         "detail": detail,
     }
+
+
+def _judge_disagreement_rate(detail: list[dict]) -> float | None:
+    """
+    汇总 Layer 4 判定的**分歧率**（要点级）。
+
+    :param detail: `summary_layer4` 里的逐样本明细
+    :return: 分歧要点数 / 参与投票的要点数；无投票信息时返回 None
+    """
+    disputed = 0
+    voted = 0
+    for row in detail:
+        rate = row.get("judge_disagreement_rate")
+        if rate is None:
+            continue
+        votes = row.get("judge_votes") or {}
+        if not votes:
+            continue
+        # `judge_votes` 只记被判过 covered 的要点；
+        # 分歧率的分母是「被至少一次判为 covered 的要点数」
+        voted += len(votes)
+        disputed += sum(1 for c in votes.values() if 0 < c < (row.get("judge_runs") or 1))
+    return (disputed / voted) if voted else None
+
+
+def _judge_votes_used(detail: list[dict]) -> int:
+    """本次汇总用了几次判定投票（取众数；无投票信息时返回 1）"""
+    counts: dict[int, int] = {}
+    for row in detail:
+        runs = row.get("judge_runs")
+        if runs:
+            counts[int(runs)] = counts.get(int(runs), 0) + 1
+    if not counts:
+        return 1
+    return max(counts.items(), key=lambda kv: kv[1])[0]
 
 
 def _granularity_note(

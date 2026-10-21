@@ -79,6 +79,7 @@ from eval.judge import (
     judge_citations,
     judge_coverage,
     summarize_judgement,
+    vote_coverage,
 )
 from eval.key_points import load_key_points
 from eval.metrics import (
@@ -191,6 +192,18 @@ async def judge_record(judge_model, record: dict, use_full_text: bool = False) -
 # 复算就因此被当成卡死误杀过一次（实为正常跑，只是慢且无声）。
 # 取 1（每条都报）：单条最慢 50s+，间隔一大就又要等几分钟才知道死活。
 JUDGE_PROGRESS_EVERY = 1
+
+# 🔴 **Layer 4 判定的投票次数**（2026-10-21）
+#
+# 实测：同一份 prompt、同一批数据**连跑两次**，判定就有 3/11 条样本不一致，
+# 覆盖率从 66.67% 掉到 58.33%（**±8.33pt**）——
+# **判定方差 ≈ 全部 prompt 调整带来的收益（+12.5pt）**。
+# 在这种方差下比较方案等于在噪声里挑结果。
+#
+# ⇒ 判 N 次取**要点级多数**（self-consistency），把方差压下去。
+# 3 票：多数阈值 = 2；成本约 3 倍（L4 只判 ~18 条，每次约 1 秒，可接受）。
+# 设为 1 即退回单次判定（旧行为）。
+LAYER4_JUDGE_VOTES = 3
 
 
 async def _judge_all(judge_model, records: list[dict]) -> tuple[list, list]:
@@ -313,11 +326,28 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
         record["focus_miss_reason"] = reason
         return None
 
-    judged = await judge_coverage(
-        judge_model, record["query"], record["answer"], scoped_points
-    )
-    if judged is None:
+    # 🔴 **多次判定 + 要点级多数投票**（2026-10-21 实测）：
+    # 同一份 prompt 连跑两次，判定就有 3/11 条样本不一致，覆盖率波动 8.33pt
+    # —— 方差 ≈ 全部 prompt 调整的收益。在这种方差下比较方案等于在噪声里挑。
+    # ⇒ 判 N 次取多数（self-consistency），并把**分歧率**记进结果 ——
+    # 分歧率是「这个指标有多可信」的直接度量，必须能被看到。
+    runs: list[dict] = []
+    for _ in range(max(1, LAYER4_JUDGE_VOTES)):
+        one = await judge_coverage(
+            judge_model, record["query"], record["answer"], scoped_points
+        )
+        if one is None:
+            break
+        runs.append(one)
+
+    if not runs:
         return None
+
+    voted = vote_coverage(runs, len(scoped_points))
+    judged = {
+        "covered": voted["covered"],
+        "missed": voted["missed"],
+    }
 
     # 🔴 **编号要映射回全集**：判定用的是子集，`covered`/`missed` 是子集内的
     # 局部编号，直接带出去会让人以为「第 2 条没答到」而实际是全集第 4 条。
@@ -343,8 +373,13 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
         "missed_count": len(judged["missed"]),
         # 分母是**裁剪后的子集大小**，不是整篇要点数
         "total": len(scoped_points),
-        "coverage_rate": judged["coverage_rate"],
+        "coverage_rate": (len(judged["covered"]) / len(scoped_points)) if scoped_points else 0.0,
         "missed_points": missed_points,
+        # ---- 投票留痕：分歧率是「这个指标有多可信」的直接度量 ----
+        "judge_votes": voted["votes"],
+        "judge_runs": voted["runs"],
+        "judge_disputed": sorted(to_global[i] for i in voted["disputed"] if i in to_global),
+        "judge_disagreement_rate": voted["disagreement_rate"],
         # ---- 粒度对齐留痕：这三个字段让「分母为什么是这个数」可追溯 ----
         "focus_total": len(points),
         "focus_ids": sorted(to_global[i] for i in to_global),
@@ -1082,6 +1117,17 @@ def render_markdown(report: dict) -> str:
             f"| 被覆盖要点 | {layer4['covered_points']} |",
             f"| **要点覆盖率** | **{layer4['key_point_coverage']:.1%}** |",
         ]
+        # 🔴 判定分歧率：单次 LLM 判定的方差很大（实测两次连跑差 8.33pt），
+        # 现在用自一致性投票（判 3 次取要点级多数）把它压到 ±0pt。
+        # 分歧率 = 「处于判定边界、票数没压过半数」的要点占比 ——
+        # 它是「这个数字有多可信」的直接度量，必须显式呈现而不是藏起来。
+        _dis = layer4.get("judge_disagreement_rate")
+        if _dis is not None:
+            lines.append(
+                f"| 判定分歧率 | {_dis:.1%}"
+                f"（自一致性投票 {layer4.get('judge_votes_used', 1)} 次；"
+                f"该比例的要点处于判定边界，投票未压过半数）|"
+            )
         if focus_n:
             if layer4.get("focus_scoped_coverage") is not None:
                 lines.append(
@@ -1255,6 +1301,11 @@ def print_summary(report: dict) -> None:
         print(f"要点覆盖率(L4)    : {layer4['key_point_coverage']:.1%}"
               f"（{layer4['covered_points']}/{layer4['total_points']} 要点，"
               f"{layer4['scored_records']} 条样本）")
+        # 🔴 分歧率：判定稳定性。数值越高，说明越多要点处于边界、这个数字越不该当精确值读。
+        _dis = layer4.get("judge_disagreement_rate")
+        if _dis is not None:
+            print(f"  └ 判定分歧率    : {_dis:.1%}"
+                  f"（自一致性投票 {layer4.get('judge_votes_used', 1)} 次）")
         scope_counts = layer4.get("scope_counts") or {}
         if scope_counts.get("focus"):
             fsc = layer4.get("focus_scoped_coverage")

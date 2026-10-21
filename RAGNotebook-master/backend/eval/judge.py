@@ -345,6 +345,42 @@ def build_coverage_prompt(query: str, answer: str, key_points: list[dict]) -> st
 它传达的信息与这条要点是否真的不同？只是用词不同 → 必须算 covered。
 拿不准时**算 covered**。
 
+🔴 **要点是「原则/要求/标准」时，答案不必复述原则的名字**（2026-10-21 实测加）。
+实测误判就是这个形态 —— 要点写「复盘应遵循无指责原则、事实优先原则、
+可行动原则和及时原则」，答案写的是**四条对应的具体做法**：
+「别把人为失误当最终根因」（事实优先）、「行动项别贪多」（可行动）、
+「复盘别拖」（及时）、「别让会议变成追责」（无指责）
+⇒ **四个原则全部体现，却判成 missed**。
+判断标准是「答案里有没有把这���原则的**内容**讲出来」，
+**不是**「答案里有没有出现『无指责原则』这几个字」。
+
+🔴 **反向表述（否定句）同样算覆盖**（2026-10-21 实测加）。
+要点写「质量检查要求避免未解释术语、至少有一个具体例子、能说明因果关系、
+能区分相关概念」，答案写的是**四种对应的失败信号**：
+「说不清因果、无法举例、混淆边界、依赖术语但不会解释术语」
+⇒ 逐条对应，却判成 missed。
+**「不要 X」「别 X」「避免 X」这类表述，等价于把 X 的内容讲了出来。**
+
+🔴 **但「同义改写」不等于「提到关键词就算覆盖」**（2026-10-21 实测加）。
+上面两条规则容易被过度泛化，实测出现过这种过松：
+· 要点写「CDN 拆分 TTL：js/css 带 hash 长期驻留，HTML 短期驻留，接口不驻留」，
+  答案只说「静态资源加 hash」「HTML 带 version」「头字段按资源类型分开设」
+  —— **动作有了，但三个 TTL 档位一个都没说** ⇒ 仍应算 missed；
+· 要点写「EXPLAIN 只出计划不执行，EXPLAIN ANALYZE 实际执行并给运行时统计」，
+  答案只是**用了** `EXPLAIN (ANALYZE, BUFFERS)` 并解释了字段
+  —— **两者的区别根本没讲** ⇒ 仍应算 missed。
+判断标准：**要点里的关键限定（具体档位、方法名、数量、比例、区别）有没有被说到**。
+只沾边、只用了同样的名词、只做了类似的动作 → 算 missed。
+
+🔴 **要点要求「N 个要素 / N 类 / N 个档位」时，N 项都要出现**（2026-10-21 实测加）。
+这条专门用来收住上面两条规则的过度泛化：
+要点写「把评判性语言拆解为观察、感受、需要和请求**四个要素**」，
+答案只给了一个具体请求的例子（「这周你负责两次晚饭，可以吗？」），
+虽然同样是「把指责换成具体说法」，但**四个要素一个都没列** ⇒ 仍应算 missed。
+同理：答案若只举了 N 项里的**一个例子**，不能算「覆盖了 N 项的那个要点」。
+⚠️ 但**不要**因此走向另一个极端：要点只要求「提到某个要素」时，
+答案举了别的要素但**实质讲了同一件事**，仍算 covered。
+
 【用户问题】
 {query}
 
@@ -402,6 +438,68 @@ def align_coverage(result: dict, total: int) -> dict:
     missed -= covered
     missed |= {i for i in valid if i not in (covered | missed)}
     return {"covered": sorted(covered), "missed": sorted(missed)}
+
+
+def vote_coverage(runs: list[dict], total: int) -> dict:
+    """
+    多次判定的**要点级多数投票**（self-consistency）。
+
+    🔴 **为什么需要它**（2026-10-21 实测）：
+    同一份 prompt、同一批数据**连跑两次**，Layer 4 判定就有 3/11 条样本不一致，
+    覆盖率从 66.67% 掉到 58.33%（**−8.33pt**）——
+    也就是说**单次判定的方差 ≈ 全部 prompt 调整带来的收益**。
+    在这种方差下比较两个 prompt 版本，等于在噪声里挑结果。
+
+    ⇒ 解决办法不是「把 prompt 调到最好」，而是**让判定本身稳定**：
+    同一条要点判 N 次，取**多数**。
+
+    投票粒度是**要点**而不是样本 —— 一个要点被多数次判 covered 才算 covered。
+    样本级投票会把「这条样本整体判 covered/missed」当成一个单位，
+    丢掉要点级的信息。
+
+    :param runs: 每次判定的结果（`{"covered": [编号], "missed": [编号], ...}`）
+    :param total: 要点总数
+    :return: {"covered", "missed", "votes", "disputed", "disagreement_rate", "runs"}
+        · `disputed` —— 各次判定不一致的要点编号
+        · `disagreement_rate` —— 不一致的要点占比（**这个指标有多可信**的直接度量）
+    """
+    if not runs:
+        return {
+            "covered": [], "missed": [], "votes": {},
+            "disputed": [], "disagreement_rate": None, "runs": 0,
+        }
+
+    valid = [r for r in runs if r]
+    if not valid:
+        return {
+            "covered": [], "missed": [], "votes": {},
+            "disputed": [], "disagreement_rate": None, "runs": 0,
+        }
+
+    votes: dict[int, int] = {}
+    for run in valid:
+        for idx in run.get("covered") or []:
+            votes[int(idx)] = votes.get(int(idx), 0) + 1
+
+    n = len(valid)
+    # 多数（≥⌈n/2⌉）才算 covered；平票（n 为偶数）按「未过半数 = 不算」处理
+    threshold = (n + 1) // 2
+    covered = sorted(i for i, c in votes.items() if c >= threshold and 1 <= i <= total)
+    missed = sorted(i for i in range(1, total + 1) if i not in set(covered))
+
+    # 分歧：该要点在各次判定里的 covered 次数不是 0 或 n
+    disputed = sorted(i for i in votes if 0 < votes[i] < n)
+    # 没被任何一次判为 covered 的要点不算分歧（大家都判它没覆盖，是一致的）
+    disputed_total = len(votes)
+
+    return {
+        "covered": covered,
+        "missed": missed,
+        "votes": {str(i): votes[i] for i in sorted(votes)},
+        "disputed": disputed,
+        "disagreement_rate": (len(disputed) / disputed_total) if disputed_total else 0.0,
+        "runs": n,
+    }
 
 
 async def judge_coverage(model, query: str, answer: str, key_points: list[dict]) -> dict | None:
