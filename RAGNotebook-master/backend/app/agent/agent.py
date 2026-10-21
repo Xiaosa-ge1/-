@@ -178,7 +178,8 @@ class AgentFactory:
                 "CHAT",
                 model_name=custom_model or self.model,
                 streaming=True,
-                top_p=0.7,
+                # 🔴 不传 top_p → 走 `_default_sampling('CHAT')` 的按链路默认值
+                # （temperature=0.3 / top_p=0.9 / seed=42），见 utils/factory.py
             )
 
         else:

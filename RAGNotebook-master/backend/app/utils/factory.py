@@ -65,12 +65,70 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _env_float(name: str, default: float | None) -> float | None:
+    """读取浮点型环境变量；缺省或非法时返回 `default`"""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning(f"[factory] {name}={raw!r} 不是合法数字，回落到默认 {default}")
+        return default
+
+
+def _env_int(name: str, default: int | None) -> int | None:
+    """读取整型环境变量；缺省或非法时返回 `default`"""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning(f"[factory] {name}={raw!r} 不是合法整数，回落到默认 {default}")
+        return default
+
+
+def _default_sampling(prefix: str) -> tuple[float | None, float | None, int | None]:
+    """
+    按**链路性质**给采样参数默认值（2026-10-21）。
+
+    为什么不设一个全局值：不同链路的任务性质不同，
+    用同一个温度会同时伤害两边 ——
+    · 裁判做**分类判定**（「这条要点答到了没有」），判错就是判错 ⇒ 想要确定性；
+    · Agent 回答用户是**生成任务**，温度太低会变得呆板、失去自然措辞。
+
+    | prefix | 性质 | temperature | top_p | seed |
+    |---|---|---|---|---|
+    | `JUDGE` | 分类判定（引用/要点/幻觉） | **0.0** | 0.7 | 42 |
+    | `CHAT` | 生成（Agent 回答用户） | **0.3** | 0.9 | 42 |
+    | 其它前缀 | 视用途，倾向确定性 | 0.0 | 0.7 | 42 |
+
+    ⚠️ **seed 未必被所有网关尊重** —— 部分实现忽略 seed。
+    所以温度是主要手段，seed 只是「多一层保险」。
+    ⚠️ `temperature=0` 也不保证逐字节确定（浮点、批处理、服务端负载都可能影响），
+    它只是把分布压成 greedy，**显著**降低方差而非消除。
+    实测是否真的收敛，要跑方差测试验证 —— 不能假设。
+
+    :param prefix: 环境变量前缀（CHAT / JUDGE / …）
+    :return: (temperature, top_p, seed)
+    """
+    # 裁判链路：分类判定，必须确定性
+    if prefix.upper() == "JUDGE":
+        return 0.0, 0.7, 42
+    # 业务链路：保留一点自然措辞的表达空间
+    if prefix.upper() == "CHAT":
+        return 0.3, 0.9, 42
+    # 其它（评测内部的结构化辅助等）：倾向确定性
+    return 0.0, 0.7, 42
+
+
 def build_openai_compat_chat_model(
     prefix: str = "CHAT",
     *,
     model_name: str | None = None,
     streaming: bool = True,
-    top_p: float | None = 0.7,
+    top_p: float | None = None,
     max_tokens: int | None = None,
     json_mode: bool = False,
 ) -> BaseChatModel:
@@ -82,12 +140,32 @@ def build_openai_compat_chat_model(
     - 该网关模型**默认开启思考**，用 extra_body={"enable_thinking": ...} 控制。
       实测思考内容不会混进 content，无需额外剔除。
 
+    🔴 **temperature 必须显式设置**（2026-10-21 实测发现）：
+    此前本函数**只传 `top_p`、不传 `temperature`**，而 `ChatOpenAI` 两者的默认值
+    都是 `None` ⇒ **请求里根本没有 temperature 字段** ⇒ 网关按默认（≈1.0）处理。
+
+    **只设 `top_p` 不构成约束**：`top_p` 是「累计概率到 0.7 就截断」，
+    在 temperature=1.0 下候选集仍含大量长尾 token —— 限了「取前几个」，
+    没限「分布多陡」。
+
+    这就是评测方差的主因（实测）：
+    · 同一 prompt 连跑两次，Layer 4 判定差 **8.33pt**（3/11 样本不一致）
+    · Agent 改写 query，**45.5%** 的样本两次不同
+      （极端例 q_037 仅分词差一个空格，标准来源就从第 4 名掉出 top5）
+    裁判链路（`JUDGE_*`）走同一工厂，同样中招 ——
+    而裁判做的是**分类判定**，用 1.0 温度判「要点有没有答到」纯属浪费确定性。
+
+    ⇒ 按链路性质区分（见 `_default_sampling`），并支持环境变量覆盖。
+
     入参去向（按 langchain-openai 官方约定）：
     - enable_thinking 是厂商自定义参数 → 走 extra_body
     - response_format 是标准 OpenAI 参数 → 走 model_kwargs（会平铺进请求体）
 
     :param prefix: 环境变量前缀。CHAT_* = 业务/被测 Agent；JUDGE_* = 评测裁判
     :param model_name: 覆盖模型名（不传则读 {prefix}_MODEL）
+    :param top_p: **缺省为 None ⇒ 走 `_default_sampling` 里该链路的默认值**。
+        之前这里硬编码 0.7，导致 CHAT 链路传不传都是 0.7，
+        使 `_default_sampling` 给 CHAT 设的 0.9 永远不生效 —— 已修。
     :param max_tokens: 输出上限。裁判必须给足——实测思考占 84% token，
                        给小了会截断成空返回，样本被误记「未判定」，分母悄悄缩水
     :param json_mode: 要求输出 JSON 对象（裁判用，省掉解析兜底）
@@ -112,6 +190,12 @@ def build_openai_compat_chat_model(
 
     thinking = _env_bool(f"{prefix}_ENABLE_THINKING", True)
 
+    # 🔴 采样参数：**必须有默认值**（按 prefix 区分职责），环境变量可覆盖
+    default_temperature, default_top_p, default_seed = _default_sampling(prefix)
+    temperature = _env_float(f"{prefix}_TEMPERATURE", default_temperature)
+    resolved_top_p = _env_float(f"{prefix}_TOP_P", default_top_p if top_p is None else top_p)
+    seed = _env_int(f"{prefix}_SEED", default_seed)
+
     kwargs: dict = {
         "model": resolved_model,
         "api_key": api_key,
@@ -119,8 +203,12 @@ def build_openai_compat_chat_model(
         "streaming": streaming,
         "extra_body": {"enable_thinking": thinking},
     }
-    if top_p is not None:
-        kwargs["top_p"] = top_p
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    if resolved_top_p is not None:
+        kwargs["top_p"] = resolved_top_p
+    if seed is not None:
+        kwargs["seed"] = seed
     if max_tokens is not None:
         kwargs["max_tokens"] = max_tokens
     if json_mode:
@@ -128,7 +216,8 @@ def build_openai_compat_chat_model(
 
     logger.info(
         f"📦 ChatModel 使用 OpenAI 兼容网关: {resolved_model} @ {base_url} "
-        f"(thinking={thinking}, json_mode={json_mode})"
+        f"(thinking={thinking}, json_mode={json_mode}, "
+        f"temperature={temperature}, top_p={resolved_top_p}, seed={seed})"
     )
     return ChatOpenAI(**kwargs)
 
@@ -179,7 +268,8 @@ class ChatModelFactory(BaseModelFactory):
 
         elif llm_type == "OPENAI_COMPAT":
             # 新网关（OpenAI 兼容协议）。不套 _NormalizedTongyi —— 那是修 ChatTongyi 的。
-            return build_openai_compat_chat_model("CHAT", streaming=True, top_p=0.7)
+            # 不传 top_p → 走 `_default_sampling('CHAT')` 的按链路默认值
+            return build_openai_compat_chat_model("CHAT", streaming=True)
 
         else:
             raise ValueError(
