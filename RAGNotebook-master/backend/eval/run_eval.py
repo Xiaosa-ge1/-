@@ -71,7 +71,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 
 from app.core.logger_handler import logger
-from eval.bootstrap import ensure_initialized
+from eval.bootstrap import ensure_initialized, preflight_search
 from eval.corpus_spec import EVAL_USER_ID
 from eval.judge import (
     attach_full_text,
@@ -636,6 +636,14 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     # 历史上 report.json 里 reranker_ready=false 就是这个缺口（见 archive/eval-chain-audit.md）
     init_info = await ensure_initialized(need_reranker=True)
     logger.info(f"【评测】初始化完成 {init_info}")
+
+    # 🔴 **检索链路预检**（2026-10-21 事故后加）：
+    # 评测是 35 分钟量级的长跑，若检索链路本身是坏的（例如 import 到半成品模块
+    # 导致 `search_unified` 全程 NameError），跑完只会得到一份「全错」的报告，
+    # 而表面现象只是日志里一片「统一知识检索失败」—— 没有任何一层会报警。
+    # 预检失败宁可启动即崩，也不要产出一份看起来正常、实则全错的报告。
+    preflight = await preflight_search(EVAL_USER_ID)
+    logger.info(f"【评测】检索链路预检通过：{preflight}")
 
     # 金标 ↔ 库 一致性：重灌会重建笔记，金标可能已过期（10-05 就是这么静默失效的）
     golden_check = await check_golden_against_store(records)

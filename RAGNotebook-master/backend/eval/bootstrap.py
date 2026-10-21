@@ -50,3 +50,42 @@ async def ensure_initialized(need_reranker: bool = False, timeout: float = DEFAU
         "elapsed": round(time.time() - start, 1),
         "reranker_ready": init_manager.reranker_ready.is_set(),
     }
+
+
+async def preflight_search(user_id: str, query: str = "工作记忆 缓存 预算超支") -> dict:
+    """
+    检索链路**预检**：确认 `search_unified` 真的能跑通并返回结果。
+
+    🔴 **为什么必须有这个**：2026-10-21 踩过一次 ——
+    标定脚本启动了 26 分钟的长跑，而运行中的进程 import 的是**半成品模块**
+    （`merge_sources` 已引用 `NOTE_DISTANCE_CEILING`、常量尚未定义），
+    于是 `search_unified` 全程抛 `NameError: name 'NOTE_DISTANCE_CEILING' is not defined`。
+    表面现象只是日志里一片「统一知识检索失败」，Agent 拿到的是工具错误信息、
+    被迫反复换词 —— **产出的是被污染的距离数据，却没有任何一层报警**。
+
+    教训：**长跑任务启动前必须验证运行时**，不能靠「代码看着对」。
+    预检放在 `ensure_initialized` 之后，成本约 1~2 秒（检索一次），
+    却能把「跑 26 分钟拿到废数据」变成「启动即失败」。
+
+    :param user_id: 评测账号（`eval.corpus_spec.EVAL_USER_ID`）
+    :param query: 预检用的检索词
+    :return: {"ok", "count", "reason"}
+    :raises RuntimeError: 预检失败（检索链路不可用）—— 宁可启动失败也不要产出废数据
+    """
+    from app.rag.knowledge_search import search_unified
+
+    try:
+        items = await search_unified(user_id, query, top_k=5)
+    except Exception as exc:  # noqa: BLE001 —— 预检要把任何异常都变成明确的失败
+        raise RuntimeError(
+            f"【评测引导】检索链路预检失败：{type(exc).__name__}: {exc} —— "
+            f"检索不可用，继续跑只会产出被污染的评测数据，请勿继续。"
+        ) from exc
+
+    if not items:
+        raise RuntimeError(
+            f"【评测引导】检索链路预检失败：查询「{query}」返回 0 条 —— "
+            f"检索链路不可用，继续跑只会产出被污染的评测数据，请勿继续。"
+        )
+
+    return {"ok": True, "count": len(items), "reason": ""}

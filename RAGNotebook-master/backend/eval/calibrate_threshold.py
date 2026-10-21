@@ -380,10 +380,18 @@ def summarize_per_source(rows: list[dict]) -> dict:
 
 
 async def main(limit: int | None, dump: str | None) -> None:
-    from eval.bootstrap import ensure_initialized
+    from eval.bootstrap import ensure_initialized, preflight_search
 
     init_info = await ensure_initialized(need_reranker=False)
     logger.info(f"[标定] 初始化完成：{init_info}")
+
+    # 🔴 **检索链路预检**（2026-10-21 事故后加）：
+    # 上一次标定跑了 26 分钟，产出却全是被污染的距离数据 ——
+    # 起因是运行中的进程 import 了半成品模块，`search_unified` 全程 NameError，
+    # 而表面现象只是日志里一片「统一知识检索失败」，**没有任何一层报警**。
+    # 预检失败宁可启动即崩，也不要产出废数据。
+    preflight = await preflight_search(EVAL_USER_ID)
+    logger.info(f"[标定] 检索链路预检通过：{preflight}")
 
     records = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
     if limit:

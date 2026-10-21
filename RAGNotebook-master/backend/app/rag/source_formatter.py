@@ -68,6 +68,26 @@ KB_PREFIX = "kb"
 # `docs/archive/eval-next-steps-log.md` §10。
 RELEVANCE_DISTANCE_CEILING = 1.155
 
+# 🔴 **分源距离阈值（P2 解法，2026-10-21）**
+#
+# 上面那个单阈值是**融合池**标定的，而两源语域不同 ⇒ 分布几乎不重叠：
+# 同一个 query「准备分享 反复讲短 才敢发」下，笔记侧距离 0.8614~1.0233、
+# 知识库侧 0.9986~1.2405 —— 一把尺子量两源，知识库块被系统性挤出 top5，
+# q_046 即因此漏召回（归因见 `docs/archive/eval-next-steps-log.md` §10）。
+#
+# `RELEVANCE_DISTANCE_CEILING` **保留为融合池标定值与向后兼容入口**，
+# 真正的准入判断在 `merge_sources` 里按源分别进行。
+#
+# ⚠️ **拒答判定不区分源**（`has_relevant_hit` 仍是单一阈值）：
+# 那是刻意的 —— 拒答是「有**任何**相关内容就答」，与来源无关；
+# 分源只影响「哪些条目有资格进候选池」。
+#
+# ⚠️ **两个常量设成同值即退回旧行为**，已由测试锁住
+# （`test_merge_sources_两源阈值相同时等价于旧单阈值`）——
+# 这样「分源」永远是可回退的改动，不会把项目锁死在某个标定值上。
+NOTE_DISTANCE_CEILING = 1.155
+KB_DISTANCE_CEILING = 1.155
+
 # 相似度展示用的参考距离：score=0 → 1.0，score>=REFERENCE → 0.0
 # 同样取绝对口径，保证「相似度」在不同查询之间可比。
 SIMILARITY_REFERENCE_DISTANCE = 1.5
@@ -136,16 +156,29 @@ def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     """
     合并笔记与知识库两源结果
 
-    合并前先各自截掉不相关的长尾，再按相似度排序。
+    合并前先**各自按分源阈值**截掉不相关的长尾，再按相似度排序。
     「截断」是这里的关键：两源都会带回长尾无关项，
     不截断就会出现「用户问 A，来源里挂着 B」的污染。
+
+    🔴 **分源阈值（P2 解法，2026-10-21）**：此前两源共用 1.155，实测两源距离
+    分布几乎不重叠 ⇒ 知识库块被系统性挤出 top5（q_046 即因此漏召回）。
+    笔记侧标定值 `NOTE_DISTANCE_CEILING`、知识库侧 `KB_DISTANCE_CEILING`，
+    各自独立标定（`eval/calibrate_threshold.py` 的 `per_source` 段）。
+
+    ⚠️ **只放宽知识库侧，不收紧笔记侧**：拒答判定是「**任一**源有命中就不拒答」
+    （`has_relevant_hit`），所以放宽只会多召回；
+    而收紧笔记侧会把原本能答的题变成拒答 —— 是净损失，且不可逆。
+
+    ⚠️ 两源阈值都满足 ⇒ 合并后的行为与旧的单阈值**完全一致**（见测试
+    `test_merge_sources_两源阈值相同时等价于旧单阈值`）——
+    这让「分源」在任何时刻都可以通过把两个常量设成同值来退回。
 
     :param note_items: 笔记结果（含 score，语义为距离）
     :param kb_items: 知识库结果（含 score，语义为距离）
     :return: 合并后按相似度降序的条目列表；两源都无相关结果时返回空列表
     """
-    note_kept = filter_relevant(note_items)
-    kb_kept = filter_relevant(kb_items)
+    note_kept = filter_relevant(note_items, ceild=NOTE_DISTANCE_CEILING)
+    kb_kept = filter_relevant(kb_items, ceild=KB_DISTANCE_CEILING)
 
     merged: list[dict] = []
     for items in (note_kept, kb_kept):
