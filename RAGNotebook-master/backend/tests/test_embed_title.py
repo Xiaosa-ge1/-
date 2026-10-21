@@ -256,14 +256,44 @@ def test_embed_text_正文与标题都相同的块数():
     assert on_count == off_count
 
 
-def test_embed_text_默认关闭():
-    """默认必须是关的：3a 是未标定的检索改动，打开前需重跑阈值标定。"""
+def test_embed_text_默认开启():
+    """3a 已通过 A/B 采纳（§15.5：P@1 +6.56pt、Recall@5 +2/−0），故默认开。"""
     import importlib
 
     from app.services import note_service as ns
 
     reloaded = importlib.reload(ns)
-    assert reloaded.NOTE_EMBED_TITLE is False
+    assert reloaded.NOTE_EMBED_TITLE is True
+
+
+def test_embed_text_阈值与开关必须成对():
+    """
+    🔴 **耦合守卫**：`RELEVANCE_DISTANCE_CEILING = 1.155` 是在 3a **开启**状态下标定的。
+
+    若有人只把阈值改回 1.1（或只关开关而留1.155），拒答口径即失配 ——
+    实测：3a 开启 + 阈值 1.1 ⇒ 漏判 2/60 正例。
+
+    本测试把「阈值取值必须与开关状态匹配」变成可执行的断言，
+    而不是靠注释提醒（注释会被改，但断言不会）。
+    """
+    import importlib
+
+    from app.rag.source_formatter import RELEVANCE_DISTANCE_CEILING
+    from app.services import note_service as ns
+
+    reloaded = importlib.reload(ns)
+    if reloaded.NOTE_EMBED_TITLE:
+        # 3a 开 ⇒ 必须是 3a 专属标定值1.155（平坦区 1.135~1.175 的中点）
+        assert RELEVANCE_DISTANCE_CEILING == 1.155, (
+            f"3a 开启时阈值应为 1.155，当前 {RELEVANCE_DISTANCE_CEILING}；"
+            "若确需改阈值，必须重跑 eval/calibrate_threshold.py --dump 重新标定"
+        )
+    else:
+        # 3a 关 ⇒ 块向量回到纯正文口径，对应 2026-10-04 的标定值 1.1
+        assert RELEVANCE_DISTANCE_CEILING == 1.1, (
+            f"3a 关闭时阈值应回退 1.1，当前 {RELEVANCE_DISTANCE_CEILING}；"
+            "两个值必须成对切换，否则拒答口径失配"
+        )
 
 
 def test_embed_text_无标题笔记走旧路径即使开关打开():

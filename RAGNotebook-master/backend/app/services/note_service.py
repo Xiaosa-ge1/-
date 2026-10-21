@@ -29,18 +29,24 @@ from app.utils.prompt_loader import load_prompt
 
 NOTES_COLLECTION_NAME = "notes_collection"
 
-# 🔴 **项 3a · 标题进 embedding 的开关**（2026-10-21，默认关）。
+# 🔴 **项 3a · 标题进 embedding 的开关**（2026-10-21，**默认开**）。
 #
 # 打开后，笔记块的**向量**由「标题 + 正文」算出，让「用标题里的词提问」的查询能召回；
 # 但 `page_content`（也就是 snippet / 模型看到的原文）**仍然只存纯正文**，
-# 因此 Layer 3 的口径完全不变，A/B 里Layer 3 的变化能干净归因于检索排序。
+# 因此 Layer 3 的口径完全不变，A/B 里 Layer 3 的变化能干净归因于检索排序。
 #
-# ⚠️ **默认 false**，因为它是一个**未标定**的检索侧改动：
-# 块向量整体偏移后 `RELEVANCE_DISTANCE_CEILING = 1.1`（2026-10-04 按旧块结构标定）
-# 即失效，拒答机制完全建立在该阈值上 ⇒ 打开它**必须**先重跑
-# `eval/calibrate_threshold.py --dump` 重新标定，否则 Layer 1 的变化无法归因。
-# 标定结论见 `docs/archive/eval-next-steps-log.md` §15。
-NOTE_EMBED_TITLE = os.getenv("NOTE_EMBED_TITLE", "false").lower() == "true"
+# **A/B 实测**（99 条，`docs/archive/eval-next-steps-log.md` §15.5）：
+#   P@1 47.54% → 54.10%（+6.56pt）、MRR 0.6145 → 0.6582、Recall@5 80.33% → 83.61%；
+#   逐样本 **Recall@5 +2 / −0**、P@1 +4 / −0 —— 零召回回归。
+#   代价：3 条**指代题**标准来源被挤出 top5（Recall(any) −1.64pt），
+#   故开关保留 —— 指代题占比上升时需重评。
+#
+# 🔴🔴 **开关与距离阈值强耦合，不能单独回退**：
+# `RELEVANCE_DISTANCE_CEILING = 1.155`（`source_formatter.py`）是**在 3a 开启状态下**
+# 标定的（正例中位 0.728 / 负例中位 1.189，平坦区 1.135~1.175）。
+# 关掉本开关而**不**把阈值回退 1.1，拒答口径即失配 —— 实测沿用 1.1 会漏判 2/60 正例。
+# ⇒ **关 3a 必须同时回退阈值。**
+NOTE_EMBED_TITLE = os.getenv("NOTE_EMBED_TITLE", "true").lower() == "true"
 
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
