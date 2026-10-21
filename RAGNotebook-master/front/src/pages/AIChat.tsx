@@ -9,6 +9,7 @@ import { useSSE } from '../hooks/useSSE'
 import { sessionsApi } from '../api/sessions'
 import { notesApi } from '../api/notes'
 import { useThemeStore } from '../stores/useThemeStore'
+import { groupSources, type SourceGroup } from '../utils/sources'
 import type { SourceItem, SuggestionData } from '../types/api'
 
 interface Message {
@@ -19,6 +20,54 @@ interface Message {
   sources?: SourceItem[]
   suggestion?: SuggestionData
   savedAt?: number
+}
+
+/**
+ * 单张来源卡片。
+ *
+ * 🔴 **同一篇文档的多个块合并成一张**（2026-10-21）：
+ * 知识库按章节切块，每块的 title 都是同一个文件名 ——
+ * 照原样渲染会出现 5 张一模一样的卡片（实测最坏一条如此），
+ * 用户会误以为检索到了 5 份资料，实际只有 1 篇。
+ *
+ * 多章节时可展开看到具体是哪几段（章节标题取自 snippet 开头）。
+ */
+function SourceCard({ group }: { group: SourceGroup }) {
+  const [open, setOpen] = useState(false)
+  const expandable = group.sections.length > 1
+  const Icon = group.source_type === 'note' ? FileText : BookOpen
+
+  return (
+    <div className="max-w-[280px]">
+      <div
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]"
+        title={group.title}
+      >
+        <Icon size={12} className="shrink-0" />
+        <span className="truncate flex-1">{group.title}</span>
+        {expandable && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="shrink-0 flex items-center gap-0.5 px-1 py-0.5 rounded hover:bg-[var(--color-hover)] text-[var(--color-text-tertiary)]"
+            aria-label={open ? 'collapse' : 'expand'}
+          >
+            <span className="tabular-nums">{group.sections.length}</span>
+            {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          </button>
+        )}
+      </div>
+      {open && expandable && (
+        <ul className="mt-1 pl-3 border-l border-[var(--color-border)] space-y-0.5">
+          {group.sections.map((sec) => (
+            <li key={sec} className="text-[11px] text-[var(--color-text-tertiary)] truncate">
+              {sec}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 const quickQuestions = [
@@ -311,15 +360,8 @@ export default function AIChat() {
                           {t('chat.sources')}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {msg.sources.map((src) => (
-                            <div
-                              key={src.source_id}
-                              title={src.title}
-                              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)] max-w-[240px]"
-                            >
-                              {src.source_type === 'note' ? <FileText size={12} className="shrink-0" /> : <BookOpen size={12} className="shrink-0" />}
-                              <span className="truncate">{src.title}</span>
-                            </div>
+                          {groupSources(msg.sources).map((group) => (
+                            <SourceCard key={`${group.source_type}::${group.title}`} group={group} />
                           ))}
                         </div>
                       </div>

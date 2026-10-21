@@ -83,6 +83,17 @@ def build_sources_event(messages: list, session_id: str) -> dict | None:
 
     无来源时返回 None（前端不必渲染空卡片）。
 
+    ⚠️ **items 里带 snippet 是刻意的**（2026-10-21）：
+    同一篇知识库文档的多个块 **title 完全相同**（都是文件名），
+    前端若照原样渲染，用户会看到 5 张一模一样的卡片。
+    snippet 开头就是章节标题（`## 8. 实践建议`）⇒ 前端据此把同文档的块
+    合并成一张卡片 + 章节列表（见 `front/src/utils/sources.ts`）。
+
+    🔴 **不要为此改 `format_for_model` 的文本格式** ——
+    那份文本是**模型看到的输入**，改了会影响模型行为，
+    也让「检索侧改动」的 A/B 失去归因基础。
+    snippet 本来就在 `parse_sources_from_text` 里解析出来了，这里只是**透传**。
+
     :param messages: LangGraph 完整消息序列
     :param session_id: 会话 ID
     :return: SSE 事件字典；无来源返回 None

@@ -160,6 +160,15 @@ export interface SourceItem {
   source_id: string
   source_type: 'note' | 'knowledge_base'
   title: string
+  /**
+   * 证据正文片段。
+   *
+   * ⚠️ 后端**一直**在传（`parse_sources_from_text` 解析出来的），
+   * 此前前端类型没声明它 ⇒ 章节信息白白丢掉。
+   * 知识库块的 snippet 开头就是章节标题（`## 8. 实践建议`），
+   * 用于区分「同一篇文档的不同块」。
+   */
+  snippet?: string
 }
 
 export interface SuggestionData {
