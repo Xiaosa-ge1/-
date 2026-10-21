@@ -171,6 +171,53 @@ def min_distance(items: list[dict]) -> float | None:
     return min(scores) if scores else None
 
 
+def split_by_source(items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """按来源把条目分成「笔记侧」与「知识库侧」。
+
+    🔴 **为什么要拆**（P2 根因，2026-10-20 实测 → 2026-10-21 落地）：
+    `RELEVANCE_DISTANCE_CEILING` 一直是**一把尺子量两个语域**，而实测两源
+    距离分布几乎不重叠 —— 同一个 query 下笔记侧 0.86~1.02、知识库侧 1.00~1.24，
+    于是知识库块被系统性挤出 top5（q_046 即因此漏召回）。
+
+    ⚠️ **来源判定必须用 `source_type`，不能用「标题有没有 `.md`」**：
+    后者是 `normalize_title` 的清洗规则，不是来源标记 ——
+    笔记标题也可能带 `.md`，用它会把笔记误分到知识库侧。
+    条目缺 `source_type` 时按 `note_id` / `original_filename` 兜底，
+    与 `build_source_item` 的判定顺序一致（见 `source_formatter.py:256-259`）。
+
+    :param items: `_search_notes` / `_search_knowledge_base` 的返回条目
+    :return: `(笔记侧条目, 知识库侧条目)`
+    """
+    note_side: list[dict] = []
+    kb_side: list[dict] = []
+    for item in items:
+        source_type = item.get("source_type")
+        if not source_type:
+            # 与 `build_source_item` 同样的兜底顺序
+            source_type = "note" if item.get("note_id") else "knowledge_base"
+        (note_side if source_type == "note" else kb_side).append(item)
+    return note_side, kb_side
+
+
+def per_source_distance(
+    items: list[dict], expected_titles: list[str]
+) -> dict:
+    """分别取笔记侧 / 知识库侧的标准来源距离与最小距离。
+
+    :return: ``{side: {"positive": float|None, "negative": float|None}}``，
+        side ∈ ``{"note", "kb"}``；缺失的键值为 None（表示该侧无数据）
+    """
+    expected = set(expected_titles or [])
+    note_side, kb_side = split_by_source(items)
+    out: dict = {}
+    for side, group in (("note", note_side), ("kb", kb_side)):
+        out[side] = {
+            "positive": match_source_distance(group, list(expected)) if expected else None,
+            "negative": min_distance(group),
+        }
+    return out
+
+
 # ---------------------------------------------------------------- 真链路取距离
 
 async def collect_distances(records: list[dict]) -> list[dict]:
@@ -253,6 +300,16 @@ async def collect_distances(records: list[dict]) -> list[dict]:
             "positive_distance": match_source_distance(items, raw_titles) if raw_titles else None,
             "negative_distance": min_distance(items),
         }
+        # ---- 分源（P2 根因）：同一 query 下两源各自的正例距/ 最小距 ----
+        # ⚠️ 保留上面的合并口径不动 —— 报告里的既有数字仍按「融合池」算，
+        # 分源数据是**新增维度**，不替换旧口径，避免历史报告无法对照。
+        per_src = per_source_distance(items, raw_titles)
+        entry["per_source"] = per_src
+        for side, dists in per_src.items():
+            logger.info(
+                f"[标定] {record_id} {side} 侧"
+                f" 正例距={dists['positive']} 最小距={dists['negative']}"
+            )
         out.append(entry)
         logger.info(
             f"[标定] {record_id} query=「{query[:30]}」候选 {len(items)} 条"
@@ -288,6 +345,40 @@ def _check_composition(rows: list[dict]) -> None:
         )
 
 
+def summarize_per_source(rows: list[dict]) -> dict:
+    """把 `rows` 的 `per_source` 汇总成分源分布 + 分源阈值建议。
+
+    🔴 **分源口径下正例可能为空**：一条样本只有一个标准来源，
+    它要么在笔记侧、要么在知识库侧 ⇒ 任一源的正例组都会比合并口径少。
+    这是**预期**，不是采样出错 —— 所以任一源数据不足时只标「数据不足」，
+    不用它覆盖已有阈值（宁可不改，也不要用一个样本量不足的数去调拒答）。
+
+    ⚠️ **分源不是「各自独立拒答」**：召回是两源合并后取 top-k，
+    拒答判定是「**任一**源有相关命中就不拒答」。分源阈值只应**放宽**
+    偏严的那一侧（知识库），**不得收紧**笔记侧 —— 收紧笔记侧会让
+    原本能答的题变成拒答，是净损失。
+    """
+    out: dict = {"note": {}, "kb": {}}
+    for side in ("note", "kb"):
+        positives = [
+            r["per_source"][side]["positive"]
+            for r in rows
+            if (r.get("per_source") or {}).get(side, {}).get("positive") is not None
+        ]
+        negatives = [
+            r["per_source"][side]["negative"]
+            for r in rows
+            if r.get("kind") == "negative"
+            and (r.get("per_source") or {}).get(side, {}).get("negative") is not None
+        ]
+        out[side] = {
+            "positive_distribution": describe(positives),
+            "negative_distribution": describe(negatives),
+            "suggestion": pick_threshold(positives, negatives),
+        }
+    return out
+
+
 async def main(limit: int | None, dump: str | None) -> None:
     from eval.bootstrap import ensure_initialized
 
@@ -316,13 +407,22 @@ async def main(limit: int | None, dump: str | None) -> None:
                  if r["kind"] == "negative" and r.get("negative_distance") is not None]
 
     suggestion = pick_threshold(positives, negatives)
+    # 从真实常量读，而不是硬编码 1.1 —— 硬编码会在阈值变更后静默说谎，
+    # 报告里「当前代码里的阈值」这一行恰恰是用来对照的。
+    try:
+        from app.rag.source_formatter import RELEVANCE_DISTANCE_CEILING as _current
+
+        current_threshold = _current
+    except Exception:  # pragma: no cover - 常量不可导入时不影响标定主流程
+        current_threshold = None
     report = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "elapsed_sec": round(time.time() - started, 1),
-        "current_threshold": 1.1,
+        "current_threshold": current_threshold,
         "positive_distribution": describe(positives),
         "negative_distribution": describe(negatives),
         "suggestion": suggestion,
+        "per_source": summarize_per_source(rows),
         "rows": rows,
     }
 
@@ -372,6 +472,28 @@ def _print_report(report: dict, dump: str | None) -> None:
     if sg.get("gap"):
         print(f"空隙区间：[{sg['gap'][0]:.3f}, {sg['gap'][1]:.3f}]")
     print("-" * 68)
+
+    # ---- 分源（P2）----
+    ps = report.get("per_source") or {}
+    if ps:
+        print("【分源】同一query 下两源的距离分布（P2 根因）")
+        for side, label in (("note", "笔记侧"), ("kb", "知识库侧")):
+            seg = ps.get(side) or {}
+            pos_d = seg.get("positive_distribution") or {}
+            neg_d = seg.get("negative_distribution") or {}
+            s = seg.get("suggestion") or {}
+            print(f"  ── {label} ──")
+            if pos_d:
+                row("正例", pos_d)
+            else:
+                print("  正例（无数据）")
+            if neg_d:
+                row("负例", neg_d)
+            else:
+                print("  负例（无数据）")
+            print(f"    判定 {s.get('verdict')} / 建议阈值 {s.get('threshold')}")
+        print("-" * 68)
+
     print(f"明细已写入：{REPORT_PATH}")
     if dump:
         _dump_rows(report["rows"])
