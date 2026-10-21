@@ -580,6 +580,42 @@ def summary_layer_retrieval(records: list[dict]) -> dict:
 #: 拿要点去卡必然 0 分 —— 那是口径制造的假阴性，不是模型答错。
 LAYER4_DIFFICULTIES = ("medium", "hard", "multi_source")
 
+#: 🔴 2026-10-21：枚举/清单型问题的措辞信号。
+#:
+#: 粒度对齐跑完后出现 10 条 `focus_miss`（提问与要点集无交集），
+#: 逐条核对发现其中 5 条**不是缺陷，而是问题类型使然**：
+#:
+#:   · q_069「骑行相关的记录有哪几篇」   · q_071「《思考，快与慢》我记过哪几篇」
+#:   · q_068「我那些拾贝笔记，都找出来」 · q_072「线上故障复盘相关的，都给我」
+#:   · q_042「上次把直觉和理性判断一起整理的那篇」
+#:
+#: 这类问题的**正确答案是一份清单**（哪几篇 + 每篇讲什么），
+#: 而不是某篇的某条要点。用单篇要点去卡，必然0 分 —— 与`simple`
+#: 被排除的理由**完全一致**，只是它们被标成了 medium/multi_source。
+#:
+#: ⚠️ 判据是「答案形态」而非「难度标签」：实测这 5 条的回答全部正确完整，
+#: 排除它们不是给模型放水，而是把口径错误造成的假阴性剔除。
+#: 剩下的 5 条 focus_miss（q_005/035/039/046/052）是**真缺陷** ——
+#: 问的是内容但要点集没覆盖那个侧面，需要回去补要点。
+ENUMERATION_MARKERS = (
+    "哪几篇", "几篇", "都找出来", "都给我", "有哪些", "列一下", "列出来",
+    "都找", "找出来", "整理出来", "有哪些相关",
+)
+
+
+def is_enumeration_question(record: dict) -> bool:
+    """
+    该样本是否是**枚举/清单型**问题（正确答案是一份清单而非内容要点）
+
+    ⚠️ 词面判断，**只用于 Layer 4 的分母口径**，不要拿去判单条成败：
+    「找出来」「有哪些」在正常内容型提问里也偶尔出现。
+
+    :param record: 评测记录
+    :return: 是否为枚举型
+    """
+    query = record.get("query") or ""
+    return any(marker in query for marker in ENUMERATION_MARKERS)
+
 
 def is_layer4_scored(record: dict) -> bool:
     """
@@ -621,7 +657,7 @@ def summary_layer4(records: list[dict]) -> dict:
     """
     汇总 Layer 4 答案正确性（要点覆盖率）
 
-    ⚠️ **分母是本层最容易出错的地方**，三条规则：
+    ⚠️ **分母是本层最容易出错的地方**，四条规则：
 
     1. **只算 medium / hard / multi_source**。`simple` 是定位型
        （问「我那篇笔记在哪」），正确答案是位置不是内容，
@@ -631,6 +667,20 @@ def summary_layer4(records: list[dict]) -> dict:
     3. **排除带 `gold_ambiguity` 标记的样本**（可信口径）——
        指代题/有兄弟篇的金标本身有歧义，拿它卡回答不公平。
        这与 `summarize_reference_ambiguity` 的 `trusted_*` 对齐。
+    4. 🔴 **排除枚举/清单型问题**（2026-10-21 新增）——
+       「有哪几篇」「都找出来」的正确答案是一份清单，不是某条要点，
+       用要点卡必然 0 分。理由与排除 `simple` 同源，见 `ENUMERATION_MARKERS`。
+    5. 🔴 **区分两种分母**（2026-10-21 粒度对齐后新增）：
+       - `scope=focus`：分母是**本次提问真正关心的要点子集**（可信口径）
+       - `scope=full`：没有粒度对齐结果，分母是**整篇要点数**
+
+       第 5 条是首轮 34.1% 那个数字不可解读的根因：要点按整篇提炼，
+       而提问只问一个侧面，答对了侧面却因其余要点没提而得 1/5。
+       详见 `eval/focus_points` 模块文档。
+
+    ⚠️ **`focus_miss` 不混进 `unjudged_records`**：前者是「提问与要点集无交集」
+    （该回去补要点或改金标），后者是「裁判没判出来」（该查 API 额度）。
+    两者的处置完全不同，混在一起会让分母缺口看起来像裁判故障。
 
     另外输出**逐条明细**：Agent 答得最差的是哪几条、漏了哪些要点。
     只有一个百分比时，「60% 覆盖」没法指导任何行动。
@@ -640,9 +690,31 @@ def summary_layer4(records: list[dict]) -> dict:
     """
     valid = [r for r in records if not r.get("error")]
 
+    focus_miss = [
+        r for r in valid
+        if r.get("focus_miss") and not r.get("enumeration_excluded")
+    ]
     judged = [r for r in valid if r.get("coverage") is not None]
     pool = [r for r in judged if r.get("difficulty") in LAYER4_DIFFICULTIES]
-    trusted = [r for r in pool if not r.get("gold_ambiguity")]
+    # 🔴 枚举/清单型问题的正确答案是「一份清单」，不是某篇的某条要点 ——
+    # 与被排除的 `simple` 是同一类假阴性，必须在汇总层一并排除。
+    #
+    # ⚠️ 这里同时统计两种来源（2026-10-21）：
+    #   · `enumeration_excluded` —— 在 `judge_coverage_record` 里就跳过的
+    #   · 仍在 `pool` 里被识别出来的（历史报告 / 判定阶段未跳过的）
+    # 两类都要计入并显式输出条数，否则「枚举型排除」这个数字会随
+    # 接线方式变化，读报告的人无法判断排除了多少。
+    enumeration_early = [
+        r for r in valid
+        if r.get("enumeration_excluded") and r.get("coverage") is None
+    ]
+    enumeration = [r for r in pool if is_enumeration_question(r)]
+    enumeration_all = enumeration + [
+        r for r in enumeration_early if r not in enumeration
+    ]
+    trusted = [
+        r for r in pool if not r.get("gold_ambiguity") and not is_enumeration_question(r)
+    ]
 
     covered = sum(_covered_count(r["coverage"]) for r in trusted)
     total = sum(int(r["coverage"].get("total") or 0) for r in trusted)
@@ -662,6 +734,10 @@ def summary_layer4(records: list[dict]) -> dict:
                     4,
                 ),
                 "missed_points": r["coverage"].get("missed_points") or [],
+                # 粒度对齐留痕：分母是整篇要点数还是裁剪后的提问子集
+                "scope": r["coverage"].get("scope") or "full",
+                "focus_ids": r["coverage"].get("focus_ids") or [],
+                "focus_total": int(r["coverage"].get("focus_total") or 0),
             }
             for r in trusted
         ),
@@ -672,9 +748,24 @@ def summary_layer4(records: list[dict]) -> dict:
     full = sum(1 for d in detail if d["coverage_rate"] >= 0.999)
     empty = sum(1 for d in detail if d["coverage_rate"] <= 0.0)
 
-    # 🔴 **粒度错配检测**（2026-10-20 首轮实测后加）。
+    # 🔴 **口径分布必须显式记账**：混着算等于没口径。
+    #   · focus —— 分母已裁到本次提问关心的子集（可信口径）
+    #   · full—— 没有粒度对齐结果，分母是整篇要点数（不可解读为答案质量）
+    # 只要 `full` 还有残留，主指标就不能对外当作答案质量，
+    # 必须像下面那样显式降级。
+    scope_counts = {
+        "focus": sum(1 for d in detail if d["scope"] == "focus"),
+        "full": sum(1 for d in detail if d["scope"] != "focus"),
+    }
+    focus_scoped_coverage = None
+    if scope_counts["focus"]:
+        f_covered = sum(d["covered"] for d in detail if d["scope"] == "focus")
+        f_total = sum(d["total"] for d in detail if d["scope"] == "focus")
+        focus_scoped_coverage = round(f_covered / f_total, 4) if f_total else None
+
+    # 🔴 **粒度错配检测**（2026-10-20 首轮实测后加，2026-10-21 修正作用域）。
     #
-    # 数据：17 条样本里15 条落在 1~3/5 区间，几乎没有中间值。
+    # 数据：17 条样本里 15 条落在 1~3/5 区间，几乎没有中间值。
     # 但「答到几个要点」是连续量，不该这么整齐地堆积在低分区。
     #
     # 根因是**金标粒度 vs 提问粒度错配**：要点集是按**整篇**提炼的，
@@ -685,24 +776,54 @@ def summary_layer4(records: list[dict]) -> dict:
     #   · q_037 覆盖 5/5，因为它问的恰好是该篇要点的主题。
     # ⇒ 所以低分**不代表答得差**，而是「问的侧面没被提炼成要点」。
     #
-    # ⚠️ 判定条件用「覆盖率分布是否异常集中」而不是固定阈值：
-    # 样本量只有十几条，硬编码阈值会在分布正常时误报。
-    # 命中时**必须显式标不可解读**，否则这个数字会被当成「答案质量差」，
-    # 进而误导后续所有 A/B 结论。
-    clustered = _is_granularity_mismatch(detail)
+    # ⚠️ **作用域必须是 `scope == "full"` 的样本**（2026-10-21 修正）：
+    # 分母已经裁到提问子集的样本，分数天然会高（分母小、命中多），
+    # 混进来会让分布整体上移，把真实的错配信号稀释掉。
+    # 只有「分母仍是整篇要点数」的样本才受粒度错配影响。
+    full_scope_detail = [d for d in detail if d["scope"] != "focus"]
+    clustered = _is_granularity_mismatch(full_scope_detail)
+
+    # 主指标能不能当答案质量读，两个条件都要满足：
+    #   ① 没有粒度错配信号；
+    #   ② **至少有一条样本真的做了粒度裁剪**。
+    #
+    # 🔴 ② 最初写的是「口径不能混用」（2026-10-21 修正过一次，仍是错的）：
+    # 那版把「全部整篇口径」判为可解读，理由是「它自洽、只是更严」。
+    # 实测这个宽松判定**直接掩盖了一次全量接线失效**——
+    # `load_focus_map` 没解包 `samples` 键，裁剪一条都没生效，
+    # `scope_counts` 全是 `full`，而报告里「不可解读」告警反而消失了。
+    #
+    # 教训：整篇分母**不是**「更严但仍可解读」，它就是**有偏**的 ——
+    # 要点按整篇提炼而提问只问一个侧面，低分里混着「答得差」和
+    # 「问的侧面没被提炼成要点」两种完全不同的原因，无法区分。
+    # 所以一条都没裁剪时，必须判不可解读。
+    cropped = scope_counts["focus"] > 0
+    mixed_scope = 0 < scope_counts["focus"] < len(detail)
+    interpretable = not clustered and not mixed_scope and cropped
 
     return {
         "judged_records": len(judged),
-        "unjudged_records": len(valid) - len(judged),
+        "unjudged_records": (
+            len(valid) - len(judged) - len(focus_miss) - len(enumeration_early)
+        ),
+        "focus_miss_records": len(focus_miss),
+        "focus_miss_ids": [r.get("id") for r in focus_miss],
         "excluded_simple": sum(
             1 for r in judged if r.get("difficulty") not in LAYER4_DIFFICULTIES
         ),
-        "excluded_ambiguous": len(pool) - len(trusted),
+        "excluded_ambiguous": len(pool) - len(trusted) - len(enumeration),
+        "excluded_enumeration": len(enumeration_all),
+        "excluded_enumeration_ids": [r.get("id") for r in enumeration_all],
         "scored_records": len(trusted),
         "covered_points": covered,
         "total_points": total,
-        # 要点覆盖率：被答到的要点数 / 标准来源的要点总数
+        # 要点覆盖率：被答到的要点数 / 分母要点数。
+        # ⚠️ 当 `scope_counts['full'] > 0` 时这是**混合口径**，看
+        # `focus_scoped_coverage` 与 `interpretable`。
         "key_point_coverage": covered / total if total else 0.0,
+        # 粒度对齐后的可信覆盖率（只用 scope=focus 的样本）
+        "focus_scoped_coverage": focus_scoped_coverage,
+        "scope_counts": scope_counts,
         # 样本覆盖率：至少答到一半要点的样本占比（比逐点更抗噪）
         "records_with_majority_coverage": sum(
             1 for d in detail if d["coverage_rate"] >= 0.5
@@ -711,20 +832,57 @@ def summary_layer4(records: list[dict]) -> dict:
         "zero_coverage_records": empty,
         # 粒度错配信号：为真时 `key_point_coverage` 不可当作答案质量读
         "granularity_mismatch": clustered,
-        "interpretable": not clustered,
-        "granularity_note": (
-            "覆盖率分布异常集中，几乎没有中间值 —— "
-            "金标按整篇提炼要点、而提问只问其中一个侧面，"
-            "因此低分不代表答得差。该数字当前**不可解读为答案质量**。"
-            if clustered else ""
+        "interpretable": interpretable,
+        "granularity_note": _granularity_note(
+            clustered, scope_counts, len(focus_miss), mixed_scope, cropped
         ),
         "detail": detail,
     }
 
 
+def _granularity_note(
+    clustered: bool,
+    scope_counts: dict,
+    focus_miss: int,
+    mixed_scope: bool,
+    cropped: bool,
+) -> str:
+    """生成粒度相关告警文案（多条原因并列，而不是只报第一条）"""
+    notes: list[str] = []
+    if clustered:
+        notes.append(
+            "整篇分母的样本里覆盖率异常集中在低分区 —— "
+            "金标按整篇提炼要点、而提问只问其中一个侧面，"
+            "因此低分不代表答得差"
+        )
+    if mixed_scope:
+        notes.append(
+            f"分母口径混用：{scope_counts.get('focus', 0)} 条按提问子集、"
+            f"{scope_counts.get('full', 0)} 条按整篇要点数，"
+            "两者被平均在一起，数字含义不明确"
+            "（先跑 eval.build_focus_map 补齐，再 --rejudge）"
+        )
+    if not cropped:
+        notes.append(
+            "没有任何样本完成粒度裁剪，分母全是整篇要点数 —— "
+            "低分里混着「答得差」与「问的侧面没被提炼成要点」两种原因，"
+            "无法区分（检查 focus_map.json 是否已生成、跑 eval.build_focus_map）"
+        )
+    if focus_miss:
+        notes.append(
+            f"{focus_miss} 条样本的提问与要点集无交集（focus_miss），已排除在分母外"
+        )
+    if not notes:
+        return ""
+    return "；".join(notes) + "。主指标当前**不可解读为答案质量**。"
+
+
 def _is_granularity_mismatch(detail: list[dict]) -> bool:
     """
     判断覆盖率分布是否异常集中（金标粒度与提问粒度错配的信号）
+
+    ⚠️ **入参必须是 `scope == "full"` 的样本**（2026-10-21 修正）：
+    分母已裁到提问子集的样本分数天然偏高，混进来会稀释信号。
 
     🔴 **不能用方差**（试过，失败）：首轮真实分布 stdev=0.2428，
     并不比正常分布小 —— 因为它是「双峰」（多数 1~2/5 + 一个 5/5 满分），
@@ -733,10 +891,10 @@ def _is_granularity_mismatch(detail: list[dict]) -> bool:
     ✅ **改用「低分堆积度」**：错配的真实特征是**绝大多数样本集中在低分区**，
     而与「是否答得好」无关。高分样本（答对了整篇）少数几条不会破坏这个特征。
 
-    判据：stdev < 0.30 且均值 < 0.5 ⇒ 判为错配。
+    判据：`低分（≤40%）占比>= 70% 且 均值 < 0.5`。
     `and 均值 < 0.5` 这一条很重要 —— 它保证「整体答得好、只是分布窄」不被误报。
 
-    :param detail: `summary_layer4` 里的逐条明细
+    :param detail: `summary_layer4` 里的逐条明细（应已过滤为 full 口径）
     :return: 是否判定为粒度错配
     """
     if len(detail) < 5:

@@ -84,6 +84,7 @@ from eval.key_points import load_key_points
 from eval.metrics import (
     LAYER4_DIFFICULTIES,
     cited_in_range,
+    is_enumeration_question,
     summarize_layer1,
     summarize_layer2,
     summarize_reference_ambiguity,
@@ -250,6 +251,20 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
     if record.get("difficulty") not in LAYER4_DIFFICULTIES:
         return None
 
+    # 🔴 **枚举/清单型问题要在判定之前就跳过**（不能等到汇总层）。
+    #
+    # 实测踩过：这些题（「骑行相关的记录有哪几篇」）问的是「一份清单」，
+    # 而单篇要点集里一条都对不上，于是被标成 `focus_miss` ——
+    # 既白花一次裁判调用，**原因也记错了**（不是粒度缺口，是问题类型）。
+    #汇总层虽也会排除枚举型，但到那时它们已经以 focus_miss 的身份留在报告里，
+    # 让人以为「10 条样本的要点集有缺口」，实际是6 条枚举 + 4 条真缺口。
+    if is_enumeration_question(record):
+        record["enumeration_excluded"] = True
+        logger.info(
+            f"【Layer4】{record.get('id')} 是枚举/清单型问题，跳过覆盖度判定"
+        )
+        return None
+
     title = record.get("ground_truth_title")
     points = key_points.get(title) if title else None
     if not points:
@@ -260,25 +275,128 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
         )
         return None
 
-    judged = await judge_coverage(judge_model, record["query"], record["answer"], points)
+    # 🔴 **粒度对齐：把要点全集裁成本次提问真正关心的子集**。
+    #
+    # 不裁的话分母是「整篇要点数」，而一次提问通常只问其中一个侧面 ——
+    # 首轮 Layer 4 的 34.1% 就是这么来的：数字测的不是答案质量，
+    # 而是「提问的侧面有没有被提炼成要点」。详见 `eval/focus_points` 模块文档。
+    #
+    # ⚠️ 裁剪只动**分母**（判哪些要点），不改动判定标准本身。
+    # 三种情况分别处理，**每一种都显式记账**，不做静默回退：
+    #   · focus 缺失（还没建表）→ 标focus_missing，用全集但注明口径
+    #   · focus 为空（问的是要点集没覆盖的内容）→ 标 focus_miss，**返回 None**
+    #   · focus 越界（表与要点集对不上）→ 视为缺失，走上面第一条
+    scoped_points, focus_meta = _scoped_points(record, points)
+
+    if scoped_points is None:
+        logger.warning(
+            f"【Layer4】{record.get('id')} 的提问与要点集无交集，标记 focus_miss，不计入分母"
+        )
+        # 🔴 **必须显式打标记而不是直接返回 None**：`coverage is None` 在
+        # `summary_layer4` 里表示「裁判没判出来」，把 focus_miss 混进去会让
+        # 分母缺口看起来像裁判故障 —— 而这两件事的处理方式完全不同
+        # （一个要查 API 额度，一个要回去补要点或改金标）。
+        record["focus_miss"] = True
+        return None
+
+    judged = await judge_coverage(
+        judge_model, record["query"], record["answer"], scoped_points
+    )
     if judged is None:
         return None
 
+    # 🔴 **编号要映射回全集**：判定用的是子集，`covered`/`missed` 是子集内的
+    # 局部编号，直接带出去会让人以为「第 2 条没答到」而实际是全集第 4 条。
+    # `focus_index_map` 记录局部编号 → 全集编号的对应关系。
+    to_global = focus_meta["index_map"]
+
     # 把漏掉的要点原文带出来，报告里能直接看出「漏了什么」而不只是「漏了几个」
-    missed_points = [points[i - 1]["point"] for i in judged["missed"] if 1 <= i <= len(points)]
+    missed_points = [
+        scoped_points[i - 1]["point"]
+        for i in judged["missed"]
+        if 1 <= i <= len(scoped_points)
+    ]
+
     return {
         "id": record["id"],
         # ⚠️ `covered` / `missed` 是**要点编号列表**（与judge.align_coverage 同构），
         # 而 `covered_count` 才是数量。两者必须并存且命名区分：
         # 曾经只存编号、汇总时当数量用，直接 TypeError 崩掉整个复算。
-        "covered": judged["covered"],
-        "missed": judged["missed"],
+        # 存的是**全集编号**，与 `missed_points` 的下标口径一致。
+        "covered": sorted(to_global[i] for i in judged["covered"]),
+        "missed": sorted(to_global[i] for i in judged["missed"]),
         "covered_count": len(judged["covered"]),
         "missed_count": len(judged["missed"]),
-        "total": len(points),
+        # 分母是**裁剪后的子集大小**，不是整篇要点数
+        "total": len(scoped_points),
         "coverage_rate": judged["coverage_rate"],
         "missed_points": missed_points,
+        # ---- 粒度对齐留痕：这三个字段让「分母为什么是这个数」可追溯 ----
+        "focus_total": len(points),
+        "focus_ids": sorted(to_global[i] for i in to_global),
+        "scope": focus_meta["scope"],
+        "granularity_note": focus_meta["note"],
     }
+
+
+def _scoped_points(record: dict, points: list[dict]) -> tuple[list[dict] | None, dict]:
+    """
+    按focus 裁剪要点集
+
+    :param record: 评测记录（提供 id 与 query）
+    :param points: 该篇的要点全集
+    :return: `(裁剪后的要点子集, 留痕信息)`；要点子集为 None 表示 focus_miss
+    """
+    from eval.focus_points import resolve_focus
+
+    sample_id = record.get("id")
+    query = record.get("query") or ""
+
+    entry = resolve_focus(sample_id, query, points)
+
+    if entry is None:
+        return points, {
+            "scope": "full",
+            "index_map": {i: i for i in range(1, len(points) + 1)},
+            "note": "未找到可用的粒度对齐结果，分母为整篇要点数",
+        }
+
+    focus = [i for i in (entry.get("focus") or []) if 1 <= i <= len(points)]
+    if not focus:
+        # 🔴 **「本来就没有 focus」与「focus 全被越界过滤掉」必须分开处理**。
+        #
+        # 越界说明要点集被重新提炼过（编号变了），而 focus 表还没跟着重算 ——
+        # 这是**缓存过期**，该退回全集重算，不是「提问与要点集无交集」。
+        # 两者混为一谈的后果很具体：缓存一过期，样本就会被静默踢出分母，
+        # 而指标看起来一切正常。
+        raw_focus = entry.get("focus") or []
+        if raw_focus:
+            logger.warning(
+                f"【Layer4】{sample_id} 的 focus 编号 {raw_focus} 全部越界"
+                f"（要点集可能已重新提炼），按整篇分母处理"
+            )
+            return points, {
+                "scope": "full",
+                "index_map": {i: i for i in range(1, len(points) + 1)},
+                "note": f"focus 编号越界（{raw_focus}），已退回整篇分母，请重跑 build_focus_map",
+            }
+
+        # 空 = 提问与要点集无交集。这是**合法结论**，退回全集就等于把
+        # 粒度错配又请回来，而且没人看得见 —— 所以返回 None 让上层记账。
+        return None, {
+            "scope": "miss",
+            "index_map": {},
+            "note": "提问与该篇要点集无交集，不计入分母",
+        }
+
+    return (
+        [points[i - 1] for i in focus],
+        {
+            "scope": "focus",
+            "index_map": {local: global_i for local, global_i in enumerate(focus, 1)},
+            "note": "",
+        },
+    )
 
 
 async def _judge_coverage_all(judge_model, records: list[dict]) -> dict[str, dict]:
@@ -639,6 +757,14 @@ async def rejudge() -> None:
     stale = sum(1 for r in records if r.pop("coverage", None) is not None)
     if stale:
         logger.info(f"【评测】已清除 {stale} 条样本的旧覆盖度结果，准备按当前要点集重判")
+    # 🔴 `focus_miss` / `enumeration_excluded` 与 `coverage` 同属**本轮判定产生的标记**，
+    # 同样必须先清。它们是「判定结论」而不是「样本固有属性」——
+    # 实测残留后果：上一轮被标focus_miss 的枚举型样本，本轮虽然已被枚举规则
+    # 正确拦下，旧的 focus_miss 标记却还留着，于是同一条样本同时出现在
+    # `focus_miss_ids` 和 `excluded_enumeration_ids` 里，两个数字都虚高。
+    for record in records:
+        record.pop("focus_miss", None)
+        record.pop("enumeration_excluded", None)
     await _judge_coverage_all(judge_model, records)
     data["layer4"] = summary_layer4(records)
     data["meta"]["rejudged_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -803,40 +929,83 @@ def render_markdown(report: dict) -> str:
     # ---- Layer 4 答案正确性（要点覆盖率）----
     layer4 = report.get("layer4") or {}
     if layer4.get("scored_records"):
+        scope_counts = layer4.get("scope_counts") or {}
+        focus_n = scope_counts.get("focus", 0)
+        full_n = scope_counts.get("full", 0)
         lines += [
             "## 四、Layer 4 答案正确性（要点覆盖率）",
             "",
             "> 判的是「答没答到点子上」，**不是**「答得对不对」——准确性归 Layer 3。",
             "> 裁判按**宽松口径**：同义改写、换个说法、更具体/更概括的表述都算命中。",
             ">",
-            "> **分母三条规则**（都是口径踩过的坑）：",
+            "> **分母五条规则**（都是口径踩过的坑）：",
             "> ① 只算 medium / hard / multi_source —— `simple` 是定位型"
             "（「我那篇笔记在哪」），正确答案是**位置**而非内容，拿要点卡必然 0 分；",
             "> ② 排除裁判未判定的样本（算成通过会虚高，算成失败会冤枉）；",
-            "> ③ 排除带 `gold_ambiguity` 标记的样本 —— 指代题的金标本身有歧义。",
+            "> ③ 排除带 `gold_ambiguity` 标记的样本 —— 指代题的金标本身有歧义；",
+            "> ④ 排除**枚举/清单型**问题（「有哪几篇」「都找出来」）—— "
+            "正确答案是一份清单而非某条要点，理由同 ①；",
+            "> ⑤ **分母只算本次提问真正关心的要点**（粒度对齐）—— "
+            "要点按整篇提炼，而提问通常只问其中一个侧面；"
+            "用整篇要点数当分母，答对了侧面也会因其余要点没提而得低分。",
             "",
             "| 指标 | 数值 |",
             "|---|---|",
             f"| 计入样本 | {layer4['scored_records']} 条"
             f"（已排除 simple {layer4.get('excluded_simple', 0)} 条、"
-            f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条） |",
+            f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条、"
+            f"枚举型 {layer4.get('excluded_enumeration', 0)} 条） |",
             f"| 裁判未判定 | {layer4.get('unjudged_records', 0)} 条 |",
+        ]
+        if layer4.get("focus_miss_records"):
+            lines.append(
+                f"| 提问与要点集无交集 | {layer4['focus_miss_records']} 条"
+                f"（focus_miss，不计入分母） |"
+            )
+        lines += [
             f"| 要点总数 | {layer4['total_points']} |",
             f"| 被覆盖要点 | {layer4['covered_points']} |",
             f"| **要点覆盖率** | **{layer4['key_point_coverage']:.1%}** |",
+        ]
+        if focus_n:
+            if layer4.get("focus_scoped_coverage") is not None:
+                lines.append(
+                    f"| 其中粒度对齐口径 | {focus_n} 条样本，"
+                    f"覆盖率 {layer4['focus_scoped_coverage']:.1%} |"
+                )
+            else:
+                lines.append(f"| 其中粒度对齐口径 | {focus_n} 条样本 |")
+        if full_n:
+            lines.append(
+                f"| 分母口径 |提问子集 {focus_n} 条／整篇 {full_n} 条"
+                + ("　← **混用，见下方告警**" if focus_n else "")
+                + " |"
+            )
+        lines += [
             f"| 全覆盖样本 | {layer4.get('full_coverage_records', 0)} 条"
             f"／零覆盖 {layer4.get('zero_coverage_records', 0)} 条 |",
             "",
         ]
-        if layer4.get("granularity_mismatch"):
+        if not layer4.get("interpretable", True):
             lines += [
                 f"> 🔴 **该覆盖率当前不可解读为「答案质量」**：{layer4.get('granularity_note')}",
                 f"> 机制与口径已跑通（裁判判定 {layer4['judged_records']} 条，"
                 f"分母排除了 simple {layer4.get('excluded_simple', 0)} 条、"
-                f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条），"
-                "但数字要等金标粒度细化后才可用。",
+                f"歧义金标 {layer4.get('excluded_ambiguous', 0)} 条）。",
+            ]
+            if full_n:
+                lines += [
+                    f"> 补救：跑 `python -m eval.build_focus_map` 为剩余 {full_n} 条"
+                    "补粒度对齐，再 `--rejudge`。",
+                ]
+            if layer4.get("focus_miss_records"):
+                lines += [
+                    f"> 另有 {layer4['focus_miss_records']} 条 focus_miss"
+                    "（提问与要点集无交集）需要回去补要点或改金标问法。",
+                ]
+            lines += [
                 ">",
-                "> 典型例子：`q_010` 覆盖 0/5，但回答完整讲了"
+                "> 典型例子：`q_010` 整篇分母下覆盖 0/5，但回答完整讲了"
                 "「卡壳→重读→换讲法→隔天再讲→归档」，"
                 "正是《费曼学习法实践指南》§4.3~4.6 的内容 —— "
                 "只是该篇要点覆盖定义/误区/质量检查，与「怎么补救」这个提问无关。",
@@ -845,13 +1014,19 @@ def render_markdown(report: dict) -> str:
         lines += [
             "### 4.1 逐条明细（覆盖率升序，最差的在前）",
             "",
-            "| 样本 | 难度 | 标准来源 | 覆盖 | 覆盖率 |",
-            "|---|---|---|---|---|",
+            "| 样本 | 难度 | 标准来源 | 覆盖 | 覆盖率 | 分母口径 |",
+            "|---|---|---|---|---|---|",
         ]
         for item in layer4.get("detail") or []:
+            scope_label = (
+                f"提问子集 {item['total']}/{item['focus_total']}"
+                if item.get("scope") == "focus"
+                else f"整篇 {item['total']}"
+            )
             lines.append(
                 f"| {item['id']} | {item['difficulty']} | 《{item['title']}》 "
-                f"| {item['covered']}/{item['total']} | {item['coverage_rate']:.0%} |"
+                f"| {item['covered']}/{item['total']} | {item['coverage_rate']:.0%} "
+                f"| {scope_label} |"
             )
         lines.append("")
 
@@ -956,9 +1131,24 @@ def print_summary(report: dict) -> None:
         print(f"要点覆盖率(L4)    : {layer4['key_point_coverage']:.1%}"
               f"（{layer4['covered_points']}/{layer4['total_points']} 要点，"
               f"{layer4['scored_records']} 条样本）")
-        if layer4.get("granularity_mismatch"):
-            print("  └ ⚠️ 不可解读   :覆盖率分布异常集中（金标按整篇提炼要点、"
-                  "提问只问一个侧面）—— 机制跑通，但数字不代表答案质量")
+        scope_counts = layer4.get("scope_counts") or {}
+        if scope_counts.get("focus"):
+            fsc = layer4.get("focus_scoped_coverage")
+            print(f"  └ 粒度对齐口径: {scope_counts['focus']}/{layer4['scored_records']} 条"
+                  f"已把分母裁到提问子集"
+                  + (f"，该口径覆盖率 {fsc:.1%}" if fsc is not None else ""))
+        if not layer4.get("interpretable", True):
+            print(f"  └ ⚠️ 不可解读   :{layer4.get('granularity_note')}")
+            if scope_counts.get("focus") and scope_counts.get("full"):
+                print("      补救：python -m eval.build_focus_map 然后 --rejudge")
+            elif scope_counts.get("full"):
+                print("      补救：python -m eval.build_focus_map 补齐粒度对齐")
+        if layer4.get("focus_miss_records"):
+            print(f"  └ 无交集样本    : {layer4['focus_miss_records']} 条"
+                  f"（提问与要点集无交集，不计入分母）")
+        if layer4.get("excluded_enumeration"):
+            print(f"  └ 枚举型排除    : {layer4['excluded_enumeration']} 条"
+                  f"（正确答案是一份清单，不是要点）")
         worst = [d for d in (layer4.get("detail") or []) if d["coverage_rate"] <= 0.0]
         if worst:
             print(f"  └ 零覆盖样本    : {len(worst)} 条 ← 召回对了却没答到点，重点看这些")

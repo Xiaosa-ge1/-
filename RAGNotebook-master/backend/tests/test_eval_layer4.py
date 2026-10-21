@@ -296,14 +296,20 @@ def test_granularity_mismatch_detected_when_clustered_low():
 
 
 def test_normal_spread_not_flagged():
-    """分布正常时不能误报"""
+    """
+    分布正常时不能误报错配
+
+    ⚠️ 只断言 `granularity_mismatch`，**不断言 `interpretable`**：
+    这批样本都是整篇分母（`_rec` 不带 scope），按 2026-10-21 修正后的规则
+    「一条都没裁剪」本身就要判不可解读 —— 与分布是否正常无关。
+    分母裁剪相关的可解读性判断见 `test_eval_focus_alignment.py`。
+    """
     from eval.metrics import summary_layer4
 
     covs = [0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 2, 1, 4, 3, 5, 0, 2]
     records = [_rec(f"q{i:02d}", "medium", c, 5) for i, c in enumerate(covs)]
     out = summary_layer4(records)
     assert out["granularity_mismatch"] is False
-    assert out["interpretable"] is True
 
 
 def test_too_few_samples_not_flagged():
