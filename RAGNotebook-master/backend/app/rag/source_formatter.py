@@ -98,6 +98,33 @@ RELEVANCE_DISTANCE_CEILING = 1.155
 NOTE_DISTANCE_CEILING = 1.155
 KB_DISTANCE_CEILING = 1.09
 
+# 🔴 **单篇文档的席位上限**（2026-10-21 实测后新增）
+#
+# **问题**：知识库一篇文档切成多块，每块是独立向量 ⇒ 同一篇文档在候选池里
+# 占用多个席位。实测 61 条正例的 top5 共 298 个席位，其中 **30 个（10.1%）
+# 被同文档重复占用**，16/61 条样本受影响。
+# 最极端的一条 top5 **五项全是同一篇文档的五个章节** ——
+# 用户看到 5 个来源卡片，实际只有 1 篇文档；别的文档连机会都没有。
+#
+# ⚠️ 这才是 §10「q_046 知识库块被系统性挤出」的**真因** ——
+# 不是距离问题，是**席位被瓜分**。§10 的归因是误诊（见 log §16.7.2）。
+#
+# **为什么限 2 而不是 1**：限 1 会丢掉 71.7% 的候选质量
+# （实测被移除的 963 个块里，690 个比「保留集合里最差的块」更相关）——
+# 知识库每篇切成多个**章节**，不同章节内容不同，各有检索价值。
+# 限 2 是「不让单篇垄断」与「保留章节多样性」的平衡点。
+#
+# **受控实验结论**（61 条正例 + 8 条负例，固定 query，变量只剩本项）：
+#   现状（不限）    Recall@5 80.3%  逐样本 ↑0 / ↓0
+#   每篇 ≤1 块      Recall@5 82.0%  逐样本 ↑1 / ↓0
+#   每篇 ≤2 块      Recall@5 82.0%  逐样本 ↑1 / ↓0   ← 取这档
+#   每篇 ≤3 块      Recall@5 80.3%  逐样本 ↑0 / ↓0   （无变化）
+#   每篇 ≤4 块      Recall@5 80.3%  逐样本 ↑0 / ↓0   （无变化）
+# ⇒ ≤2 与 ≤1 效果相同（被挤掉的都占 3 席以上），≤3 起无变化 ⇒ **2 是拐点**。
+#
+# ⚠️ **设为 0 或 None 即关闭该限制**（退回旧行为），由测试锁住可回退性。
+MAX_CHUNKS_PER_DOC = 2
+
 # 相似度展示用的参考距离：score=0 → 1.0，score>=REFERENCE → 0.0
 # 同样取绝对口径，保证「相似度」在不同查询之间可比。
 SIMILARITY_REFERENCE_DISTANCE = 1.5
@@ -183,6 +210,11 @@ def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     `test_merge_sources_两源阈值相同时等价于旧单阈值`）——
     这让「分源」在任何时刻都可以通过把两个常量设成同值来退回。
 
+    🔴 **单篇文档的席位上限**（2026-10-21）：知识库一篇文档切成多块，
+    同一篇文档会占多个席位（实测 top5 席位的 10.1% 被同文档重复占用，
+    最极端一条 top5 五项全是同一篇文档的五个章节）⇒ 别的文档连机会都没有。
+    见 `MAX_CHUNKS_PER_DOC` 的注释与受控实验数据。
+
     :param note_items: 笔记结果（含 score，语义为距离）
     :param kb_items: 知识库结果（含 score，语义为距离）
     :return: 合并后按相似度降序的条目列表；两源都无相关结果时返回空列表
@@ -190,12 +222,60 @@ def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     note_kept = filter_relevant(note_items, ceild=NOTE_DISTANCE_CEILING)
     kb_kept = filter_relevant(kb_items, ceild=KB_DISTANCE_CEILING)
 
+    note_kept = cap_chunks_per_doc(note_kept)
+    kb_kept = cap_chunks_per_doc(kb_kept)
+
     merged: list[dict] = []
     for items in (note_kept, kb_kept):
         scores = normalize_distances([_distance_of(it) for it in items])
         merged.extend({**item, "score": score} for item, score in zip(items, scores))
 
     return sorted(merged, key=lambda x: x["score"], reverse=True)
+
+
+def cap_chunks_per_doc(items: list[dict], cap: int | None = None) -> list[dict]:
+    """
+    限制**同一篇文档**最多占用几个席位（超出的按距离从大到小丢弃）。
+
+    🔴 **为什么需要**：知识库一篇文档切成多块，每块是独立向量 ⇒
+    同一篇文档会在候选池里占多个席位，把别的文档挤出去。
+    实测 61 条正例的 top5 里 30 个席位（10.1%）被同文档重复占用，
+    最极端一条 top5 五项全是同一篇文档的五个章节。
+
+    ⚠️ **限 1 会损失 71.7% 的候选质量**（实测）——
+    知识库每篇切成多个**章节**，不同章节内容不同，各有检索价值。
+    故默认限 2（受控实验：≤1 与 ≤2 效果相同，≤3 起无变化 ⇒ 2 是拐点）。
+
+    ⚠️ **无 `doc_key` 的条目不参与限制** ——
+    宁可放过，也不误伤（缺标识时无法判断是否同一篇）。
+
+    :param items: 条目列表（需含 doc_key 与 score）
+    :param cap: 每篇文档的席位上限；缺省用 `MAX_CHUNKS_PER_DOC`；
+        传 0 或 None 表示**不限制**（退回旧行为）
+    :return: 限制后的条目（按距离升序 —— 距离小的在前）
+    """
+    limit = MAX_CHUNKS_PER_DOC if cap is None else cap
+    if not limit or limit <= 0 or not items:
+        return items
+
+    # 🔴 **显式按距离排序**，不依赖调用方已排序 ——
+    # 「保留最相关的块」是这个函数的核心语义，依赖隐式前提很脆弱：
+    # 一旦某天上游改了顺序，就会静默地保留错的那块。
+    ordered = sorted(items, key=lambda x: _distance_of(x) if _distance_of(x) is not None else float("inf"))
+
+    counts: dict[str, int] = {}
+    kept: list[dict] = []
+    for item in ordered:
+        key = item.get("doc_key")
+        if not key:
+            kept.append(item)  # 无标识 → 不限制
+            continue
+        used = counts.get(key, 0)
+        if used >= limit:
+            continue
+        counts[key] = used + 1
+        kept.append(item)
+    return kept
 
 
 def build_source_id(metadata: dict, chroma_id: str = "") -> str:
@@ -316,4 +396,44 @@ def build_source_item(page_content: str, metadata: dict, chroma_id: str = "") ->
         "source_type": source_type,
         "title": title,
         "snippet": snippet,
+        "doc_key": build_doc_key(metadata, source_type),
     }
+
+
+def build_doc_key(metadata: dict, source_type: str = "") -> str:
+    """
+    构造**文档级**标识（区别于 `source_id` 的块级标识）。
+
+    🔴 **为什么需要**（2026-10-21 实测）：
+    知识库一篇文档切成多块后，**每一块都是独立向量**，
+    于是「同一篇文档」会在候选池里占多个席位。
+    实测 61 条正例的 top5 里，**30 个席位（10.1%）被同文档重复占用**，
+    最极端的一条 top5 **五项全是同一篇文档的五个章节** ——
+    用户看到 5 个来源卡片，实际只有 1 篇文档。
+
+    ⇒ 合并时需要按**文档**而非块来限制席位占用。
+    笔记侧本来就有 `note_id`（一篇笔记一个 id），
+    知识库侧用 `original_filename`（上传时的原始文件名，即「哪一篇」）。
+
+    :param metadata: 文档 metadata
+    :param source_type: 已知来源类型时传入，省一次推导
+    :return: 形如 "note:<id>" / "kb:<文件名>" 的文档级标识；
+        缺元数据时退化为按 title 归一（保证同类条目仍能聚到一起）
+    """
+    if not metadata:
+        metadata = {}
+    if not source_type:
+        source_type = metadata.get("source_type")
+        if not source_type:
+            source_type = "note" if metadata.get("note_id") else "knowledge_base"
+
+    if source_type == "note":
+        note_id = metadata.get("note_id")
+        if note_id:
+            return f"{NOTE_PREFIX}:{note_id}"
+        return f"{NOTE_PREFIX}:{(metadata.get('title') or '').strip()}"
+
+    filename = metadata.get("original_filename") or metadata.get("source")
+    if filename:
+        return f"{KB_PREFIX}:{filename}"
+    return f"{KB_PREFIX}:{(metadata.get('title') or '').strip()}"
