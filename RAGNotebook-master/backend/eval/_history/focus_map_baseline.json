@@ -1,0 +1,302 @@
+{
+  "total": 25,
+  "ok": 25,
+  "focus_miss": 4,
+  "samples": {
+    "q_005": {
+      "id": "q_005",
+      "total": 5,
+      "signature": "71a7706ce7d1",
+      "ok": true,
+      "focus": [
+        1
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_007": {
+      "id": "q_007",
+      "total": 5,
+      "signature": "c6e2797c8038",
+      "ok": true,
+      "focus": [
+        3,
+        4
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_008": {
+      "id": "q_008",
+      "total": 5,
+      "signature": "46b0f45536a5",
+      "ok": true,
+      "focus": [
+        1,
+        3
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_010": {
+      "id": "q_010",
+      "total": 5,
+      "signature": "016ea7a52967",
+      "ok": true,
+      "focus": [
+        1
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_014": {
+      "id": "q_014",
+      "total": 5,
+      "signature": "02c752116218",
+      "ok": true,
+      "focus": [
+        1
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_017": {
+      "id": "q_017",
+      "total": 5,
+      "signature": "8a958254b8cb",
+      "ok": true,
+      "focus": [
+        1,
+        4
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_021": {
+      "id": "q_021",
+      "total": 5,
+      "signature": "faf54f9bd525",
+      "ok": true,
+      "focus": [
+        3
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_028": {
+      "id": "q_028",
+      "total": 5,
+      "signature": "9b7fca5dee4e",
+      "ok": true,
+      "focus": [
+        2
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_031": {
+      "id": "q_031",
+      "total": 5,
+      "signature": "560f3ba8f975",
+      "ok": true,
+      "focus": [
+        5
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_032": {
+      "id": "q_032",
+      "total": 5,
+      "signature": "e9fd880dc1b0",
+      "ok": true,
+      "focus": [
+        2,
+        5
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_035": {
+      "id": "q_035",
+      "total": 5,
+      "signature": "8829b6dbd4a0",
+      "ok": true,
+      "focus": [
+        1,
+        4
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_037": {
+      "id": "q_037",
+      "total": 5,
+      "signature": "14a8cfcf4b2a",
+      "ok": true,
+      "focus": [
+        1,
+        2,
+        3
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_039": {
+      "id": "q_039",
+      "total": 5,
+      "signature": "b5e200ccfcba",
+      "ok": true,
+      "focus": [
+        2
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_042": {
+      "id": "q_042",
+      "total": 5,
+      "signature": "0120281730c7",
+      "ok": true,
+      "focus": [],
+      "dropped": [],
+      "reason": "no_relevant_point"
+    },
+    "q_045": {
+      "id": "q_045",
+      "total": 5,
+      "signature": "fea716d51ee2",
+      "ok": true,
+      "focus": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_046": {
+      "id": "q_046",
+      "total": 5,
+      "signature": "be686946d984",
+      "ok": true,
+      "focus": [
+        1,
+        3
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_050": {
+      "id": "q_050",
+      "total": 5,
+      "signature": "831c063c638c",
+      "ok": true,
+      "focus": [
+        1,
+        2
+      ],
+      "dropped": [
+        {
+          "item": {
+            "index": 3,
+            "query_evidence": "怎么查每步行数"
+          },
+          "reason": "query_evidence 在问题里找不到"
+        }
+      ],
+      "reason": "ok"
+    },
+    "q_052": {
+      "id": "q_052",
+      "total": 5,
+      "signature": "601f82dda170",
+      "ok": true,
+      "focus": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_055": {
+      "id": "q_055",
+      "total": 5,
+      "signature": "450a689fdd44",
+      "ok": true,
+      "focus": [
+        1,
+        2,
+        4
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_068": {
+      "id": "q_068",
+      "total": 5,
+      "signature": "4dd750d8ad51",
+      "ok": true,
+      "focus": [],
+      "dropped": [],
+      "reason": "no_relevant_point"
+    },
+    "q_069": {
+      "id": "q_069",
+      "total": 5,
+      "signature": "f05b710b6436",
+      "ok": true,
+      "focus": [
+        1
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_070": {
+      "id": "q_070",
+      "total": 5,
+      "signature": "fb9e5985c5b8",
+      "ok": true,
+      "focus": [
+        3
+      ],
+      "dropped": [],
+      "reason": "ok"
+    },
+    "q_071": {
+      "id": "q_071",
+      "total": 5,
+      "signature": "f8f462abf8b3",
+      "ok": true,
+      "focus": [],
+      "dropped": [],
+      "reason": "no_relevant_point"
+    },
+    "q_072": {
+      "id": "q_072",
+      "total": 5,
+      "signature": "c0eec164269a",
+      "ok": true,
+      "focus": [],
+      "dropped": [],
+      "reason": "no_relevant_point"
+    },
+    "q_073": {
+      "id": "q_073",
+      "total": 5,
+      "signature": "9bee0fb1ddd7",
+      "ok": true,
+      "focus": [
+        1,
+        2
+      ],
+      "dropped": [],
+      "reason": "ok"
+    }
+  },
+  "generated_at": "2026-10-21T11:31:54"
+}
