@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
 import { X, Loader2, AlertCircle, FileText } from 'lucide-react'
@@ -9,16 +9,32 @@ import AuthImage from '../common/AuthImage'
 interface DocumentDetailDrawerProps {
   filename: string | null
   onClose: () => void
+  /**
+   * 🔴 要定位的片段（2026-10-21）。
+   *
+   * 从 AI 回答的来源卡片跳过来时携带 —— 目的是**定位到被引用的那一段**，
+   * 而不是只跳到文章开头让用户自己找。
+   * 片段在 chunk 里是原文的连续子串，所以直接文本定位即可（无需后端返回位置）。
+   */
+  highlight?: string | null
 }
 
 type Tab = 'content' | 'chunks'
 
-export default function DocumentDetailDrawer({ filename, onClose }: DocumentDetailDrawerProps) {
+/** 取片段的前若干字符做定位键 —— 后端片段可能被截断，尾部不一定与原文一致 */
+function locateKey(snippet: string | null | undefined): string {
+  if (!snippet) return ''
+  const cleaned = snippet.replace(/\.{3}$/, '').trim()
+  return cleaned.slice(0, 60)
+}
+
+export default function DocumentDetailDrawer({ filename, onClose, highlight }: DocumentDetailDrawerProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('content')
   const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
+  const contentRef = useRef<HTMLPreElement>(null)
 
   useEffect(() => {
     if (!filename) {
@@ -33,6 +49,41 @@ export default function DocumentDetailDrawer({ filename, onClose }: DocumentDeta
       .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [filename])
+
+  // 🔴 片段定位：内容渲染完成后，滚动到该片段并高亮
+  useEffect(() => {
+    if (!detail?.content || tab !== 'content') return
+    const key = locateKey(highlight)
+    if (!key) return
+    const el = contentRef.current
+    if (!el) return
+
+    // 全文可能很长，DOM 里标不出来 ⇒ 退而求其次：按比例估算滚动位置
+    const idx = detail.content.indexOf(key)
+    if (idx < 0) return
+    const ratio = idx / Math.max(1, detail.content.length)
+    const ratioSpan = key.length / Math.max(1, detail.content.length)
+    const target = el.scrollHeight * ratio - el.clientHeight * ratioSpan
+    el.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
+  }, [detail, highlight, tab])
+
+  // 高亮片段（内容不长时直接包 <mark>，长了就只滚动不渲染标记）
+  const renderContent = () => {
+    const text = detail?.content || ''
+    const key = locateKey(highlight)
+    if (!key) return <pre ref={contentRef} className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">{text}</pre>
+    const idx = text.indexOf(key)
+    if (idx < 0) {
+      return <pre ref={contentRef} className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">{text}</pre>
+    }
+    return (
+      <pre ref={contentRef} className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">
+        {text.slice(0, idx)}
+        <mark className="bg-[var(--color-accent)]/15 text-[var(--color-text)] rounded-sm px-0.5">{key}</mark>
+        {text.slice(idx + key.length)}
+      </pre>
+    )
+  }
 
   return (
     <Dialog.Root open={!!filename} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -84,11 +135,7 @@ export default function DocumentDetailDrawer({ filename, onClose }: DocumentDeta
               </div>
             ) : !detail ? null : tab === 'content' ? (
               <div className="space-y-6">
-                {detail.content && (
-                  <pre className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">
-                    {detail.content}
-                  </pre>
-                )}
+                {detail.content && renderContent()}
                 {detail.images.length > 0 && (
                   <div className="space-y-4">
                     {detail.images.map((img, i) => (

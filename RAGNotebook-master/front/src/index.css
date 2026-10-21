@@ -480,3 +480,32 @@ body {
 .markdown-body li { margin: 0.3em 0; }
 .markdown-body img { max-width: 100%; border-radius: var(--radius-md); }
 .markdown-body a { color: var(--color-accent); text-decoration: underline; }
+
+/**
+ * 论文式引用上标（2026-10-21）
+ *
+ * 此前 `[1]` 是正文里的普通文本，字号与正文相同、又带方括号，
+ * 在段落里非常跳眼（用户反馈「数字过大、过于醒目」）。
+ * ⇒ 改为学术论文常见的上标形式：缩小、上移、弱化，不干扰阅读。
+ *
+ * ⚠️ 只改**呈现**：DOM 里仍是纯文本（`sup` 节点），
+ * 复制答案出来的还是 `[1]`；引用编号的生成与排序完全不受影响。
+ */
+.markdown-body sup.cite-sup {
+  font-size: 0.62em;
+  line-height: 0;
+  vertical-align: super;
+  margin-left: 1px;
+  padding: 0 1.5px;
+  font-weight: 500;
+  /* 弱化：跟正文同色系但更淡，不抢视线 */
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  /* 悬停时轻微提亮，给出「可感知但不抢戏」的反馈 */
+  border-radius: 3px;
+  transition: color 0.15s ease;
+}
+
+.markdown-body sup.cite-sup:hover {
+  color: var(--color-accent);
+}

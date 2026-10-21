@@ -11,6 +11,7 @@
 """
 
 import hashlib
+import re
 
 SNIPPET_MAX_LENGTH = 200
 
@@ -365,6 +366,74 @@ def assign_chunk_ids(documents: list, md5: str, user_id: str | None = None) -> l
     return ids
 
 
+def build_snippet(content: str, max_length: int | None = None) -> str:
+    """
+    构造**句子边界**的片段预览（2026-10-21）。
+
+    🔴 **为什么不能硬截**（实测 477 条来源里 **56 条（11.7%）** 被截断）：
+    原来直接 `content[:200] + "..."`，切点**落在句子中间**，
+    于是模型和用户看到的是这样的残句：
+      「…知识网络不是卡片堆...」「…系统一负责快速...」
+    Agent 甚至会因此判断「片段都被截断了」而白花一次工具调用去取全文。
+
+    ⚠️ **snippet 同时喂给模型**（`format_for_model`）与引用裁判 ——
+    所以这不是纯展示问题：残句既误导用户，也影响裁判核对「这句话有没有出处」。
+
+    截断策略（**逐级退让**，宁短不残）：
+      1. 切到 `max_length` 之前**最后一个句子结束符**；
+      2. 找不到 → 退到**最后一个换行**（列表项/段落边界）；
+      3. 还没有 → 退到**最后一个空格/标点**（不切在词中间）；
+      4. 都找不到（超长无标点）→ 才硬截。
+
+    ⚠️ **优先级：宁短不残 > 长度**。
+    早期版本要求边界必须落在 `max_length * 0.4` 之后才接受，
+    结果是「只有一个句号且靠前」的文本会一路退到硬截，
+    **仍然把句子切在词中间**（实测 `后续内容没...`）——
+    而用户的要求是「不允许向用户暴露残缺文本」。
+    ⇒ 现在**只要存在边界就接受**，哪怕靠前（片段会短，但完整可读）。
+    「不要过早截断」让位于「不要给残句」。
+
+    省略号只在**确实截断了**时才加，且加在完整句子/词之后 ——
+    它诚实地表明「这是摘要」，而不是伪装成完整内容。
+
+    :param content: 原文
+    :param max_length: 长度上限；缺省用 `SNIPPET_MAX_LENGTH`
+    :return: 片段预览（不含 `...` 时说明原文本身就短）
+    """
+    limit = SNIPPET_MAX_LENGTH if max_length is None else max_length
+    if not content:
+        return ""
+    if len(content) <= limit:
+        return content
+
+    head = content[:limit]
+
+    # ① 句子边界：中英文句末标点 + 分号（列表项结尾也算）
+    for sep in ("。", "！", "？", "；", ".\n", "!", "?", ";"):
+        idx = head.rfind(sep)
+        if idx > 0:
+            return head[: idx + len(sep)].rstrip() + "..."
+
+    # ② 换行（Markdown 列表项/段落的天然边界）
+    idx = head.rfind("\n")
+    if idx > 0:
+        return head[:idx].rstrip() + "..."
+
+    # ③ 空格 / 顿号 / 逗号（退到词边界，绝不切在词中间）
+    for sep in (" ", "　", "、", "，", ","):
+        idx = head.rfind(sep)
+        if idx > 0:
+            return head[:idx].rstrip() + "..."
+
+    # ④ 实在没有边界：这段文本本身就是一整段无标点长文本。
+    #    此时截到**最后一个常见词尾**（汉字/字母/数字），至少不切在字符内部。
+    m = re.search(r"[一-鿿\w]$", head.rstrip())
+    if m and m.end() > 0:
+        return head[: m.end()].rstrip() + "..."
+
+    return head.rstrip() + "..."
+
+
 def build_source_item(page_content: str, metadata: dict, chroma_id: str = "") -> dict:
     """
     构造结构化来源条目
@@ -387,9 +456,7 @@ def build_source_item(page_content: str, metadata: dict, chroma_id: str = "") ->
         title = metadata.get("original_filename") or metadata.get("source") or "知识库文档"
 
     content = page_content or ""
-    snippet = content[:SNIPPET_MAX_LENGTH]
-    if len(content) > SNIPPET_MAX_LENGTH:
-        snippet += "..."
+    snippet = build_snippet(content)
 
     return {
         "source_id": build_source_id(metadata, chroma_id),

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen, ExternalLink } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeRaw from 'rehype-raw'
@@ -11,6 +11,7 @@ import { notesApi } from '../api/notes'
 import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
+import { rehypeCitations } from '../utils/rehypeCitations'
 import type { SourceItem, SuggestionData } from '../types/api'
 
 interface Message {
@@ -110,19 +111,51 @@ function AgentTrace({
   )
 }
 
+/**
+ * 构造来源卡片的跳转地址。
+ *
+ * 🔴 **目标是「定位到被引用的那一段」，而不是只跳到文章开头** ——
+ * 只跳开头等于让用户自己在长文里找，失去了溯源的意义。
+ *
+ * · 笔记：`source_id` = `note:<note_id>` ⇒ 直接 `/notes/<id>`（编辑器按 id 打开）
+ * · 知识库：`source_id` = `kb:<chunk_id>`（块级，无详情页）⇒ 走
+ *   `/knowledge?filename=…&snippet=…`，由该页打开详情抽屉并滚动高亮。
+ *   文件名取 title（`build_source_item` 里知识库的 title 就是 original_filename）。
+ */
+function sourceHref(group: SourceGroup): string {
+  const first = group.items[0]
+  const sourceId = first?.source_id || ''
+
+  if (sourceId.startsWith('note:')) {
+    return `/notes/${sourceId.slice('note:'.length)}`
+  }
+  // 知识库：用首个块的片段做定位键（同文档多块时定位到最相关的那段）
+  const snippet = first?.snippet || ''
+  const params = new URLSearchParams({ filename: group.title })
+  if (snippet) params.set('snippet', snippet.slice(0, 120))
+  return `/knowledge?${params.toString()}`
+}
+
 function SourceCard({ group }: { group: SourceGroup }) {
   const [open, setOpen] = useState(false)
   const expandable = group.sections.length > 1
   const Icon = group.source_type === 'note' ? FileText : BookOpen
 
   return (
-    <div className="max-w-[280px]">
-      <div
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]"
-        title={group.title}
-      >
-        <Icon size={12} className="shrink-0" />
-        <span className="truncate flex-1">{group.title}</span>
+<div className="max-w-[280px]">
+      <div className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+        {/* 🔴 卡片本体是链接：跳到原文并定位到被引用的那一段（2026-10-21） */}
+        <a
+          href={sourceHref(group)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`打开原文：${group.title}`}
+          className="flex items-center gap-1.5 px-1 py-0.5 min-w-0 flex-1 rounded hover:text-[var(--color-accent)] transition-colors cursor-pointer"
+        >
+          <Icon size={12} className="shrink-0" />
+          <span className="truncate">{group.title}</span>
+          <ExternalLink size={11} className="shrink-0 opacity-40" />
+        </a>
         {expandable && (
           <button
             type="button"
@@ -439,7 +472,7 @@ export default function AIChat() {
                       </div>
                     )}
                     <div className={`prose prose-sm max-w-none markdown-body${theme === 'dark' ? ' prose-invert' : ''}`}>
-                      <ReactMarkdown rehypePlugins={[rehypeHighlight, rehypeRaw]}>
+                      <ReactMarkdown rehypePlugins={[rehypeHighlight, rehypeRaw, rehypeCitations]}>
                         {msg.content}
                       </ReactMarkdown>
                     </div>

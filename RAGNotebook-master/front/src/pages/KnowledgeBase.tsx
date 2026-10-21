@@ -28,7 +28,25 @@ export default function KnowledgeBase() {
   const [showClean, setShowClean] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; filename: string } | null>(null)
   const [detailFilename, setDetailFilename] = useState<string | null>(null)
+  /**
+   * 🔴 从 AI 回答跳转过来时要定位的片段（2026-10-21）。
+   *
+   * 跳转 URL 形如 `/knowledge?filename=xxx.md&snippet=<被引用的那段>`，
+   * 进来后自动打开详情抽屉并滚动高亮到该段 —— 而不是让用户自己在长文里找。
+   */
+  const [detailHighlight, setDetailHighlight] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // 从 URL 参数打开指定文档（从 AI 回答的来源卡片跳过来时）
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const fn = params.get('filename')
+    if (!fn) return
+    setDetailFilename(fn)
+    setDetailHighlight(params.get('snippet'))
+    // 清掉地址栏参数，避免刷新时重复触发、也不污染「复制链接」
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [])
 
   const loadDocs = async () => {
     setLoading(true)
@@ -226,7 +244,7 @@ export default function KnowledgeBase() {
             {docs.map((doc) => (
               <div
                 key={doc.id}
-                onClick={() => setDetailFilename(doc.filename)}
+                onClick={() => { setDetailHighlight(null); setDetailFilename(doc.filename) }}
                 className="flex items-center justify-between px-4 py-3 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] hover:border-[var(--color-accent)] cursor-pointer transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -254,7 +272,7 @@ export default function KnowledgeBase() {
 
       <ConfirmDialog open={showClean} onOpenChange={setShowClean} title={t('knowledge.cleanAll')} message={t('knowledge.cleanConfirm')} variant="danger" confirmText={t('knowledge.cleanAll')} onConfirm={handleCleanAll} />
       <ConfirmDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)} title={t('common.confirm')} message={t('knowledge.deleteConfirm')} variant="danger" confirmText={t('note.delete')} onConfirm={handleDelete} />
-      <DocumentDetailDrawer filename={detailFilename} onClose={() => setDetailFilename(null)} />
+      <DocumentDetailDrawer filename={detailFilename} highlight={detailHighlight} onClose={() => { setDetailFilename(null); setDetailHighlight(null) }} />
     </div>
   )
 }
