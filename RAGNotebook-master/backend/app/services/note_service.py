@@ -4,6 +4,7 @@
 import asyncio
 import io
 import json
+import os
 import re
 import uuid
 import zipfile
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logger_handler import logger
 from app.models.note import Note
 from app.models.review_record import ReviewRecord
+from app.rag.embed_text import build_embed_text, should_embed_title
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION, chunk_note
 from app.schemas.models import NoteCreate, NoteResponse, NoteUpdate
 from app.utils.config import chroma_config
@@ -26,6 +28,19 @@ from app.utils.path_tool import get_abstract_path
 from app.utils.prompt_loader import load_prompt
 
 NOTES_COLLECTION_NAME = "notes_collection"
+
+# 🔴 **项 3a · 标题进 embedding 的开关**（2026-10-21，默认关）。
+#
+# 打开后，笔记块的**向量**由「标题 + 正文」算出，让「用标题里的词提问」的查询能召回；
+# 但 `page_content`（也就是 snippet / 模型看到的原文）**仍然只存纯正文**，
+# 因此 Layer 3 的口径完全不变，A/B 里Layer 3 的变化能干净归因于检索排序。
+#
+# ⚠️ **默认 false**，因为它是一个**未标定**的检索侧改动：
+# 块向量整体偏移后 `RELEVANCE_DISTANCE_CEILING = 1.1`（2026-10-04 按旧块结构标定）
+# 即失效，拒答机制完全建立在该阈值上 ⇒ 打开它**必须**先重跑
+# `eval/calibrate_threshold.py --dump` 重新标定，否则 Layer 1 的变化无法归因。
+# 标定结论见 `docs/archive/eval-next-steps-log.md` §15。
+NOTE_EMBED_TITLE = os.getenv("NOTE_EMBED_TITLE", "false").lower() == "true"
 
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
@@ -127,23 +142,42 @@ class NoteService:
         if not chunks:
             return 0
 
-        documents = [
-            Document(
-                page_content=chunk,
-                metadata={
-                    "user_id": user_id,
-                    "note_id": note_id,
-                    "doc_type": "note",
-                    "title": title,
-                    "chunk_index": index,
-                    "chunk_count": len(chunks),
-                },
-            )
-            for index, chunk in enumerate(chunks)
+        metadatas = [
+            {
+                "user_id": user_id,
+                "note_id": note_id,
+                "doc_type": "note",
+                "title": title,
+                "chunk_index": index,
+                "chunk_count": len(chunks),
+            }
+            for index in range(len(chunks))
         ]
-        self._notes_store.add_documents(
-            documents, ids=[f"{note_id}__c{index}" for index in range(len(chunks))]
-        )
+        ids = [f"{note_id}__c{index}" for index in range(len(chunks))]
+
+        # ---- 项 3a：标题进 embedding，但 **page_content 保持纯正文** ----
+        # 走底层 `upsert` 而非 `add_documents`：后者会无条件用 `page_content` 重算向量，
+        # 没有「向量用标题、原文用正文」的口子（`langchain_chroma` 1.x 无 `add_embeddings`）。
+        if should_embed_title(title, NOTE_EMBED_TITLE):
+            embed_texts = [build_embed_text(title, chunk) for chunk in chunks]
+            vectors = self._embed_batch(embed_texts)
+            # 🔴 拿不到向量时**退回 `add_documents`**（旧行为），而不是抛异常或写空向量：
+            # 写入失败会留下「笔记已在MySQL、向量没写」的不一致状态。
+            # 退回后该篇笔记的向量口径与旧链路一致，不会出现半篇带标题半篇不带。
+            if vectors:
+                self._notes_store._collection.upsert(
+                    ids=ids,
+                    embeddings=vectors,
+                    metadatas=metadatas,
+                    documents=chunks,
+                )
+                return len(chunks)
+
+        documents = [
+            Document(page_content=chunk, metadata=meta)
+            for chunk, meta in zip(chunks, metadatas)
+        ]
+        self._notes_store.add_documents(documents, ids=ids)
         return len(chunks)
 
     def _embed_batch(self, texts: list[str]) -> list[list[float]]:
