@@ -614,6 +614,154 @@ def test_focus_miss_and_enumeration_do_not_double_count():
     assert summary["focus_miss_ids"] == []
 
 
+def test_coverage_prompt_guards_against_literal_matching():
+    """
+    🔴 覆盖度裁判不能把「没照抄原句」当成 missed
+
+    实测两次零覆盖误判都是这个形态：
+    · 要点「先合上书用自己的话讲，讲不顺说明没真懂」
+      答案「写不出一句自己的话就回去重读」→ 同义却判missed
+    · 要点「cost 是相对成本单位，不是毫秒」
+      答案「cost 和 rows 会骗人，尤其数据倾斜时」→ 同义却判 missed
+    """
+    from eval.judge import build_coverage_prompt
+
+    prompt = build_coverage_prompt("怎么补救", "写不出一句自己的话就回去重读", POINTS)
+
+    assert "照抄" in prompt or "复述" in prompt
+    assert "拿不准时" in prompt
+
+
+# ---------------------------------------------------------------- focus_miss 归类
+
+
+def test_classify_focus_miss_detects_correct_refusal():
+    """
+    🔴 Agent 如实说「没记录」是**正确行为**，不能算缺陷
+
+    实测 q_046：金标问「上次为准备分享反复讲短那件事」，而资料里根本没记过
+    这个事件。Agent 答「你的资料里没有专门记录…所以我没法还原」——
+    这是该表扬的行为，拿要点去卡它必然 0 分，等于惩罚诚实。
+    """
+    from eval.run_eval import _classify_focus_miss
+
+    record = {
+        "id": "q_046",
+        "query": "上次为准备分享，我把一个东西反复讲短才敢发，当时怎么做的",
+        "answer": "你的资料里没有专门记录这件事，所以我没法还原当时的完整过程。",
+        "ground_truth_title": "费曼学习法实践指南",
+    }
+
+    assert _classify_focus_miss(record) == "correct_refusal"
+
+
+def test_classify_focus_miss_detects_cross_document():
+    """答案引用了别的篇目 → 金标指向与答案来源不符，Layer 4 判不了"""
+    from eval.run_eval import _classify_focus_miss
+
+    record = {
+        "id": "q_005",
+        "query": "那天用户买东西一直转圈，后来怎么查的",
+        "answer": "这个现象在 9/12 那次最明确……",
+        "ground_truth_title": "下单超时联合复盘笔记",
+        "sources": [
+            {"title": "下单超时联合复盘笔记"},
+            {"title": "2024-10-08 Q3线上故障复盘：订单超时专项"},
+        ],
+    }
+
+    assert _classify_focus_miss(record) == "cross_document"
+
+
+def test_classify_focus_miss_falls_back_to_key_point_gap():
+    """既没拒答也没跨篇 → 要点集真缺口"""
+    from eval.run_eval import _classify_focus_miss
+
+    record = {
+        "id": "q_039",
+        "query": "打开时东西太多用户会乱，怎么改来着",
+        "answer": "人一次能处理的组块大概 4到7 个，多了就乱。",
+        "ground_truth_title": "产品笔记",
+        "sources": [{"title": "产品笔记"}],
+    }
+
+    assert _classify_focus_miss(record) == "key_point_gap"
+
+
+def test_classify_focus_miss_checks_refusal_before_cross_document():
+    """
+    🔴 归类顺序：先判拒答
+
+    q_046 那种「先说没记录、再补相近做法」的回答，sources 里也有别的篇目。
+    若先判 cross_document 就会把它归错 —— 而它其实是正确拒答。
+    """
+    from eval.run_eval import _classify_focus_miss
+
+    record = {
+        "id": "q_046",
+        "query": "当时怎么做的",
+        "answer": "你的资料里没有记录这个事件。不过有几条相近的做法有据可查……",
+        "ground_truth_title": "费曼学习法实践指南",
+        "sources": [
+            {"title": "费曼学习法实践指南"},
+            {"title": "从《思考，快与慢》到青鸟内容平台"},
+        ],
+    }
+
+    assert _classify_focus_miss(record) == "correct_refusal"
+
+
+def test_summary_breaks_down_focus_miss_reasons():
+    """focus_miss 必须按成因分类输出 —— 三种成因要修的地方不同"""
+    records = [
+        {
+            "id": "q_001",
+            "difficulty": "medium",
+            "ground_truth_title": "T",
+            "coverage": _coverage(2, 2, "focus", 5),
+        },
+        {"id": "q_046", "difficulty": "medium", "focus_miss": True,
+         "focus_miss_reason": "correct_refusal"},
+        {"id": "q_005", "difficulty": "medium", "focus_miss": True,
+         "focus_miss_reason": "cross_document"},
+        {"id": "q_039", "difficulty": "medium", "focus_miss": True,
+         "focus_miss_reason": "key_point_gap"},
+    ]
+
+    summary = summary_layer4(records)
+
+    assert summary["focus_miss_records"] == 3
+    assert summary["focus_miss_reasons"] == {
+        "correct_refusal": 1,
+        "cross_document": 1,
+        "key_point_gap": 1,
+    }
+    # 真正需要补要点的只有 1 条
+    assert "1 条是真正的要点缺口" in summary["granularity_note"]
+
+
+# ---------------------------------------------------------------- 选要点 prompt
+
+
+def test_focus_prompt_warns_against_literal_matching():
+    """
+    🔴 必须明确要求按语义而非字面判断
+
+    首轮 prompt 写得含糊，裁判在 q_039 上漏选了明显相关的第 2 条
+    （「打开时东西太多会乱」vs「人一次能处理的组块有限，大约 4 到 7 个」）。
+    根因：金标问题是口语化指代，要点是书面表述，词面重合度天然低。
+    """
+    prompt = build_focus_prompt("打开时东西太多用户会乱，怎么改来着", POINTS)
+
+    assert "语义" in prompt
+    assert "字面" in prompt
+    # 必须给出这个真实案例，否则裁判不知道该怎么处理低重合度
+    assert "组块" in prompt or "怎么改来着" in prompt
+
+
+# ---------------------------------------------------------------- 枚举型排除
+
+
 def test_summary_excludes_enumeration_questions():
     """
     枚举型必须从分母排除，且条数要显式输出

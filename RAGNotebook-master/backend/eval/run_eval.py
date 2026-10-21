@@ -289,14 +289,28 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
     scoped_points, focus_meta = _scoped_points(record, points)
 
     if scoped_points is None:
+        # 🔴 focus_miss **不是一种情况，是三种**，处置完全不同：
+        #
+        #   ① Agent 如实回答「资料里没有记录这件事」→这是**正确行为**
+        #      （与Layer 1 的正确拒答同源）。拿要点去卡它必然 0 分，
+        #      等于惩罚「诚实」。必须单独标记，不能混进分母缺口。
+        #   ② 回答引用的是**另一篇**的内容→ 金标指向的篇目与答案不符，
+        #      属于检索/金标层面的问题，Layer 4 判不了。
+        #   ③ 真的问的是内容但要点集没覆盖 → 要点集需要补，是真缺陷。
+        #
+        # 混在一个 `focus_miss` 里，报告就会把「Agent 做对了」和
+        # 「要点集有缺口」显示成同一个数字，读者无法判断该修哪一侧。
+        reason = _classify_focus_miss(record)
         logger.warning(
-            f"【Layer4】{record.get('id')} 的提问与要点集无交集，标记 focus_miss，不计入分母"
+            f"【Layer4】{record.get('id')} 提问与要点集无交集"
+            f"（{reason}），标记 focus_miss，不计入分母"
         )
-        # 🔴 **必须显式打标记而不是直接返回 None**：`coverage is None` 在
-        # `summary_layer4` 里表示「裁判没判出来」，把 focus_miss 混进去会让
+        # 必须显式打标记而不是直接返回 None：`coverage is None` 在
+        # `summary_layer4` 里表示「裁判没判出来」，把focus_miss 混进去会让
         # 分母缺口看起来像裁判故障 —— 而这两件事的处理方式完全不同
         # （一个要查 API 额度，一个要回去补要点或改金标）。
         record["focus_miss"] = True
+        record["focus_miss_reason"] = reason
         return None
 
     judged = await judge_coverage(
@@ -337,6 +351,47 @@ async def judge_coverage_record(judge_model, record: dict, key_points: dict) -> 
         "scope": focus_meta["scope"],
         "granularity_note": focus_meta["note"],
     }
+
+
+def _classify_focus_miss(record: dict) -> str:
+    """
+    给 focus_miss 归类（**纯本地判定，零 API 成本**）
+
+    focus_miss 只说明「提问与该篇要点集无交集」，但成因有别，
+    而三种成因要**修的地方完全不同**：
+
+    - `correct_refusal`：Agent 如实说「资料里没记录这件事」。
+      这是**该表扬的行为**，不是缺陷 —— 与 Layer 1 的正确拒答同源。
+      判据用 `metrics.has_refusal_language`，与拒答指标同一套措辞表。
+    - `cross_document`：回答里引用了**别的篇目**。
+      说明金标指向的篇目与实际答案来源不符，属检索/金标层面的问题，
+      Layer 4 判不了（判了只会得出「漏了全部要点」的假0 分）。
+    - `key_point_gap`：问的确实是本篇内容，只是要点集没覆盖那个侧面。
+      这才是**真缺陷**，要回去补要点。
+
+    ⚠️ 归类顺序有讲究：先看拒答措辞。回答可能既说「没记录」又补了
+    相近做法（q_046 就是这样），那种情况属于正确拒答而非缺口 ——
+    所以必须在判 cross_document 之前判掉。
+    """
+    from eval.metrics import has_refusal_language
+
+    answer = record.get("answer") or ""
+
+    if has_refusal_language(answer):
+        return "correct_refusal"
+
+    # 答案里引用了金标篇目之外的篇目 → 答的不是这一篇
+    cited = {
+        s.get("title") or ""
+        for s in (record.get("sources") or [])
+        if s.get("title")
+    }
+    gold = record.get("ground_truth_title")
+    others = [t for t in cited if t and t != gold]
+    if others:
+        return "cross_document"
+
+    return "key_point_gap"
 
 
 def _scoped_points(record: dict, points: list[dict]) -> tuple[list[dict] | None, dict]:
@@ -958,9 +1013,14 @@ def render_markdown(report: dict) -> str:
             f"| 裁判未判定 | {layer4.get('unjudged_records', 0)} 条 |",
         ]
         if layer4.get("focus_miss_records"):
+            reasons = layer4.get("focus_miss_reasons") or {}
+            detail_bits = "、".join(
+                f"{name} {count} 条"
+                for name, count in sorted(reasons.items(), key=lambda kv: -kv[1])
+            )
             lines.append(
                 f"| 提问与要点集无交集 | {layer4['focus_miss_records']} 条"
-                f"（focus_miss，不计入分母） |"
+                f"（focus_miss，不计入分母）<br>{detail_bits} |"
             )
         lines += [
             f"| 要点总数 | {layer4['total_points']} |",
@@ -1144,8 +1204,10 @@ def print_summary(report: dict) -> None:
             elif scope_counts.get("full"):
                 print("      补救：python -m eval.build_focus_map 补齐粒度对齐")
         if layer4.get("focus_miss_records"):
+            reasons = layer4.get("focus_miss_reasons") or {}
+            gap = reasons.get("key_point_gap", 0)
             print(f"  └ 无交集样本    : {layer4['focus_miss_records']} 条"
-                  f"（提问与要点集无交集，不计入分母）")
+                  f"（不计入分母；真正要补要点的是 {gap} 条）")
         if layer4.get("excluded_enumeration"):
             print(f"  └ 枚举型排除    : {layer4['excluded_enumeration']} 条"
                   f"（正确答案是一份清单，不是要点）")

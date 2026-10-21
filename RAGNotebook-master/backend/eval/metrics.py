@@ -744,6 +744,13 @@ def summary_layer4(records: list[dict]) -> dict:
         key=lambda x: (x["coverage_rate"], x["id"] or ""),
     )
 
+    # 🔴 focus_miss 要**按成因分类**计数：三种成因要修的地方完全不同，
+    # 混成一个数字就看不出该补要点、该查金标，还是该表扬 Agent。
+    focus_miss_reasons: dict[str, int] = {}
+    for r in focus_miss:
+        reason = r.get("focus_miss_reason") or "unknown"
+        focus_miss_reasons[reason] = focus_miss_reasons.get(reason, 0) + 1
+
     # 全覆盖 / 零覆盖的条数：用来判断分布是否退化（全 0 或全 1 都说明口径有问题）
     full = sum(1 for d in detail if d["coverage_rate"] >= 0.999)
     empty = sum(1 for d in detail if d["coverage_rate"] <= 0.0)
@@ -808,6 +815,7 @@ def summary_layer4(records: list[dict]) -> dict:
         ),
         "focus_miss_records": len(focus_miss),
         "focus_miss_ids": [r.get("id") for r in focus_miss],
+        "focus_miss_reasons": focus_miss_reasons,
         "excluded_simple": sum(
             1 for r in judged if r.get("difficulty") not in LAYER4_DIFFICULTIES
         ),
@@ -834,7 +842,12 @@ def summary_layer4(records: list[dict]) -> dict:
         "granularity_mismatch": clustered,
         "interpretable": interpretable,
         "granularity_note": _granularity_note(
-            clustered, scope_counts, len(focus_miss), mixed_scope, cropped
+            clustered,
+            scope_counts,
+            len(focus_miss),
+            mixed_scope,
+            cropped,
+            focus_miss_reasons,
         ),
         "detail": detail,
     }
@@ -846,6 +859,7 @@ def _granularity_note(
     focus_miss: int,
     mixed_scope: bool,
     cropped: bool,
+    focus_miss_reasons: dict | None = None,
 ) -> str:
     """生成粒度相关告警文案（多条原因并列，而不是只报第一条）"""
     notes: list[str] = []
@@ -869,8 +883,10 @@ def _granularity_note(
             "无法区分（检查 focus_map.json 是否已生成、跑 eval.build_focus_map）"
         )
     if focus_miss:
+        gap = (focus_miss_reasons or {}).get("key_point_gap", 0)
         notes.append(
             f"{focus_miss} 条样本的提问与要点集无交集（focus_miss），已排除在分母外"
+            + (f"，其中 {gap} 条是真正的要点缺口" if gap else "")
         )
     if not notes:
         return ""

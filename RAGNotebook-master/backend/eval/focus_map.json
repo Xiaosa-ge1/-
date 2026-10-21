@@ -1,16 +1,18 @@
 {
   "total": 25,
   "ok": 25,
-  "focus_miss": 10,
+  "focus_miss": 4,
   "samples": {
     "q_005": {
       "id": "q_005",
       "total": 5,
       "signature": "71a7706ce7d1",
       "ok": true,
-      "focus": [],
+      "focus": [
+        1
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_007": {
       "id": "q_007",
@@ -120,9 +122,12 @@
       "total": 5,
       "signature": "8829b6dbd4a0",
       "ok": true,
-      "focus": [],
+      "focus": [
+        1,
+        4
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_037": {
       "id": "q_037",
@@ -130,6 +135,7 @@
       "signature": "14a8cfcf4b2a",
       "ok": true,
       "focus": [
+        1,
         2,
         3
       ],
@@ -141,9 +147,11 @@
       "total": 5,
       "signature": "b5e200ccfcba",
       "ok": true,
-      "focus": [],
+      "focus": [
+        2
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_042": {
       "id": "q_042",
@@ -173,9 +181,12 @@
       "total": 5,
       "signature": "be686946d984",
       "ok": true,
-      "focus": [],
+      "focus": [
+        1,
+        3
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_050": {
       "id": "q_050",
@@ -184,11 +195,17 @@
       "ok": true,
       "focus": [
         1,
-        2,
-        3,
-        5
+        2
       ],
-      "dropped": [],
+      "dropped": [
+        {
+          "item": {
+            "index": 3,
+            "query_evidence": "怎么查每步行数"
+          },
+          "reason": "query_evidence 在问题里找不到"
+        }
+      ],
       "reason": "ok"
     },
     "q_052": {
@@ -196,9 +213,15 @@
       "total": 5,
       "signature": "601f82dda170",
       "ok": true,
-      "focus": [],
+      "focus": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_055": {
       "id": "q_055",
@@ -206,7 +229,9 @@
       "signature": "450a689fdd44",
       "ok": true,
       "focus": [
-        1
+        1,
+        2,
+        4
       ],
       "dropped": [],
       "reason": "ok"
@@ -225,9 +250,11 @@
       "total": 5,
       "signature": "f05b710b6436",
       "ok": true,
-      "focus": [],
+      "focus": [
+        1
+      ],
       "dropped": [],
-      "reason": "no_relevant_point"
+      "reason": "ok"
     },
     "q_070": {
       "id": "q_070",
@@ -271,5 +298,5 @@
       "reason": "ok"
     }
   },
-  "generated_at": "2026-10-21T11:03:28"
+  "generated_at": "2026-10-21T11:31:54"
 }
