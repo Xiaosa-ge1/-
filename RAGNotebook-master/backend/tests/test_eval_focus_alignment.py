@@ -25,7 +25,6 @@ from eval.focus_points import (
 )
 from eval.metrics import summary_layer4
 
-
 POINTS = [
     {"point": "卡壳时不要硬撑，先停下来重读一遍原文", "evidence": "..."},
     {"point": "换一种讲法讲给外行听，讲不通就说明还没懂", "evidence": "..."},

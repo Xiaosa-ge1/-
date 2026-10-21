@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -98,3 +99,93 @@ def _kb_chunking() -> dict:
         }
     except Exception as exc:  # pragma: no cover
         return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _first_query(record: dict) -> str | None:
+    """取该样本 Agent 的**首次**检索 query（后续重试的 query 语义已偏移，不作数）"""
+    for attempt in record.get("search_attempts") or []:
+        q = attempt.get("query")
+        if q:
+            return q
+    return None
+
+
+def compare_comparability(current: list[dict], previous: list[dict]) -> dict:
+    """
+    检查本轮与上一轮的**输入是否一致**（A/B 可归因性的前提）。
+
+    🔴 **为什么必须显式检查**（2026-10-21 实测教训）：
+    评测链路里 Agent 会**自己改写 query**，而这是 LLM 非确定性生成的。
+    实测两次相邻的评测，**45.5% 的样本首次 query 不同** ——
+    其中 q_037 只是分词差一个空格（`缓存处理` vs `缓存 处理`），
+    标准来源就从第 4 名掉出 top5，导致全量对比看起来是
+    「Recall@5 −4.92pt、L4 −12.50pt」的**全线回归**。
+
+    而那其实是**输入变了**造成的假象 —— 与被测的阈值改动无关。
+    本项目已经踩过两次同类坑（15.7 分母变了、16.9 输入变了），
+    所以「A/B 的前提是除被测变量外一切不变」必须**被验证**，不能靠默认成立。
+
+    :param current: 本轮 results（每项含 id / search_attempts）
+    :param previous: 上一轮 results
+    :return: {"comparable": bool, "same_query": int, "total": int,
+              "query_changed": [...], "note": str}
+    """
+    cur = {r.get("id"): _first_query(r) for r in current or []}
+    pre = {r.get("id"): _first_query(r) for r in previous or []}
+    # 只比「两侧都有检索 query」的样本 —— 否则「没调检索」与「调了」不可比
+    common = [qid for qid in cur if qid in pre and cur[qid] and pre[qid]]
+
+    changed = [qid for qid in common if cur[qid] != pre[qid]]
+    total = len(common)
+    same = total - len(changed)
+
+    if total == 0:
+        return {
+            "comparable": False,
+            "same_query": 0,
+            "total": 0,
+            "query_changed": [],
+            "note": "两轮都没有可比的检索 query —— 无法判断可比性",
+        }
+
+    # 全部一致才可归因；部分不一致时给出「受控子集」的口径
+    ratio = same / total
+    if ratio == 1.0:
+        note = "两次评测的首次检索 query 完全一致 ⇒ 指标差异可归因于被测变量"
+    else:
+        note = (
+            f"⚠️ 只有 {same}/{total}（{ratio:.1%}）的样本首次检索 query 一致 ⇒ "
+            f"全量指标差异**不可**归因于被测变量；"
+            f"请改用「首次 query 相同」的子集做对比（本次 A/B 应基于这 {same} 条）"
+        )
+    return {
+        "comparable": ratio == 1.0,
+        "same_query": same,
+        "total": total,
+        "query_changed": sorted(changed),
+        "note": note,
+    }
+
+
+def load_previous_results(history_dir: Path) -> list[dict] | None:
+    """
+    读**最近一份**归档报告里的 records（用于可比性检查）。
+
+    优先 `report.autosave-*`（自动归档），回退到任意 `report*.json`。
+    读不到返回 None —— 调用方应把它当成「无可比基线」而不是报错。
+    """
+    if not history_dir.exists():
+        return None
+    candidates = sorted(history_dir.glob("report.autosave-*.json"), reverse=True)
+    if not candidates:
+        candidates = sorted(history_dir.glob("report*.json"), reverse=True)
+    for path in candidates:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # pragma: no cover - 归档文件坏了就跳过
+            continue
+        records = data.get("records")
+        if isinstance(records, list) and records:
+            return records
+    return None
+

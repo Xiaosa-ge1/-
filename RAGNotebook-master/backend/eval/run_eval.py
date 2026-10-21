@@ -93,7 +93,7 @@ from eval.metrics import (
 )
 from eval.post_cleanup import purge_created_notes
 from eval.precheck import run_precheck
-from eval.report_io import archive_report, config_fingerprint
+from eval.report_io import archive_report, compare_comparability, config_fingerprint
 from eval.sampling import assert_both_kinds, sample_by_kind
 from eval.trace import extract_run_trace
 
@@ -736,6 +736,33 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
         "judgements_full": judgements_full,
     }
 
+    # 🔴 **可比性检查**（2026-10-21 两次踩坑后加）：
+    # Agent 自己改写 query 是 LLM 非确定性行为 —— 实测两次相邻评测
+    # 有 45.5% 的样本首次 query 不同，其中 q_037 只是分词差一个空格
+    # 就让标准来源从第 4 名掉出 top5，造成「全线回归」的假象。
+    # ⇒ A/B 的前提「除被测变量外一切不变」必须**被验证**。
+    # 比对对象是**即将被覆盖的那份 report.json**（即上一轮结果），
+    # 所以要在 archive_report 之前读。
+    previous_records = None
+    if REPORT_JSON.exists():
+        try:
+            previous_records = json.loads(REPORT_JSON.read_text(encoding="utf-8")).get("records")
+        except Exception:  # pragma: no cover - 旧报告坏了就当没有基线
+            previous_records = None
+
+    if previous_records:
+        comparability = compare_comparability(results, previous_records)
+        report["meta"]["comparability"] = comparability
+        if not comparability["comparable"]:
+            logger.warning(f"【评测】🔴 {comparability['note']}")
+        else:
+            logger.info(f"【评测】可比性 OK：{comparability['note']}")
+    else:
+        report["meta"]["comparability"] = {
+            "comparable": None,
+            "note": "没有可比的上一轮报告（首跑或旧报告不可读）",
+        }
+
     archived = archive_report(REPORT_JSON, REPORT_MD, HISTORY_DIR)
     if archived:
         logger.info(f"【评测】已归档旧报告 {len(archived)} 份 → {HISTORY_DIR}")
@@ -872,6 +899,26 @@ def render_markdown(report: dict) -> str:
         f"> 被测模型：`{meta.get('agent_model') or '-'}`（思考={meta.get('agent_thinking')}）"
         f"　裁判模型：`{meta.get('judge_model') or '-'}`（思考={meta.get('judge_thinking')}）",
         f"> 重排序：{'已加载（与线上一致）' if reranker_ready else '⚠️ 未加载 → 评测链路 ≠ 线上'}",
+    ]
+
+    # 🔴 可比性警告放在报告**最顶部** —— 不放这里就等于没有。
+    # A/B 归因的前提是「除被测变量外一切不变」，
+    # 而 Agent 改写 query 是 LLM 非确定性行为（实测 45.5% 样本两次不同）。
+    _cmp = (meta.get("comparability") or {})
+    if _cmp.get("comparable") is False:
+        lines += [
+            "",
+            f"> 🔴 **与上一轮不可直接对比**：仅 {_cmp.get('same_query')}/{_cmp.get('total')} "
+            f"个样本的首次检索 query 一致 ⇒ 本报告与上一轮的指标差异"
+            f"**不能**归因于被测变量。做 A/B 请改用「首次 query 相同」的子集。",
+        ]
+    elif _cmp.get("comparable") is True:
+        lines += [
+            "",
+            f"> ✅ 与上一轮可比：{_cmp.get('same_query')}/{_cmp.get('total')} 个样本首次检索 query 一致",
+        ]
+
+    lines += [
         "",
         "## 一、Layer 1 工具调用正确性",
         "",
@@ -1173,6 +1220,15 @@ def print_summary(report: dict) -> None:
     print(f"正确拒答率        : {layer1['refusal_accuracy']:.1%}（{layer1['refusal_correct']}/{layer1['refusal_total']}）")
     print(f"二次检索成功率    : {layer1['second_retrieval_rate']:.1%}（{layer1['second_retrieval_success']}/{layer1['second_retrieval_total']}）")
     print(f"过度调用次数      : {layer1['over_call_count']}")
+    # 🔴 可比性提示放在**最显眼处** —— A/B 归因的前提，
+    # 埋在 JSON 里就等于没有（2026-10-21 踩坑：全量对比看着全线回归，
+    # 实际是 45.5% 的样本首次 query 变了）。
+    comparability = (report.get("meta") or {}).get("comparability") or {}
+    if comparability.get("comparable") is False:
+        print(f"🔴 与上轮可比性    : {comparability.get('same_query')}/{comparability.get('total')} "
+              f"样本首次 query 一致 ⇒ 全量指标差异**不可**归因于被测变量")
+    elif comparability.get("comparable") is True:
+        print(f"✅ 与上轮可比性    : {comparability.get('same_query')}/{comparability.get('total')} 首次 query 一致 ⇒ 可归因")
     if retrieval.get("retrieval_total"):
         print(f"Recall@{retrieval['recall_at_k']}          : {retrieval['recall']:.1%}（{retrieval['recall_hits']}/{retrieval['retrieval_total']}）")
         if "recall_any" in retrieval:
