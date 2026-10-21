@@ -178,8 +178,18 @@ export interface SuggestionData {
 }
 
 export interface SSEMessage {
-  type: 'thinking' | 'response' | 'done' | 'error' | 'sources' | 'suggestion'
+  type: 'thinking' | 'response' | 'done' | 'error' | 'sources' | 'suggestion' | 'tool_call'
   content?: string
+  /**
+   * 🔴 工具调用事件（2026-10-21 新增）。
+   *
+   * Agent 最有辨识度的行为是「它自己决定调什么工具」，
+   * 但此前这些**完全不在 SSE 里** ⇒ 前端无从展示，
+   * 用户只看到一个搜索框 ⇒ **「看不出这是 Agent」**。
+   *
+   * 同一条回答里会按实际发生顺序推送多次（如「检索 → 取全文 → 换词再检」）。
+   */
+  tool_name?: string
   session_id?: string
   stage?: string
   details?: Record<string, unknown>

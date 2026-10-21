@@ -10,6 +10,7 @@ import { sessionsApi } from '../api/sessions'
 import { notesApi } from '../api/notes'
 import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
+import { describeTool } from '../utils/agentTools'
 import type { SourceItem, SuggestionData } from '../types/api'
 
 interface Message {
@@ -32,6 +33,83 @@ interface Message {
  *
  * 多章节时可展开看到具体是哪几段（章节标题取自 snippet 开头）。
  */
+/**
+ * Agent 动作轨迹（2026-10-21）。
+ *
+ * 🔴 **为什么必须有这个组件**：
+ * Agent 最有辨识度的行为是「它自己决定做什么」—— 自主检索、按 `source_id` 翻全文、
+ * 换关键词再检一遍。而这些此前**完全不出现在 SSE 里**，
+ * 前端那个思考区又只在 `currentSteps.length > 0` 时显示，
+ * 而 Agent 链路不推 stage ⇒ `currentSteps` 恒为空 ⇒ **那个区块从不显示**。
+ *
+ * 结果就是：功能全在，但用户只看到一个搜索框 ⇒ **「看不出这是 Agent」**。
+ *
+ * 这里把工具调用按**发生顺序**列出来，并给出人话解释。
+ */
+function AgentTrace({
+  trace,
+  thinking,
+  expanded,
+  onToggle,
+  compact = false,
+}: {
+  trace: { label: string; hint: string }[]
+  thinking: string
+  expanded: boolean
+  onToggle: () => void
+  compact?: boolean
+}) {
+  const hasBody = trace.length > 0 || !!thinking
+  // 标题说清「这是 Agent 自己做的」，而不是笼统的「思考过程」
+  const title = trace.length > 0 ? `我这样查的 · ${trace.length} 步` : '思考过程'
+
+  return (
+    <div className={compact ? '' : 'bg-[var(--color-bg-secondary)] rounded-lg border border-[var(--color-border)] overflow-hidden'}>
+      <button
+        onClick={onToggle}
+        className="flex items-center gap-2 px-4 py-2.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] w-full text-left"
+      >
+        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <Sparkles size={12} className="text-[var(--color-accent)] shrink-0" />
+        <span className="font-medium">{title}</span>
+        {/* 折叠时仍露出动作序列 —— 一眼就知道它干了什么 */}
+        {!expanded && trace.length > 0 && (
+          <span className="text-[var(--color-text-tertiary)] truncate">
+            {trace.map(s => s.label).join(' → ')}
+          </span>
+        )}
+      </button>
+
+      {expanded && hasBody && (
+        <div className="px-4 pb-3">
+          {trace.length > 0 && (
+            <ol className="space-y-1.5">
+              {trace.map((step, i) => (
+                <li key={`${step.label}-${i}`} className="flex items-start gap-2 text-xs">
+                  <span className="shrink-0 w-4 h-4 mt-0.5 rounded-full bg-[var(--color-accent)] text-white text-[10px] leading-4 text-center">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="text-[var(--color-text-primary)]">{step.label}</span>
+                    {step.hint && (
+                      <span className="text-[var(--color-text-tertiary)]"> · {step.hint}</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {thinking && (
+            <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed whitespace-pre-line mt-2 pt-2 border-t border-[var(--color-border)]">
+              {thinking}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SourceCard({ group }: { group: SourceGroup }) {
   const [open, setOpen] = useState(false)
   const expandable = group.sections.length > 1
@@ -86,6 +164,14 @@ export default function AIChat() {
   const [messages, setMessages] = useState<Message[]>([])
   const [currentThinking, setCurrentThinking] = useState('')
   const [currentSteps, setCurrentSteps] = useState<string[]>([])
+  /**
+   * 🔴 Agent 的工具调用轨迹（2026-10-21 新增）。
+   *
+   * 此前 `currentSteps` 只被用来判断「要不要显示思考区」（`length > 0`），
+   * 而 Agent 流式链路**根本不推 stage**（只有旧 RAG 链路推）⇒ 它永远是空数组，
+   * 那个区块从不显示 —— 这是「看不出这是 Agent」的直接原因。
+   */
+  const [toolTrace, setToolTrace] = useState<{ label: string; hint: string }[]>([])
   const [showThinking, setShowThinking] = useState(true)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -143,7 +229,7 @@ export default function AIChat() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, currentThinking])
+  }, [messages, currentThinking, toolTrace])
 
   useEffect(() => {
     if (!sessionId) {
@@ -162,6 +248,7 @@ export default function AIChat() {
     setInput('')
     setCurrentThinking('')
     setCurrentSteps([])
+    setToolTrace([])
     setShowThinking(true)
 
     contentRef.current = ''
@@ -177,10 +264,21 @@ export default function AIChat() {
           setCurrentSteps([...steps])
           setCurrentThinking(prev => prev ? `${prev}\n${content}` : (content || ''))
         },
+        // 🔴 Agent 自主调用的轨迹（2026-10-21）——「它自己决定做什么」的可视化
+        onToolCall: (toolName) => {
+          const d = describeTool(toolName)
+          setToolTrace(prev => (prev.length && prev[prev.length - 1].label === d.label
+            ? prev// 同一工具连续调用（如换关键词重试 2 次检索）不重复堆叠
+            : [...prev, d]))
+        },
         onResponse: (content, sessionId) => {
           if (!hasResponseStarted) {
             hasResponseStarted = true
-            setShowThinking(false)
+            // 🔴 **不要在这里自动折叠**（2026-10-21 改）：
+            // 此前正文一开始输出就把思考区收起 ⇒ 回答生成完后，
+            // 「Agent 自己检索了几次、翻了几次全文」这些**最有辨识度的部分
+            // 全部消失**，用户最终只看到一个搜索框 ⇒ **看不出这是 Agent**。
+            // 现在默认保持展开（用户可自己点收起）。
           }
           if (sessionId) {
             sessionStorage.setItem('lastSessionId', sessionId)
@@ -330,22 +428,14 @@ export default function AIChat() {
                   </div>
                 ) : (
                   <>
-                    {i === messages.length - 1 && currentSteps.length > 0 && (
+                    {i === messages.length - 1 && (toolTrace.length > 0 || currentSteps.length > 0) && (
                       <div className="mb-3">
-                        <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] overflow-hidden">
-                          <button
-                            onClick={() => setShowThinking(!showThinking)}
-                            className="flex items-center gap-2 px-4 py-2.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] w-full text-left"
-                          >
-                            {showThinking ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            {t('chat.thinkingSteps')}
-                          </button>
-                          {showThinking && currentThinking && (
-                            <div className="px-4 pb-3">
-                              <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed whitespace-pre-line">{currentThinking}</p>
-                            </div>
-                          )}
-                        </div>
+                        <AgentTrace
+                          trace={toolTrace}
+                          thinking={currentThinking}
+                          expanded={showThinking}
+                          onToggle={() => setShowThinking(!showThinking)}
+                        />
                       </div>
                     )}
                     <div className={`prose prose-sm max-w-none markdown-body${theme === 'dark' ? ' prose-invert' : ''}`}>
@@ -408,20 +498,15 @@ export default function AIChat() {
                 <Bot size={16} className="text-[var(--color-accent)]" />
               </div>
               <div className="space-y-2 flex-1">
-                {currentSteps.length > 0 && (
+                {(toolTrace.length > 0 || currentSteps.length > 0) && (
                   <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] overflow-hidden">
-                    <button
-                      onClick={() => setShowThinking(!showThinking)}
-                      className="flex items-center gap-2 px-4 py-2.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] w-full text-left"
-                    >
-                      {showThinking ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      {t('chat.thinkingSteps')}
-                    </button>
-                    {showThinking && currentThinking && (
-                      <div className="px-4 pb-3">
-                        <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed whitespace-pre-line">{currentThinking}</p>
-                      </div>
-                    )}
+                    <AgentTrace
+                      trace={toolTrace}
+                      thinking={currentThinking}
+                      expanded={showThinking}
+                      onToggle={() => setShowThinking(!showThinking)}
+                      compact
+                    />
                   </div>
                 )}
                 <div className="flex gap-1">

@@ -1,0 +1,55 @@
+/**
+ * Agent 工具调用 → 用户能看懂的动作。
+ *
+ * 🔴 **为什么需要这层映射**：SSE 推的是代码里的工具名
+ * （`search_knowledge_tool`），直接显示给用户等于泄露实现细节。
+ * 而「它自己决定去检索 / 去翻全文 / 去标记回顾」正是 Agent 最有辨识度的部分，
+ * 值得被看见 —— 但要说人话。
+ */
+const TOOL_LABELS: Record<string, { label: string; hint: string }> = {
+  search_knowledge_tool: {
+    label: '检索资料',
+    hint: '在你的笔记与知识库里查找相关内容',
+  },
+  get_document_detail_tool: {
+    label: '读取全文',
+    hint: '片段不够，取整篇原文确认',
+  },
+  get_note_stats_tool: {
+    label: '查看笔记统计',
+    hint: '统计你的笔记数量与分布',
+  },
+  get_today_reviews_tool: {
+    label: '查看今日回顾',
+    hint: '读取今天该复习的内容',
+  },
+  mark_reviewed_tool: {
+    label: '标记已回顾',
+    hint: '把条目标记为已完成',
+  },
+  get_related_notes_tool: {
+    label: '查找相关笔记',
+    hint: '基于当前笔记找相似内容',
+  },
+  create_note_tool: {
+    label: '新建笔记',
+    hint: '把内容沉淀成笔记',
+  },
+  what_time_is_now: {
+    label: '查询时间',
+    hint: '获取当前时间',
+  },
+}
+
+/** 未知工具不丢弃 —— 后端加工具后前端不至于显示空白 */
+const FALLBACK = { label: '执行操作', hint: '' }
+
+/**
+ * 工具名 → 展示文案。
+ * @param toolName SSE 推来的工具名（可能带 `_tool` 后缀，也可能没有）
+ */
+export function describeTool(toolName: string): { label: string; hint: string } {
+  if (!toolName) return FALLBACK
+  const key = toolName.replace(/_tool$/, '')
+  return TOOL_LABELS[key] ?? TOOL_LABELS[toolName] ?? FALLBACK
+}

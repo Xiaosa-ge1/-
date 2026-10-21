@@ -387,9 +387,24 @@ async def get_agent_stream_response(
                     # 只取「模型节点」产出的文本；工具节点的内容是调用参数，不能当回答
                     if metadata.get("langgraph_node") != "model":
                         continue
-                    # 带工具调用的分片属于中间步骤，跳过
-                    if getattr(message_chunk, "tool_call_chunks", None):
+
+                    # 🔴 **工具调用事件**（2026-10-21 新增）：
+                    # Agent 最有辨识度的行为是「它自己决定调什么工具」，
+                    # 但此前这些**完全不出现在 SSE 里** ⇒ 前端无从展示，
+                    # 用户只看到一个搜索框 ⇒ 「看不出这是 Agent」。
+                    tool_chunks = getattr(message_chunk, "tool_call_chunks", None)
+                    if tool_chunks:
+                        for chunk in tool_chunks:
+                            name = (chunk or {}).get("name")
+                            if not name:
+                                continue  # 只有 args 帧没有 name，等后续帧
+                            await thinking_queue.put({
+                                "type": "tool_call",
+                                "stage": "tool",
+                                "tool_name": name,
+                            })
                         continue
+
                     content = getattr(message_chunk, "content", "")
                     if not content or not isinstance(content, str):
                         continue

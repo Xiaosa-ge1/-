@@ -3,6 +3,11 @@ import type { SSEMessage, KnowledgeSSEMessage, SourceItem, SuggestionData } from
 
 type SSECallback = {
   onThinking?: (stage: string, content?: string, details?: Record<string, unknown>) => void
+  /**
+   * 🔴 Agent 调用了某个工具（2026-10-21 新增）。
+   * 这是「Agent 自主性」最直接的可视化信号 —— 让用户看见它自己决定了动作。
+   */
+  onToolCall?: (toolName: string) => void
   onResponse?: (content: string, sessionId?: string) => void
   onSources?: (items: SourceItem[], sessionId?: string) => void
   onSuggestion?: (data: SuggestionData, sessionId?: string) => void
@@ -107,6 +112,11 @@ export function useSSE() {
                   case 'thinking':
                     flushResponse()
                     callbacks.onThinking?.(msg.stage || '', msg.content, msg.details as Record<string, unknown> | undefined)
+                    break
+                  case 'tool_call':
+                    // 🔴 工具调用插在正文之前（它发生在思考期间）⇒ 先把缓冲的正文吐出去
+                    flushResponse()
+                    if (msg.tool_name) callbacks.onToolCall?.(msg.tool_name)
                     break
                   case 'response':
                     if (msg.session_id) lastSessionId = msg.session_id
