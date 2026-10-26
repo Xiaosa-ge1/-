@@ -1,8 +1,20 @@
 # 切分内核统一 · 实施细化方案
 
-> 状态：**待拍板** ｜ 创建：2026-09-30 ｜ **重建：2026-10-04**（以 `semantic-chunking-plan.md` 为最终形态标准重写）
+> 状态：✅ **已完成**（状态标签原写「待拍板」，是**过期标签**） ｜ 创建：2026-09-30 ｜ **重建：2026-10-04**（以 `semantic-chunking-plan.md` 为最终形态标准重写） ｜ **状态订正：2026-10-26**
 > 上游：`semantic-chunking-plan.md`（✅ 已拍板：两侧都接 / 粒度 150 / 阈值 0.65 / 上限 400·1000）
 > 方案自检记录（只读核对 + 4 处修正 + 2 处新增提醒）见 [`../archive/chunking-unify-log.md`](../archive/chunking-unify-log.md)。
+>
+> ✅ **落地证据**（2026-10-26 复核）：
+> - §9 决策记录写着「**✅ 2026-10-04 已拍板**」（用户原话「全按你推荐的来」）
+> - 实现提交：`13d24c8` `refactor(rag): 统一笔记与知识库两侧的切分内核并落地语义分块`
+> - `backend/app/rag/chunking.py` 在（14 KB，公共内核）
+> - 两侧都只 import 不搬动（C1 决策）：
+>   `note_chunker.py` → `from app.rag.chunking import ...`
+>   `text_splitter.py` → `from app.rag.chunking import build_char_splitter, semantic_merge, semantic_merge_with_index`
+> - 改名同步完成（E 项）：`text_spliter.py` 已不存在，`text_splitter.py` 在
+> - 块数实测：笔记 **388 块**（原 128）、知识库 100~125（原 20）
+>
+> ⇒ **本线无需再拍板**。若要改切分参数，改 `note_chunker.py` 常量 / `chroma.yaml` 即可。
 
 ---
 
