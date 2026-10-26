@@ -76,7 +76,7 @@ post_cleanup         删掉样本真实创建的笔记（run_eval 内部自动�
 
 **报告新增字段**（10-05 起）：`judge_health`（裁判失败率 >20% 标「L3 不可信」）· `meta.config`（配置指纹）· `meta.golden_consistency`（金标标题在库里的覆盖率）。
 
-**基线 A / B / C 的含义与对比口径**见 `docs/archive/eval-next-steps-log.md` §6.5 / §8 / §9；**E 轮与 C 的差异归因**见 `docs/decision-tracking/semantic-chunking-plan.md`。
+**基线 A / B / C 的含义与对比口径**见 `docs/archive/eval-next-steps-log.md` §6.5 / §8 / §9；**E 轮与 C 的差异归因**见 `docs/archive/chunking-unify-log.md`（原 `semantic-chunking-plan.md` 的参数依据已随该线交付完毕归档，正文不再保留）。
 
 ---
 

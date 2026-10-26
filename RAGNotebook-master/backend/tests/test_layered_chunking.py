@@ -14,7 +14,7 @@
 **「切出来的块能不能无损地放回原文」就是整个改造的地基** —— 地基错了，后面每一步的数字都无意义。
 
 🔴 **本文件不碰真模型、不出网、不需要 embedding**（新内核不调用 `semantic_merge`）。
-对应方案：`docs/decision-tracking/retrieval-architecture-plan.md` §2 / §4。
+对应设计：分层切分（**已作废、内核保留未接线**；本文件是它唯一的使用方）。
 """
 
 import re

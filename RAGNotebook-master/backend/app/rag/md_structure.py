@@ -8,7 +8,7 @@ Markdown 结构解析（分层切分的第 1 层）
 
 ⚠️ **与那条旧结论不冲突**：当时的判据是「**块数是否变化**」，那是「切分边界」的指标；
 这里要的是「**标题作为元数据 / 检索字段**」（`heading_path`），两件事。
-详见 `docs/decision-tracking/retrieval-architecture-plan.md` §2。
+用法见 `app/rag/chunking.py` 的 `split_parents` / `split_children`。
 
 **本模块是纯函数**：不切分、不引入 embedding、不出网，只回答两个问题：
 

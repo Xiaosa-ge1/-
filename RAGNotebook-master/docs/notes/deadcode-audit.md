@@ -126,7 +126,7 @@
 - **方案 B（低风险清理）**：只删**整模块孤立 + 零动态引用可能**的项 —— 目前只有 `app/cache/redis_decorator.py`（全文件无人 import，可整体删除）。1 个文件、167 行、零调用点。
 - **方案 C（分批清理）**：按 §3 的 4 类分批，每批独立过门禁（`ruff` + `pytest`）、可单独回滚。风险点是 §3.5 的 pydantic 模型需确认无「按字符串序列化」的隐式依赖。
 
-> 另可考虑（与本轮结论无关的**既有隐患**）：`app/cache/redis_decorator.py:41/45` 与 `app/db/db_config.py:84` 有注释掉的代码（`ruff ERA001`），以及 `app/rag/retrievers/empty_retriever.py` 的 `_cosine_similarity` 用 `zip` 比较两向量、长度不等会静默截断（已在 `decision-tracking/chunking-unify-plan.md` §2.3 记录）。
+> 另可考虑（与本轮结论无关的**既有隐患**）：`app/cache/redis_decorator.py:41/45` 与 `app/db/db_config.py:84` 有注释掉的代码（`ruff ERA001`），以及 `app/rag/retrievers/empty_retriever.py` 的 `_cosine_similarity` 用 `zip` 比较两向量、长度不等会静默截断（该隐患已随分块工具统一一并核实，原方案文档已移除，详见代码本身与 `tests/test_text_splitter.py`）。
 
 ## 9. 本次审计的产物与清理
 

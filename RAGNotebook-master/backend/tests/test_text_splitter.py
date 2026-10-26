@@ -10,7 +10,7 @@
 
 **不碰真模型**：`embedding_model` 由测试注入假实现，因此可离线跑。
 
-对应方案：`docs/decision-tracking/chunking-unify-plan.md` §3 / §4 / §8.2
+对应方案：分块工具统一（已交付；方案文档 2026-10-26 移除，本文件即其行为契约）。
 """
 
 from langchain_core.documents import Document

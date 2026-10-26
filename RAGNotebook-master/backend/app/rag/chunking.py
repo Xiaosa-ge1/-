@@ -26,7 +26,8 @@
 - 单测可传假实现，**离线可跑**（不碰真模型、不出网）
 - 笔记侧（同步纯函数）与知识库侧（异步 Document 链路）都能用
 
-对应方案：`docs/decision-tracking/chunking-unify-plan.md`
+对应方案：分块工具统一（已交付；方案文档 2026-10-26 移除，
+行为由 `tests/test_chunking.py` / `test_text_splitter.py` 锁定）。
 """
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -177,7 +178,7 @@ def semantic_merge_with_index(
 
 
 # ======================================================================
-# 分层切分（2026-10-05 Step 1 · 配套 retrieval-architecture-plan.md §2）
+# 分层切分（2026-10-05 Step 1 落地的内核 · **设计已作废、未接入写入侧**）
 #
 # 🔴 **与上面三个函数的关系**：上面是**单层**内核（切多细 + 该粘的粘回），
 # 已被笔记侧与知识库侧使用，**契约冻结**；以下是**新增的并列实现**，

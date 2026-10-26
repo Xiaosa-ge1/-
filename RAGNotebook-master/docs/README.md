@@ -44,12 +44,13 @@
 | 文档 | 状态 | 作用 |
 |---|---|---|
 | [`README.md`](./decision-tracking/README.md) | 🟢 现行 | **决策总览** —— 全部待拍板项一页看完 |
-| [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | 🟡 进行中 | Agent 化产品方案（P0–P5 ✅，P6 落地未完） |
-| [`semantic-chunking-plan.md`](./decision-tracking/semantic-chunking-plan.md) | ✅ **§9 已拍板并执行完** | 语义分块（细切 150 / 阈值 0.65 / 上限 400·1000）——**参数与实测依据**；效果见 `retrieval-regression-plan.md` |
-| [`retrieval-regression-plan.md`](./decision-tracking/retrieval-regression-plan.md) | 🟡 **待拍板** | E 轮切分改造后的 **4 项回退**（Recall/MRR/P@1/拒答/支持率）；归因已闭环，**待定 A 回退 / B 改读取侧 / C 不改** |
-| [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | 🟡 进行中 | 评测后续修正项（批次 1 ✅ / 批次 2 ✅ 含 3b 重排 / 3c 分块，批次 3 待拍板） |
-| [`chunking-unify-plan.md`](./decision-tracking/chunking-unify-plan.md) | 🟡 待拍板 | 分块工具统一（待拍板 §8 A–E；自检见 `archive/chunking-unify-log.md`） |
-| [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | 🔴 已验完 → **判定不合并** | 检索能力收编与长文链路退役（**待拍板 §9 G1–G3**；过程见 `archive/retrieval-consolidation-log.md`） |
+| [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | 🟡 P6 完成 6/7 | Agent 化产品方案（P0–P6 ✅，唯一未达标：引用支持率 86.88%，归因见决策总览） |
+| [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | ✅ 批次 11 完成 | 评测后续修正项（全部 11 个批次已闭环） |
+| [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | ✅ 已验完 → **判定不合并** | 检索能力收编与长文链路退役（过程见 `archive/retrieval-consolidation-log.md`） |
+
+> 📌 **2026-10-26**：原「切分统一 / 检索回退 / 分层架构」三条线一并处置 —— 分别
+> 交付完毕、关闭、不做，**正文已删除**，结论留档在
+> [`archive/README.md`](./archive/README.md#已作废正文已删除只留结论)。
 
 ## ⑤ [`archive/`](./archive/) · 已完结（仅追溯）
 
