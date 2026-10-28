@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ArrowLeft, Save, Trash2, Download, Link2, ListTree, FileText, Users, GraduationCap, BookOpen, ListTodo, BookMarked, Plus, GripVertical } from 'lucide-react'
@@ -11,6 +11,7 @@ import { notesApi } from '../api/notes'
 import { noteTemplatesApi } from '../api/noteTemplates'
 import type { Note, NoteTemplate } from '../types/api'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import { safeBackTo } from '../utils/nav'
 
 const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   FileText, Users, GraduationCap, BookOpen, ListTodo, BookMarked,
@@ -51,6 +52,13 @@ export default function NoteEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
+  /**
+   * 从 AI 会话的来源卡片点进来时会带 `?from=/chat/<sessionId>`，
+   * 「返回」据此回到那场对话，而不是把用户丢到笔记列表（2026-10-28）。
+   * `from` 来自地址栏，属用户可控输入，必须走白名单校验。
+   */
+  const [searchParams] = useSearchParams()
+  const backTo = safeBackTo(searchParams.get('from'), '/notes')
   const [title, setTitle] = useState(() => draftField<string>(id, 'title', ''))
   const [content, setContent] = useState(() => draftField<string>(id, 'content', ''))
   const [category, setCategory] = useState(() => draftField<string>(id, 'category', ''))
@@ -324,8 +332,9 @@ export default function NoteEditor() {
       <div className="h-full flex flex-col bg-[var(--color-bg)]">
         <header className="flex items-center flex-shrink-0 h-11 px-6 border-b border-[var(--color-border-light)]">
           <button
-            onClick={() => navigate('/notes')}
+            onClick={() => navigate(backTo)}
             className="flex items-center justify-center w-8 h-8 text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] rounded-lg transition-colors"
+            title={backTo.startsWith('/chat') ? '返回会话' : '返回'}
           >
             <ArrowLeft size={18} />
           </button>
@@ -520,9 +529,9 @@ export default function NoteEditor() {
       {/* ====== Top bar ====== */}
       <header className="flex items-center justify-between flex-shrink-0 h-11 px-6 border-b border-[var(--color-border-light)]">
         <button
-          onClick={() => navigate('/notes')}
+          onClick={() => navigate(backTo)}
           className="flex items-center justify-center w-8 h-8 text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] rounded-lg transition-colors"
-          title="返回"
+          title={backTo.startsWith('/chat') ? '返回会话' : '返回'}
         >
           <ArrowLeft size={18} />
         </button>

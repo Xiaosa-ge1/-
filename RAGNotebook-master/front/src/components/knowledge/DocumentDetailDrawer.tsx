@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { X, Loader2, AlertCircle, FileText } from 'lucide-react'
+import { X, Loader2, AlertCircle, FileText, ArrowLeft } from 'lucide-react'
 import { knowledgeApi } from '../../api/knowledge'
 import type { KnowledgeDocumentDetail } from '../../types/api'
 import AuthImage from '../common/AuthImage'
@@ -17,6 +17,14 @@ interface DocumentDetailDrawerProps {
    * 片段在 chunk 里是原文的连续子串，所以直接文本定位即可（无需后端返回位置）。
    */
   highlight?: string | null
+  /**
+   * 回程票（2026-10-28）：从 AI 会话的来源卡片跳过来时给出，
+   * 点它回到那场对话。
+   *
+   * 🔴 必须放在抽屉**内部** —— 抽屉是模态的，全屏遮罩会吞掉页面其它按钮的点击
+   * （实测 `bg-black/40` 遮罩拦截 pointer events，页头那个「返回」在抽屉打开时点不到）。
+   */
+  onBack?: () => void
 }
 
 type Tab = 'content' | 'chunks'
@@ -28,7 +36,7 @@ function locateKey(snippet: string | null | undefined): string {
   return cleaned.slice(0, 60)
 }
 
-export default function DocumentDetailDrawer({ filename, onClose, highlight }: DocumentDetailDrawerProps) {
+export default function DocumentDetailDrawer({ filename, onClose, highlight, onBack }: DocumentDetailDrawerProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('content')
   const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
@@ -95,9 +103,21 @@ export default function DocumentDetailDrawer({ filename, onClose, highlight }: D
               <FileText size={16} className="text-[var(--color-text-tertiary)] shrink-0" />
               {detail?.filename || filename || ''}
             </Dialog.Title>
-            <Dialog.Close className="p-1.5 rounded text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors">
-              <X size={18} />
-            </Dialog.Close>
+            <div className="flex items-center gap-1 shrink-0">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  title="返回会话"
+                  className="flex items-center gap-1 px-2 py-1 mr-1 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+                >
+                  <ArrowLeft size={13} />
+                  返回会话
+                </button>
+              )}
+              <Dialog.Close className="p-1.5 rounded text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors">
+                <X size={18} />
+              </Dialog.Close>
+            </div>
           </div>
 
           <div className="flex border-b border-[var(--color-border)] px-6 shrink-0">

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen, ExternalLink } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeRaw from 'rehype-raw'
@@ -121,18 +121,24 @@ function AgentTrace({
  * · 知识库：`source_id` = `kb:<chunk_id>`（块级，无详情页）⇒ 走
  *   `/knowledge?filename=…&snippet=…`，由该页打开详情抽屉并滚动高亮。
  *   文件名取 title（`build_source_item` 里知识库的 title 就是 original_filename）。
+ *
+ * 🔴 **`from` 是回程票**（2026-10-28）：带上当前会话路径，目标页的「返回」
+ * 才能回到这场对话，而不是把用户丢到笔记/知识库列表。
+ * 不带 `from` 时地址与旧版完全一致（保持可分享、可收藏）。
  */
-function sourceHref(group: SourceGroup): string {
+function sourceHref(group: SourceGroup, from?: string): string {
   const first = group.items[0]
   const sourceId = first?.source_id || ''
 
   if (sourceId.startsWith('note:')) {
-    return `/notes/${sourceId.slice('note:'.length)}`
+    const base = `/notes/${sourceId.slice('note:'.length)}`
+    return from ? `${base}?from=${encodeURIComponent(from)}` : base
   }
   // 知识库：用首个块的片段做定位键（同文档多块时定位到最相关的那段）
   const snippet = first?.snippet || ''
   const params = new URLSearchParams({ filename: group.title })
   if (snippet) params.set('snippet', snippet.slice(0, 120))
+  if (from) params.set('from', from)
   return `/knowledge?${params.toString()}`
 }
 
@@ -140,22 +146,26 @@ function SourceCard({ group }: { group: SourceGroup }) {
   const [open, setOpen] = useState(false)
   const expandable = group.sections.length > 1
   const Icon = group.source_type === 'note' ? FileText : BookOpen
+  /**
+   * 只在会话页带 `from`。点卡片是**同标签页内跳转**（2026-10-28 起，
+   * 原为 `target="_blank"`）—— 这样原文页的「返回」和浏览器返回键
+   * 都能回到这场对话，不会出现两个标签页各开一份会话。
+   */
+  const location = useLocation()
+  const from = location.pathname.startsWith('/chat') ? location.pathname : undefined
 
   return (
 <div className="max-w-[280px]">
       <div className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
         {/* 🔴 卡片本体是链接：跳到原文并定位到被引用的那一段（2026-10-21） */}
-        <a
-          href={sourceHref(group)}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          to={sourceHref(group, from)}
           title={`打开原文：${group.title}`}
-          className="flex items-center gap-1.5 px-1 py-0.5 min-w-0 flex-1 rounded hover:text-[var(--color-accent)] transition-colors cursor-pointer"
+          className="group flex items-center gap-1.5 px-1 py-0.5 min-w-0 flex-1 rounded hover:text-[var(--color-accent)] transition-colors cursor-pointer"
         >
           <Icon size={12} className="shrink-0" />
-          <span className="truncate">{group.title}</span>
-          <ExternalLink size={11} className="shrink-0 opacity-40" />
-        </a>
+          <span className="truncate group-hover:underline">{group.title}</span>
+        </Link>
         {expandable && (
           <button
             type="button"

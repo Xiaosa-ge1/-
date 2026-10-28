@@ -1,13 +1,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Upload, FileText, Trash2, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Upload, FileText, Trash2, Loader2, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { knowledgeApi } from '../api/knowledge'
 import { useSSE } from '../hooks/useSSE'
 import type { KnowledgeSSEMessage } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import DocumentDetailDrawer from '../components/knowledge/DocumentDetailDrawer'
+import { safeBackTo } from '../utils/nav'
 
 interface UploadFile {
   file: File
@@ -18,6 +20,7 @@ interface UploadFile {
 
 export default function KnowledgeBase() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const { start: startSSE } = useSSE()
   const [docs, setDocs] = useState<Array<{ id: string; filename: string; chunk_count: number; created_at: string }>>([])
   const [loading, setLoading] = useState(true)
@@ -35,17 +38,31 @@ export default function KnowledgeBase() {
    * 进来后自动打开详情抽屉并滚动高亮到该段 —— 而不是让用户自己在长文里找。
    */
   const [detailHighlight, setDetailHighlight] = useState<string | null>(null)
+  /**
+   * 来源卡片带来的回程票 `?from=/chat/<sessionId>`（2026-10-28）。
+   * 之前点来源只会在「原文 → 返回」时掉到笔记/知识库列表，
+   * 现在页头给一个「返回」，直接回那场对话。
+   */
+  const [returnTo, setReturnTo] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // 从 URL 参数打开指定文档（从 AI 回答的来源卡片跳过来时）
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const fn = params.get('filename')
-    if (!fn) return
-    setDetailFilename(fn)
-    setDetailHighlight(params.get('snippet'))
-    // 清掉地址栏参数，避免刷新时重复触发、也不污染「复制链接」
-    window.history.replaceState({}, '', window.location.pathname)
+    const from = safeBackTo(params.get('from'), '')
+    if (fn) {
+      setDetailFilename(fn)
+      setDetailHighlight(params.get('snippet'))
+    }
+    if (from) setReturnTo(from)
+    if (!fn && !from) return
+    // 清掉定位参数，避免刷新时重复触发、也不污染「复制链接」；
+    // `from` 保留 —— 刷新后「返回」按钮还在。
+    params.delete('filename')
+    params.delete('snippet')
+    const rest = params.toString()
+    window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : ''))
   }, [])
 
   const loadDocs = async () => {
@@ -163,7 +180,18 @@ export default function KnowledgeBase() {
   return (
     <div className="max-w-4xl mx-auto py-8 px-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="font-heading text-xl font-semibold text-[var(--color-text)]">{t('knowledge.title')}</h1>
+        <div className="flex items-center gap-2">
+          {returnTo && (
+            <button
+              onClick={() => navigate(returnTo)}
+              className="flex items-center justify-center w-8 h-8 -ml-2 text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] rounded-lg transition-colors"
+              title="返回会话"
+            >
+              <ArrowLeft size={18} />
+            </button>
+          )}
+          <h1 className="font-heading text-xl font-semibold text-[var(--color-text)]">{t('knowledge.title')}</h1>
+        </div>
         {docs.length > 0 && (
           <button
             onClick={() => setShowClean(true)}
@@ -272,7 +300,12 @@ export default function KnowledgeBase() {
 
       <ConfirmDialog open={showClean} onOpenChange={setShowClean} title={t('knowledge.cleanAll')} message={t('knowledge.cleanConfirm')} variant="danger" confirmText={t('knowledge.cleanAll')} onConfirm={handleCleanAll} />
       <ConfirmDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)} title={t('common.confirm')} message={t('knowledge.deleteConfirm')} variant="danger" confirmText={t('note.delete')} onConfirm={handleDelete} />
-      <DocumentDetailDrawer filename={detailFilename} highlight={detailHighlight} onClose={() => { setDetailFilename(null); setDetailHighlight(null) }} />
+      <DocumentDetailDrawer
+        filename={detailFilename}
+        highlight={detailHighlight}
+        onBack={returnTo ? () => navigate(returnTo) : undefined}
+        onClose={() => { setDetailFilename(null); setDetailHighlight(null) }}
+      />
     </div>
   )
 }
