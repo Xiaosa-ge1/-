@@ -32,6 +32,7 @@
 | [`project_develop.md`](./notes/project_develop.md) | 🟢 有效 | 项目变迁背景（阶段一「纯 RAG 对话服务」→ 阶段二 Agent） |
 | [`project-internals.md`](./notes/project-internals.md) | 🟢 有效 | **项目内部机制**：环境启动 / 模型配置 / 检索链路 / 向量库 / Agent 链路 / 已知半成品 / 跨模块教训。⚠️ 从 `MEMORY.md` 迁出（该文件超注入上限会被截断），**实现层的事实以本文件为准** |
 | [`deadcode-audit.md`](./notes/deadcode-audit.md) | ✅ 审计完成 | **死代码审计**：30 处定义 / 281 行 + 1 个整模块 / 167 行（≈448 行，4.5%）；归因 **100% 原项目遗留，本轮新增 0**。⚠️ 处置口径待拍板 |
+| [`citation-audit.md`](./notes/citation-audit.md) | ✅ 核对完成 | **29 条不支持引用逐条核对**：0 条是模型编造；17 条是引用账本缺陷（详情全文未入清单 / 编号不唯一）、7 条裁判误判、5 条口径问题。⇒ 引用支持率缺口与检索/切分无关 |
 
 ## ③ [`tools/`](./tools/) · 现行工具说明
 
