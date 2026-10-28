@@ -144,6 +144,40 @@ async def attach_full_text(sources: list[dict], user_id: str) -> list[dict]:
     return enriched
 
 
+def group_sources_by_index(sources: list[dict]) -> list[tuple[int, list[dict]]]:
+    """
+    按来源自带的 `index` 分组，还原「模型当时看到的编号」
+
+    🔴 **为什么必须这么分组**（2026-10-28 逐条核对 29 条 unsupported 得出）：
+    `format_for_model()` 每次工具调用都从 `[1]` 重新编号，Agent 多轮改写检索时，
+    同一个编号会对应多条来源。`extract_sources_from_messages()` 跨轮累积去重后
+    按**数组位置**返回，`index` 仍是模型当时看到的那个局部编号 ——
+    实测 q_047 的 index 序列为 `[1,2,3,4,5,2,3,4,6,7,7,10]`。
+
+    若裁判按数组位置重编号（原 `enumerate(sources, 1)`），
+    模型写「第 3 轮的第 3 条」就会被读成「数组第 3 条」⇒ 系统性误判。
+    实测：编号连续的 82 条样本支持率 92.00%，编号重复的 17 条仅 76.06%。
+
+    ⚠️ **向后兼容**：编号本来就唯一且连续时（多数样本），分组结果与原
+    `enumerate(sources, 1)` 完全一致。可以断言 `group_sources_by_index` 的
+    键序列等于 `1..N` —— `tests/test_judge_source_grouping.py` 锁住了这点。
+
+    :param sources: 来源条目（可能带 `index`；缺失或非法时退回数组位置）
+    :return: [(编号, [该编号下的候选条目, 按出现顺序]), ...]
+    """
+    groups: dict[int, list[dict]] = {}
+    order: list[int] = []
+    for pos, item in enumerate(sources, 1):
+        key = item.get("index")
+        if not isinstance(key, int) or key <= 0:
+            key = pos
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(item)
+    return [(key, groups[key]) for key in order]
+
+
 def build_judge_prompt(
     query: str,
     answer: str,
@@ -159,11 +193,38 @@ def build_judge_prompt(
     :param use_full_text: True 则用来源全文（需先经 attach_full_text 填充 `full_text`），
                           False 则用一级检索片段 `snippet`
     """
-    source_block = "\n".join(
-        f"[{i}] ({item.get('source_type')}) {item.get('title')}\n"
-        f"{_source_body(item, use_full_text)}"
-        for i, item in enumerate(sources, 1)
+    blocks = []
+    multi_candidate = False
+    for key, items in group_sources_by_index(sources):
+        if len(items) == 1:
+            item = items[0]
+            blocks.append(
+                f"[{key}] ({item.get('source_type')}) {item.get('title')}\n"
+                f"{_source_body(item, use_full_text)}"
+            )
+            continue
+        multi_candidate = True
+        sub = "\n\n".join(
+            f"  <候选 {j}> ({item.get('source_type')}) {item.get('title')}\n"
+            f"{_source_body(item, use_full_text)}"
+            for j, item in enumerate(items, 1)
+        )
+        blocks.append(
+            f"[{key}]（该编号下有 {len(items)} 条候选资料）\n{sub}"
+        )
+    # 🔴 分隔符必须保持 `\n`（不是 `\n\n`）：编号唯一时块内容本身不变，
+    # 只有分隔符与旧版一致，才能保证「其它样本的 prompt 逐字节不变」。
+    # 多候选块内部已经有 `\n\n`，视觉上照样分得开。
+    source_block = "\n".join(blocks)
+
+    # 🔴 多候选时追加的判定规则：只在这一类样本上生效，
+    # 编号唯一的样本 prompt 与旧版逐字节相同（避免影响其它 83 条的判定）。
+    candidate_rule = (
+        "- **同一编号下有多条候选资料时**（多轮检索各自从 [1] 编号所致）："
+        "只要**任意一条候选**能支撑该结论，就算 supported\n"
+        if multi_candidate else ""
     )
+
     targets = "、".join(f"[{i}]" for i in judgeable)
     return f"""你是严格的引用审核员。下面是一段回答，以及它引用的资料。
 回答里出现的引用编号只有：{targets}
@@ -173,7 +234,7 @@ def build_judge_prompt(
 - 资料里明确写了 → 算 supported
 - 资料只沾边、但结论明显超出资料范围 → 算 unsupported（这是过度引用）
 - 资料里完全没有这个意思 → 算 unsupported
-
+{candidate_rule}
 【用户问题】
 {query}
 
