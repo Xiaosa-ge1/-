@@ -10,6 +10,9 @@ import ConfirmDialog from '../components/common/ConfirmDialog'
 import BatchActionBar from '../components/note/BatchActionBar'
 import CategoryManageDialog from '../components/note/CategoryManageDialog'
 
+/** 列表每页条数。`loadNotes` 与 `hasMore` 必须共用这一个常量，不能各写一份 20 */
+const PAGE_SIZE = 20
+
 const PREDEFINED_CATEGORIES = [
   { label: '全部', value: '' },
   { label: '工作', value: 'work' },
@@ -91,7 +94,28 @@ export default function NoteList() {
   const [extraCategories, setExtraCategories] = useState<string[]>([])
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({})
 
+  /** 已成功加载到的页码（0 = 还没加载）。翻页判断只认这个 ref，避免 state 滞后一帧 */
+  const loadedPageRef = useRef(0)
+  /** 当前列表上下文（分类 + 搜索词）。变了就说明是另一份列表，页码要从头开始 */
+  const listCtxRef = useRef('')
+  /** 请求序号：后发的请求生效，先发的响应直接丢弃（切分类时旧请求不污染新列表） */
+  const reqIdRef = useRef(0)
+
   const loadNotes = useCallback(async (pageNum: number, reset = false) => {
+    const ctx = `${category || ''}|${searchQuery}`
+    if (ctx !== listCtxRef.current) {
+      listCtxRef.current = ctx
+      loadedPageRef.current = 0
+    }
+    // 搜索走向量检索，一次性返回全部，没有下一页
+    if (searchQuery && pageNum > 1) return
+    // 主动重载（批量删除/改分类/切分类）从第 1 页重新开始
+    if (reset) loadedPageRef.current = 0
+    // 🔴 只接受「紧接下一页」的请求。切换分类后底部哨兵会立刻用旧页码回调一次，
+    // 加上这条判断就能挡住，同时天然防重复触发（同一页只发一次）。
+    if (pageNum !== loadedPageRef.current + 1) return
+
+    const reqId = ++reqIdRef.current
     setLoading(true)
     try {
       let result: { data?: NoteListResponse; message?: string }
@@ -100,22 +124,28 @@ export default function NoteList() {
       } else {
         result = await notesApi.list({
           page: pageNum,
-          page_size: 20,
+          page_size: PAGE_SIZE,
           category: category || undefined,
         })
       }
+      if (reqId !== reqIdRef.current) return
       const items = (result.data?.notes || []) as Note[]
       const totalCount = result.data?.total_count || 0
-      if (reset) {
+      if (reset || pageNum === 1) {
         setNotes(items)
       } else {
         setNotes((prev) => [...prev, ...items])
       }
-      setHasMore(pageNum * 20 < totalCount)
-    } catch {
-      // ignore
+      loadedPageRef.current = pageNum
+      setPage(pageNum)
+      // 搜索结果的 total_count 就是结果条数，不能拿来算翻页
+      setHasMore(searchQuery ? false : pageNum * PAGE_SIZE < totalCount)
+    } catch (err) {
+      // 失败时停住，不要让底部哨兵无限重试拖垮后端；切换分类/重新搜索会自动恢复
+      console.error('[NoteList] 加载笔记失败', err)
+      if (reqId === reqIdRef.current) setHasMore(false)
     } finally {
-      setLoading(false)
+      if (reqId === reqIdRef.current) setLoading(false)
     }
   }, [category, searchQuery])
 
@@ -137,6 +167,7 @@ export default function NoteList() {
 
   useEffect(() => {
     setPage(1)
+    setHasMore(true)
     loadNotes(1, true)
   }, [category, searchQuery])
 
@@ -149,15 +180,17 @@ export default function NoteList() {
     if (!el) return
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && hasMore && !loading && page > 1) {
-          loadNotes(page)
+        // 哨兵进入视口就加载下一页。原来这里写的是 `page > 1`，
+        // 而 page 初值就是 1 且从不递增 ⇒ 条件恒假，第 2 页永远加载不到（2026-10-29 修）
+        if (entry.isIntersecting && hasMore && !loading) {
+          loadNotes(loadedPageRef.current + 1)
         }
       },
       { threshold: 0.1 }
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasMore, loading, page])
+  }, [hasMore, loading, page, loadNotes])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
