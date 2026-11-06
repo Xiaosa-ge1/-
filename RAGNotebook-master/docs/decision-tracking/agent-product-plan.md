@@ -88,6 +88,8 @@ Level 分级，看清现在在哪：
 |---|---|---|
 | `get_document_detail(source_id)` | 取全文（一级只给片段） | 缺① |
 | `update_note(note_id, content)` | 改写已有笔记 | 缺③ |
+| `create_plan_tool(title, plan_date?)` ✅ 2026-11-06 | 建单日计划 | 新增「计划」场景，与笔记同表不同视图 |
+| `list_plans_tool(date_from?, date_to?)` ✅ 2026-11-06 | 按日期区间查计划，带完成状态 | 同上。⚠️ 暂不做 `update_plan_status`，观察模型是否会误标 |
 
 ### 3.3 三个关键设计　✅ P1 / P3 / P4 已完成
 

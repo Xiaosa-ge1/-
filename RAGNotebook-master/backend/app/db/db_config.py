@@ -41,6 +41,12 @@ _MYSQL_TYPE_MAP = {
     "Float": lambda col: "DOUBLE",
     "JSON": lambda col: "JSON",
     "DateTime": lambda col: "DATETIME",
+    # 2026-11-06：补 Date。没有它 `plan_date` 会落到下面的 "TEXT" 兜底，
+    # 变成字符串列 —— 日期比较、排序、区间查询都会退化成字典序。
+    "Date": lambda col: "DATE",
+    # 同理补 Time：`plan_start` / `plan_end` 若落成 TEXT，「上午的事排前面」
+    # 这种按时间排序会变成字符串比较（"09:00" < "10:00" 恰好对，但 "9:00" 就错）。
+    "Time": lambda col: "TIME",
 }
 
 
@@ -53,7 +59,16 @@ def _get_mysql_type_ddl(col):
 
 
 async def _migrate_columns(conn):
-    """检查所有已注册表，自动补全缺失的列。"""
+    """检查所有已注册表，自动补全缺失的列。
+
+    🔴 2026-11-06 补两处约束推导，起因是 `plan_priority`：
+    它是 `nullable=False, server_default="normal"`，但原实现只看 `col.default`
+    （Python 层默认值，这里是 None）⇒ 生成的是 `VARCHAR(8) NULL`，
+    **既没有 DEFAULT 也不是 NOT NULL**，已有行全变 NULL。
+    现在：
+    - `NOT NULL` 由 `col.nullable` 推导，不再只依赖 DDL 里是否硬写了
+    - 默认值优先取 `server_default`；DDL 里已经带 `DEFAULT` 的不重复追加
+    """
     def _check(sync_conn):
         inspector = inspect(sync_conn)
         existing_tables = inspector.get_table_names()
@@ -62,15 +77,27 @@ async def _migrate_columns(conn):
                 continue
             existing_cols = {c["name"] for c in inspector.get_columns(table.name)}
             for col in table.columns:
-                if col.name not in existing_cols:
-                    ddl = _get_mysql_type_ddl(col)
-                    nullable = "" if "NOT NULL" in ddl else " NULL"
-                    default = ""
-                    if col.default is not None and col.default.is_scalar:
-                        default = f" DEFAULT {repr(col.default.arg)}"
-                    sql = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}{nullable}{default}"
-                    logger.info(f"[migrate] {sql}")
-                    sync_conn.execute(text(sql))
+                if col.name in existing_cols:
+                    continue
+
+                ddl = _get_mysql_type_ddl(col)
+                upper = ddl.upper()
+                parts = [f"ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}"]
+
+                if "NOT NULL" not in upper:
+                    parts.append("NULL" if col.nullable else "NOT NULL")
+
+                # 默认值：DDL 自带就不重复（如 plan_done 的 "TINYINT(1) NOT NULL DEFAULT 0"）
+                if "DEFAULT" not in upper:
+                    server_default = getattr(col.server_default, "arg", None) if col.server_default is not None else None
+                    if isinstance(server_default, str):
+                        parts.append(f"DEFAULT '{server_default}'")
+                    elif col.default is not None and col.default.is_scalar:
+                        parts.append(f"DEFAULT {col.default.arg!r}")
+
+                sql = " ".join(parts)
+                logger.info(f"[migrate] {sql}")
+                sync_conn.execute(text(sql))
     await conn.run_sync(_check)
 
 
@@ -114,7 +141,29 @@ async def _migrate_review_unique(conn):
     await conn.run_sync(_check)
 
 
-# 初始化数据库，创建所有表
+async def _migrate_plan_defaults(conn):
+    """把历史数据的 `note_type` / `plan_done` 归一化。
+
+    🔴 为什么必须补：`_migrate_columns` 只保证**新列存在**，旧行是否拿到默认值
+    取决于 ALTER 的细节。一旦旧行是 NULL，`Note.note_type == "note"` 不成立 ——
+    笔记列表会**整页空白**。这里做一次幂等回填，表小，代价可忽略。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notes" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("notes")}
+        if "note_type" not in cols:
+            return
+
+        sync_conn.execute(text(
+            "UPDATE notes SET note_type='note' WHERE note_type IS NULL OR note_type=''"
+        ))
+        if "plan_done" in cols:
+            sync_conn.execute(text("UPDATE notes SET plan_done=0 WHERE plan_done IS NULL"))
+        logger.info("[migrate] 已归一化 notes.note_type / plan_done")
+
+    await conn.run_sync(_check)
 async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
     from app.models import chat_history, note, note_template, review_record, user_model  # noqa: F401
@@ -125,6 +174,7 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_columns(conn)
         await _migrate_review_unique(conn)
+        await _migrate_plan_defaults(conn)
 
 # 依赖项
 async def get_db():

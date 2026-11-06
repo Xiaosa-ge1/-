@@ -655,14 +655,6 @@ export default function NoteEditor() {
               value={content}
               onChange={setContent}
               placeholder="开始写作..."
-              onAutocomplete={async (context) => {
-                try {
-                  const res = await notesApi.autocomplete(context)
-                  return (res.data as { completion?: string })?.completion || null
-                } catch {
-                  return null
-                }
-              }}
             />
           </div>
         </div>

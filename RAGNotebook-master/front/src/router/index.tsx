@@ -1,3 +1,7 @@
+/* eslint-disable react-refresh/only-export-components --
+   路由配置文件天然同时导出 lazy 出来的页面组件和 routes 配置对象，
+   react-refresh 这条规则在此形态下必然误报（改前已有 12 处）。
+   只关这一条，不影响其它规则。 */
 import { lazy, Suspense } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import MainLayout from '../layouts/MainLayout'
@@ -12,6 +16,7 @@ const AIChat = lazy(() => import('../pages/AIChat'))
 const Sessions = lazy(() => import('../pages/Sessions'))
 const KnowledgeBase = lazy(() => import('../pages/KnowledgeBase'))
 const DailyReview = lazy(() => import('../pages/DailyReview'))
+const Plan = lazy(() => import('../pages/Plan'))
 const Profile = lazy(() => import('../pages/Profile'))
 const Settings = lazy(() => import('../pages/Settings'))
 const AboutUs = lazy(() => import('../pages/AboutUs'))
@@ -39,6 +44,7 @@ const routes: RouteObject[] = [
       { path: 'notes', element: <LazyLoad><NoteList /></LazyLoad> },
       { path: 'notes/:id', element: <LazyLoad><NoteEditor /></LazyLoad> },
       { path: 'notes/new', element: <LazyLoad><NoteEditor /></LazyLoad> },
+      { path: 'plan', element: <LazyLoad><Plan /></LazyLoad> },
       { path: 'chat', element: <LazyLoad><AIChat /></LazyLoad> },
       { path: 'chat/:sessionId', element: <LazyLoad><AIChat /></LazyLoad> },
       { path: 'sessions', element: <LazyLoad><Sessions /></LazyLoad> },

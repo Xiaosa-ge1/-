@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
@@ -17,17 +17,46 @@ from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
-from app.models.note import Note
+from app.models.note import Note, is_note_row
 from app.models.review_record import ReviewRecord
 from app.rag.embed_text import build_embed_text, should_embed_title
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION, chunk_note
-from app.schemas.models import NoteCreate, NoteResponse, NoteUpdate
+from app.schemas.models import NoteCreate, NoteResponse, NoteUpdate, PlanCreate, PlanUpdate
 from app.utils.config import chroma_config
 from app.utils.input_sanitizer import sanitize_content
 from app.utils.path_tool import get_abstract_path
 from app.utils.prompt_loader import load_prompt
 
+
+def _parse_clock(value: str | None) -> time | None:
+    """把 "09:30" / "9:30" / "9点30" / "9点" 转成 `time`；解析不了返回 None。
+
+    🔴 **解析不了就当没给，绝不猜**。语音和对话里会出现「下班前」「下午有空时」
+    这类没有确切时刻的说法，模型若硬塞一个 18:00 就是编造。宁可这条计划没有
+    时间、在列表里排在最后，也不要给用户一条看着精确其实是假的时间。
+    """
+    if not value:
+        return None
+    text = value.strip()
+    for fmt in ("%H:%M", "%H:%M:%S", "%H点%M", "%H点"):
+        try:
+            return datetime.strptime(text, fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
 NOTES_COLLECTION_NAME = "notes_collection"
+
+
+def _sse_event(payload: dict) -> str:
+    """把字典编码成一帧 SSE 事件。
+
+    🔴 一律走 JSON，不要拼裸文本：模型输出里的换行会破坏 SSE 的分帧
+    （一个 data 字段到换行为止，空行还会提前结束事件），表现为「短句正常、
+    多段落缺行」。`json.dumps` 把换行转义进一行，才安全。
+    """
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 # 🔴 **项 3a · 标题进 embedding 的开关**（2026-10-21，**默认开**）。
 #
@@ -140,6 +169,13 @@ class NoteService:
             tags=note.tags if note.tags else None,
             category=note.category,
             is_pinned=note.is_pinned if note.is_pinned else False,
+            note_type=note.note_type or "note",
+            plan_date=note.plan_date.isoformat() if note.plan_date else None,
+            plan_done=bool(note.plan_done),
+            # TIME 列表直接用 "HH:MM"（前端 <input type="time"> 也吃这个格式）
+            plan_start=note.plan_start.strftime("%H:%M") if note.plan_start else None,
+            plan_end=note.plan_end.strftime("%H:%M") if note.plan_end else None,
+            plan_priority=note.plan_priority or "normal",
             created_at=str(note.created_at) if note.created_at else None,
             updated_at=str(note.updated_at) if note.updated_at else None,
         )
@@ -232,6 +268,9 @@ class NoteService:
             content=payload.content,
             tags=payload.tags,
             category=payload.category,
+            # 显式写死：ORM 的 default 只在「不传该字段」时生效，
+            # 显式传能保证任何调用路径都不会漏掉这个判据
+            note_type="note",
         )
         db.add(note)
         await db.commit()
@@ -351,7 +390,7 @@ class NoteService:
         """
         分页查询笔记列表，支持按分类筛选和排序。tag 筛选为内存过滤。
         """
-        conditions = [Note.user_id == user_id]
+        conditions = [Note.user_id == user_id, is_note_row()]
         if category:
             conditions.append(Note.category == category)
 
@@ -389,6 +428,121 @@ class NoteService:
             note_list = [n for n in note_list if n.tags and tag in n.tags]
 
         return note_list, total
+
+    # ------------------------------------------------------------------
+    # 计划：与笔记共用 notes 表，靠 note_type='plan' 区分
+    # ------------------------------------------------------------------
+
+    async def create_plan(self, db: AsyncSession, user_id: str, payload: PlanCreate) -> NoteResponse:
+        """创建一条计划。
+
+        🔴 **不写向量库**：计划是「当天要做的事」，不是知识。一旦进 Chroma，
+        问「Redis 一致性怎么保证」就可能检索出「周五前把 Redis 扩容」，
+        拿待办当知识依据回答。
+        """
+        plan = Note(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            title=(payload.title or "").strip() or "未命名计划",
+            content=payload.content or "",
+            note_type="plan",
+            plan_date=payload.plan_date or date.today(),
+            plan_done=False,
+            plan_start=_parse_clock(payload.start),
+            plan_end=_parse_clock(payload.end),
+            plan_priority=payload.priority or "normal",
+        )
+        db.add(plan)
+        await db.commit()
+        await db.refresh(plan)
+        return self._doc_to_response(plan)
+
+    async def list_plans(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> list[NoteResponse]:
+        """按日期区间取计划。
+
+        默认窗口 = 今天前 30 天 ~ 今天后 60 天：能回看上月、也能提前排两个月，
+        又不会因为攒了几年而一次拖全表。
+        """
+        today = date.today()
+        if date_from is None:
+            date_from = today - timedelta(days=30)
+        if date_to is None:
+            date_to = today + timedelta(days=60)
+
+        stmt = (
+            select(Note)
+            .where(
+                Note.user_id == user_id,
+                Note.note_type == "plan",
+                Note.plan_date.isnot(None),
+                Note.plan_date >= date_from,
+                Note.plan_date <= date_to,
+            )
+            # 同日：未完成在前 → 有具体时间的按时间升序在前 → 再按创建先后。
+            # 🔴 `plan_start IS NULL` 必须先排：MySQL 里 NULL 最小，不显式处理
+            #    会让「没定时间」的条目全部跑到「九点开会」前面。
+            .order_by(
+                Note.plan_date.asc(),
+                Note.plan_done.asc(),
+                Note.plan_start.is_(None).asc(),
+                Note.plan_start.asc(),
+                Note.created_at.asc(),
+            )
+        )
+        plans = (await db.execute(stmt)).scalars().all()
+        return [self._doc_to_response(p) for p in plans]
+
+    async def update_plan(
+        self, db: AsyncSession, plan_id: str, user_id: str, payload: PlanUpdate
+    ) -> NoteResponse | None:
+        """改标题 / 挪日期 / 勾完成。只认 `note_type='plan'`，笔记不会被误改。"""
+        stmt = select(Note).where(
+            Note.id == plan_id,
+            Note.user_id == user_id,
+            Note.note_type == "plan",
+        )
+        plan = (await db.execute(stmt)).scalar_one_or_none()
+        if plan is None:
+            return None
+
+        if payload.title is not None:
+            plan.title = payload.title.strip() or plan.title
+        if payload.content is not None:
+            plan.content = payload.content
+        if payload.plan_date is not None:
+            plan.plan_date = payload.plan_date
+        if payload.plan_done is not None:
+            plan.plan_done = payload.plan_done
+        if payload.start is not None:
+            plan.plan_start = _parse_clock(payload.start)
+        if payload.end is not None:
+            plan.plan_end = _parse_clock(payload.end)
+        if payload.priority is not None:
+            plan.plan_priority = payload.priority
+
+        await db.commit()
+        await db.refresh(plan)
+        return self._doc_to_response(plan)
+
+    async def delete_plan(self, db: AsyncSession, plan_id: str, user_id: str) -> bool:
+        stmt = select(Note).where(
+            Note.id == plan_id,
+            Note.user_id == user_id,
+            Note.note_type == "plan",
+        )
+        plan = (await db.execute(stmt)).scalar_one_or_none()
+        if plan is None:
+            return False
+
+        await db.delete(plan)
+        await db.commit()
+        return True
 
     async def find_notes(
         self,
@@ -428,7 +582,7 @@ class NoteService:
                  ⚠️ `distribution` 是**并集**（标题∪正文）口径，
                  `title_distribution` 是**仅标题命中**口径，二者不可混用。
         """
-        base = [Note.user_id == user_id]
+        base = [Note.user_id == user_id, is_note_row()]
         if since is not None:
             base.append(Note.created_at >= since)
         if until is not None:
@@ -748,43 +902,28 @@ class NoteService:
         except Exception as e:
             logger.error(f"创建回顾记录失败 note_id={note_id}: {e}")
 
-    async def autocomplete(self, context: str) -> dict:
-        """
-        AI 内联补全 —— 基于光标前上下文，调用 Ollama qwen3.5:0.8b 快速生成续写文本。
-
-        Args:
-            context: 光标前的文本上下文（最多 50 字）
-
-        Returns:
-            {"completion": "续写文本", "success": true/false}
-        """
-        try:
-            from langchain_core.messages import HumanMessage
-
-            from app.core.background_init import init_manager
-            chat_model = init_manager.chat_model
-
-            prompt_template = load_prompt("autocomplete_prompt")
-            prompt = prompt_template.format(context=context[-200:])  # 最多取最后200字
-            response = await chat_model.ainvoke([HumanMessage(content=prompt)])
-            completion = response.content.strip()
-
-            # 防止回复重复已有内容
-            if completion and context.endswith(completion[:10]):
-                completion = completion[10:]
-
-            return {"success": True, "completion": completion}
-        except Exception as e:
-            logger.error(f"内联补全失败: {e}")
-            return {"success": False, "completion": ""}
-
     async def assist_stream(self, content: str, action: str):
         """
-        AI 写作辅助 SSE 流式输出 —— 支持续写/缩写/扩写三种模式。
+        AI 写作辅助 SSE 流式输出 —— 支持扩写/缩写两种模式。
+
+        ⚠️ 续写（continue）已于 2026-11-06 移除：只给正文、不给标题与前文时，
+        续写结果常与用户真正想写的内容不一致，价值有限。这两种都是「对已有文本
+        做变换」，输入输出的对应关系明确。
+
+        🔴 SSE 载荷必须是 JSON，不能是裸文本（2026-11-06 修）：
+        模型输出里的换行会原样落进 `data:` 字段，而 SSE 规范里一个 data 字段
+        到换行为止，下一行不以 `data:` 开头会被当成未知字段丢弃、遇到空行还会
+        提前结束事件 —— 结果是短句正常、一多段落就缺行。
+        `json.dumps` 会把换行转义成 `\\n`，整段塞进一行，才不会丢。
+
+        事件格式：
+            {"delta": "增量文本"}   增量
+            {"done": true}          正常结束
+            {"error": "原因"}       出错
 
         Args:
             content: 用户选中的文本
-            action: 操作类型 (expand / summarize / continue)
+            action: 操作类型 (expand / summarize)
 
         Yields:
             SSE 事件数据（字符串）
@@ -800,11 +939,11 @@ class NoteService:
         try:
             async for chunk in chat_model.astream([HumanMessage(content=prompt)]):
                 if chunk.content:
-                    yield f"data: {chunk.content}\n\n"
-            yield "data: [DONE]\n\n"
+                    yield _sse_event({"delta": chunk.content})
+            yield _sse_event({"done": True})
         except Exception as e:
             logger.error(f"写作辅助流式输出失败: {e}")
-            yield f"data: [ERROR: {str(e)}]\n\n"
+            yield _sse_event({"error": str(e)})
 
     async def get_category_stats(self, db: AsyncSession, user_id: str) -> dict:
         """
@@ -813,6 +952,7 @@ class NoteService:
         stmt = select(Note.category, func.count(Note.id)).where(
             Note.user_id == user_id,
             Note.category.isnot(None),
+            is_note_row(),
         ).group_by(Note.category)
         result = await db.execute(stmt)
         categories = [{"category": cat, "count": count} for cat, count in result]
@@ -820,11 +960,15 @@ class NoteService:
         count_stmt = select(func.count(Note.id)).where(
             Note.user_id == user_id,
             Note.category.is_(None),
+            is_note_row(),
         )
         result = await db.execute(count_stmt)
         uncategorized = result.scalar() or 0
 
-        total_stmt = select(func.count(Note.id)).where(Note.user_id == user_id)
+        total_stmt = select(func.count(Note.id)).where(
+            Note.user_id == user_id,
+            is_note_row(),
+        )
         result = await db.execute(total_stmt)
         total = result.scalar() or 0
 

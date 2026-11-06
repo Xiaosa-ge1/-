@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
-from app.models.note import Note
+from app.models.note import Note, is_note_row
 from app.models.review_record import ReviewRecord
 
 # 艾宾浩斯间隔重复数组（天）
@@ -45,6 +45,8 @@ class ReviewService:
             .where(
                 ReviewRecord.user_id == user_id,
                 ReviewRecord.next_review_at <= now,
+                # 计划不进复习队列：复习是记忆巩固，计划和它是两套节奏
+                is_note_row(),
             )
             .order_by(ReviewRecord.next_review_at.asc())
         )
@@ -96,6 +98,8 @@ class ReviewService:
                 ReviewRecord.id.is_(None),
                 Note.content.isnot(None),
                 sa_func.trim(Note.content) != "",
+                # 计划不建回顾记录 —— 否则每天的计划都会变成「待复习」
+                is_note_row(),
             )
             .order_by(Note.created_at.asc())
         )).all()

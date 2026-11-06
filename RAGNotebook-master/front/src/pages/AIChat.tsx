@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen, Mic, Square } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -9,7 +9,8 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { useSSE } from '../hooks/useSSE'
 import { sessionsApi } from '../api/sessions'
-import { notesApi } from '../api/notes'
+import { notesApi, transcribeAudio } from '../api/notes'
+import { startRecording, type Recording } from '../utils/audio'
 import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
@@ -206,6 +207,14 @@ export default function AIChat() {
   const theme = useThemeStore((s) => s.theme)
   const { start, loading } = useSSE()
   const [input, setInput] = useState('')
+  // ── 语音输入 ──
+  // recording：正在录；asrBusy：录音已停、正在上传转写。
+  // 转写结果只**填进输入框**，不自动发送 —— ASR 的专有名词错字很常见，
+  // 直接发出去会让模型基于错字检索，错误会被下游放大。
+  const [recording, setRecording] = useState(false)
+  const [asrBusy, setAsrBusy] = useState(false)
+  const [asrTip, setAsrTip] = useState('')
+  const recordingRef = useRef<Recording | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [currentThinking, setCurrentThinking] = useState('')
   const [currentSteps, setCurrentSteps] = useState<string[]>([])
@@ -284,6 +293,72 @@ export default function AIChat() {
       }
     }
   }, [sessionId, navigate])
+
+  // ── 语音输入逻辑 ──
+  const asrTipTimer = useRef<number | null>(null)
+  const showTip = useCallback((text: string) => {
+    setAsrTip(text)
+    if (asrTipTimer.current) window.clearTimeout(asrTipTimer.current)
+    asrTipTimer.current = window.setTimeout(() => setAsrTip(''), 4000)
+  }, [])
+
+  const startRec = useCallback(async () => {
+    if (recording || asrBusy) return
+    try {
+      recordingRef.current = await startRecording()
+      setRecording(true)
+      setAsrTip('')
+    } catch {
+      showTip('无法访问麦克风，请检查浏览器权限')
+    }
+  }, [recording, asrBusy, showTip])
+
+  const stopRec = useCallback(async () => {
+    const rec = recordingRef.current
+    if (!rec) return
+    recordingRef.current = null
+    setRecording(false)
+    setAsrBusy(true)
+    try {
+      const blob = await rec.stop()
+      // 约 0.1 秒的 WAV 才 3KB 左右，低于这个基本是误触
+      if (blob.size < 4000) {
+        showTip('说话时间太短')
+        return
+      }
+      const { text, message } = await transcribeAudio(blob)
+      if (text) {
+        // 追加而不是覆盖：用户可能已经打了半句
+        setInput((prev) => (prev ? `${prev} ${text}` : text))
+      } else {
+        showTip(message || '没有听清，请再说一遍')
+      }
+    } catch {
+      showTip('语音识别失败，请重试')
+    } finally {
+      setAsrBusy(false)
+    }
+  }, [showTip])
+
+  const toggleRecord = useCallback(() => {
+    if (recording) void stopRec()
+    else void startRec()
+  }, [recording, startRec, stopRec])
+
+  // Ctrl/⌘ + Space 开始/结束。用的是**切换制**而不是按住制：
+  // 按住制会和输入框抢空格键，切换制更稳。
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== 'Space') return
+      e.preventDefault()
+      toggleRecord()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [toggleRecord])
+
+  // 离开页面时释放麦克风，别让系统一直显示「正在使用麦克风」
+  useEffect(() => () => { recordingRef.current?.cancel() }, [])
 
   const handleSend = useCallback(async (query: string) => {
     if (!query.trim() || loading) return
@@ -586,22 +661,45 @@ export default function AIChat() {
       </div>
 
       <div className="border-t border-[var(--color-border)] bg-[var(--color-card)] px-6 py-4">
-        <div className="max-w-3xl mx-auto flex gap-3">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('chat.input')}
-            rows={1}
-            className="flex-1 px-4 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
-          />
-          <button
-            onClick={() => handleSend(input)}
-            disabled={!input.trim() || loading}
-            className="flex items-center justify-center w-10 h-10 rounded-lg bg-[var(--color-accent)] text-white hover:bg-blue-700 disabled:opacity-40 transition-colors shrink-0"
-          >
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-          </button>
+        <div className="max-w-3xl mx-auto">
+          {asrTip && (
+            <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{asrTip}</p>
+          )}
+          <div className="flex gap-3 items-end">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={recording ? '正在录音…说完再按一次' : t('chat.input')}
+              rows={1}
+              className="flex-1 px-4 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
+            />
+            <button
+              onClick={toggleRecord}
+              disabled={asrBusy || loading}
+              title="语音输入（Ctrl + Space）"
+              className={`flex items-center justify-center w-10 h-10 rounded-lg border transition-colors shrink-0 disabled:opacity-40 ${
+                recording
+                  ? 'bg-[var(--color-danger,#ef4444)] text-white border-transparent animate-pulse'
+                  : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+              }`}
+            >
+              {asrBusy ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : recording ? (
+                <Square size={14} />
+              ) : (
+                <Mic size={16} />
+              )}
+            </button>
+            <button
+              onClick={() => handleSend(input)}
+              disabled={!input.trim() || loading}
+              className="flex items-center justify-center w-10 h-10 rounded-lg bg-[var(--color-accent)] text-white hover:bg-blue-700 disabled:opacity-40 transition-colors shrink-0"
+            >
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            </button>
+          </div>
         </div>
       </div>
     </div>

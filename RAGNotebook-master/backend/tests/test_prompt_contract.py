@@ -91,3 +91,37 @@ def test_prompt_hides_source_id_from_answer_body():
     prompt = load_prompt("main_prompt")
     assert "不要出现在回答正文里" in prompt
 
+
+# ---------- 写作助手契约（2026-11-06 补） ----------
+
+def test_write_assistant_prompt_drops_continue():
+    """续写已移除：模板里不能再出现 continue 这个动作。
+
+    原因（2026-11-06 用户判定）：只给正文、不给标题与前文时，续写结果常与
+    用户真正想写的内容不一致，价值有限。剩下 expand / summarize 都是
+    「对已有文本做变换」，输入输出的对应关系明确，不容易跑偏。
+    """
+    prompt = load_prompt("write_assistant_prompt")
+    assert "continue" not in prompt
+    assert "expand" in prompt
+    assert "summarize" in prompt
+
+
+def test_assist_request_rejects_removed_continue_action():
+    """continue 必须被挡在模型调用之前，而不是悄悄降级成别的动作。
+
+    `action` 原来是裸 `str`，会原样插进提示词模板；改成 Literal 后，
+    非法值在 FastAPI 入参校验阶段就 422。
+    """
+    import pytest
+    from pydantic import ValidationError
+
+    from app.router.note_router import AssistRequest
+
+    assert AssistRequest(content="x", action="expand").action == "expand"
+    assert AssistRequest(content="x", action="summarize").action == "summarize"
+    # 不传时默认扩写（最常用的一种，降低前端接线成本）
+    assert AssistRequest(content="x").action == "expand"
+    with pytest.raises(ValidationError):
+        AssistRequest(content="x", action="continue")
+

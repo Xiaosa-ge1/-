@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
-import { useEditor, EditorContent, type Editor } from '@tiptap/react'
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
+import { useEditor, EditorContent, BubbleMenu, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import ImageExtension from '@tiptap/extension-image'
@@ -18,6 +18,7 @@ import { marked } from 'marked'
 import TurndownService from 'turndown'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { assistStream, type AssistAction } from '../api/notes'
 
 // ── Turndown: HTML → Markdown ──
 
@@ -54,7 +55,6 @@ interface TiptapEditorProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
-  onAutocomplete?: (context: string) => Promise<string | null>
 }
 
 // ── Toolbar sub-components ──
@@ -300,17 +300,12 @@ function EditorToolbar({ editor }: { editor: Editor | null }) {
 
 // ── Main component ──
 
-const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value, onChange, placeholder, onAutocomplete }, ref) => {
+const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value, onChange, placeholder }, ref) => {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const onChangeRef = useRef(onChange)
-  const autocompleteRef = useRef(onAutocomplete)
   const updatingRef = useRef(false)
-  const ghostTextRef = useRef<string | null>(null)
-  const ghostFromRef = useRef(0)
   const [preview, setPreview] = useState(false)
-  const [ghost, setGhost] = useState<{ text: string; left: number; top: number } | null>(null)
   onChangeRef.current = onChange
-  autocompleteRef.current = onAutocomplete
 
   const editor = useEditor({
     extensions: [
@@ -349,80 +344,12 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     updatingRef.current = false
   }, [value, editor])
 
-  // Re-position ghost text (cursor may have moved)
-  const updateGhostPosition = useCallback(() => {
-    const g = ghostTextRef.current
-    if (!g) { setGhost(null); return }
-    if (!editor?.view) return
-    try {
-      const wrapper = wrapperRef.current
-      if (!wrapper) return
-      const coords = editor.view.coordsAtPos(ghostFromRef.current)
-      if (!coords) return
-      const rect = wrapper.getBoundingClientRect()
-      setGhost({
-        text: g,
-        left: coords.left - rect.left,
-        top: coords.top - rect.top,
-      })
-    } catch { /* ignore */ }
-  }, [editor])
-
-  // Autocomplete: 3 s after last keystroke
-  useEffect(() => {
-    if (!editor || !autocompleteRef.current) return
-    ghostTextRef.current = null
-    setGhost(null)
-    const timer = setTimeout(async () => {
-      const { from } = editor.state.selection
-      const start = Math.max(0, from - 200)
-      const context = editor.state.doc.textBetween(start, from)
-      const posAtRequest = from
-      try {
-        const result = await autocompleteRef.current!(context)
-        if (result) {
-          ghostTextRef.current = result
-          ghostFromRef.current = posAtRequest
-          updateGhostPosition()
-        }
-      } catch { /* ignore */ }
-    }, 3000)
-    return () => { clearTimeout(timer) }
-  }, [value, editor, updateGhostPosition])
-
-  // Window scroll / resize → re-position ghost
-  useEffect(() => {
-    if (!ghostTextRef.current) return
-    let rafId: number
-    const onMove = () => {
-      cancelAnimationFrame(rafId)
-      rafId = requestAnimationFrame(updateGhostPosition)
-    }
-    window.addEventListener('scroll', onMove, { capture: true })
-    window.addEventListener('resize', onMove)
-    return () => {
-      window.removeEventListener('scroll', onMove, { capture: true })
-      window.removeEventListener('resize', onMove)
-      cancelAnimationFrame(rafId)
-    }
-  }, [editor, ghost, updateGhostPosition])
-
   // Keyboard shortcuts (kept in direct DOM handler to match Milkdown behaviour)
   useEffect(() => {
     if (!editor) return
     const view = editor.view
     const handler = (e: KeyboardEvent) => {
       const isCtrl = e.ctrlKey || e.metaKey
-
-      // Tab → accept ghost completion
-      if (e.key === 'Tab' && ghostTextRef.current) {
-        e.preventDefault()
-        const { from } = view.state.selection
-        view.dispatch(view.state.tr.insertText(ghostTextRef.current, from))
-        ghostTextRef.current = null
-        setGhost(null)
-        return
-      }
 
       // Ctrl+/ → toggle preview
       if (isCtrl && e.key === '/') {
@@ -512,7 +439,77 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     },
   }), [editor])
 
+  // ── 写作助手状态 ──
+  // ⚠️ 必须放在 `if (!editor) return null` **之前**：放在提前 return 之后，
+  //    react-hooks/rules-of-hooks 会判为「条件调用」（Hook 数量会随分支变化）。
+  const assistAbortRef = useRef<AbortController | null>(null)
+  const [assistBusy, setAssistBusy] = useState<AssistAction | null>(null)
+
+  // 组件卸载时中断在途请求，避免往已销毁的 editor 里写
+  useEffect(() => () => { assistAbortRef.current?.abort() }, [])
+
   if (!editor) return null
+
+  // ── 写作助手：选中文字 → 扩写 / 缩写 ──
+  //
+  // 流式期间先把选区清空、逐块插入**纯文本**（能看到字在长），结束后再用
+  // marked 把整段转成 HTML 替换回去 —— 因为模型输出是 Markdown，直接
+  // insertContentAt 纯文本会把 `**` 之类的符号原样留在文档里。
+  const runAssist = async (action: AssistAction) => {
+    if (!editor || assistBusy) return
+    const { from, to } = editor.state.selection
+    if (from === to) return
+
+    const original = editor.state.doc.textBetween(from, to, '\n')
+    if (!original.trim()) return
+
+    const controller = new AbortController()
+    assistAbortRef.current = controller
+    setAssistBusy(action)
+
+    editor.chain().focus().deleteRange({ from, to }).run()
+    let streamed = ''
+    let pos = from
+
+    try {
+      await assistStream(
+        original,
+        action,
+        (delta) => {
+          streamed += delta
+          editor.commands.insertContentAt(pos, delta)
+          pos += delta.length
+        },
+        controller.signal,
+      )
+
+      // 用富文本替换掉刚才插入的纯文本；失败就保留纯文本，总比丢失强
+      if (streamed) {
+        try {
+          editor
+            .chain()
+            .deleteRange({ from, to: from + streamed.length })
+            .insertContentAt(from, marked.parse(streamed) as string)
+            .run()
+        } catch {
+          /* 保留纯文本形态 */
+        }
+      }
+    } catch (err) {
+      // 用户主动中断：已长出来的内容保留；一帧都没收到则还原原文
+      if ((err as Error)?.name === 'AbortError') {
+        if (!streamed) editor.commands.insertContentAt(from, original)
+      } else {
+        if (!streamed) editor.commands.insertContentAt(from, original)
+        console.error('写作助手失败', err)
+      }
+    } finally {
+      assistAbortRef.current = null
+      setAssistBusy(null)
+    }
+  }
+
+  const stopAssist = () => assistAbortRef.current?.abort()
 
   // ── Preview mode ──
   if (preview) {
@@ -529,31 +526,58 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   return (
     <div ref={wrapperRef} className="tiptap-wrapper h-full relative flex flex-col">
       <EditorToolbar editor={editor} />
+
+      {editor && (
+        <BubbleMenu
+          editor={editor}
+          tippyOptions={{ duration: 120, maxWidth: 'none' }}
+          shouldShow={({ state }) => {
+            // 流式进行中不弹菜单：此时选区已被清空，且要避免误触第二个动作
+            if (assistBusy) return false
+            const { from, to } = state.selection
+            return from !== to && Boolean(state.doc.textBetween(from, to, ' ').trim())
+          }}
+        >
+          <div className="flex items-center gap-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg px-1 py-1">
+            <button
+              type="button"
+              onClick={() => void runAssist('expand')}
+              className="px-2 py-1 text-xs rounded text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+            >
+              扩写
+            </button>
+            <button
+              type="button"
+              onClick={() => void runAssist('summarize')}
+              className="px-2 py-1 text-xs rounded text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+            >
+              缩写
+            </button>
+          </div>
+        </BubbleMenu>
+      )}
+
       <div className="flex-1 overflow-auto">
         <div className="max-w-3xl mx-auto">
           <EditorContent editor={editor} />
         </div>
-        {ghost && (
-          <div
-            style={{
-              position: 'absolute',
-              left: ghost.left,
-              top: ghost.top,
-              pointerEvents: 'none',
-              whiteSpace: 'pre',
-              fontFamily: 'inherit',
-              fontSize: 'inherit',
-              lineHeight: 'inherit',
-            }}
-            className="text-[var(--color-text)] select-none"
-          >
-            <span style={{ opacity: 0.3 }}>{ghost.text}</span>
-            <span className="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[var(--color-accent-bg)] text-[var(--color-accent)]">
-              Tab 补全
-            </span>
-          </div>
-        )}
       </div>
+
+      {/* 流式进行中：选区已被清空，BubbleMenu 会跟着消失，所以单独给一个常驻小条 */}
+      {assistBusy && (
+        <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg px-3 py-2">
+          <span className="text-xs text-[var(--color-text-secondary)]">
+            {assistBusy === 'expand' ? '正在扩写…' : '正在缩写…'}
+          </span>
+          <button
+            type="button"
+            onClick={stopAssist}
+            className="px-2 py-0.5 text-xs rounded text-[var(--color-danger,#ef4444)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+          >
+            停止
+          </button>
+        </div>
+      )}
     </div>
   )
 })

@@ -1,4 +1,7 @@
 
+from datetime import date
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -156,8 +159,47 @@ class NoteResponse(BaseModel):
     tags: list[str] | None = None
     category: str | None = None
     is_pinned: bool = False
+    # 计划与笔记共用一张表：这三个字段在笔记上分别是 "note" / None / False
+    note_type: str = "note"
+    plan_date: str | None = None
+    plan_done: bool = False
+    plan_start: str | None = None
+    plan_end: str | None = None
+    plan_priority: str = "normal"
     created_at: str | None = None
     updated_at: str | None = None
+
+
+class PlanCreate(BaseModel):
+    """创建计划请求模型。
+
+    `plan_date` 省略时按今天算 —— 用户说「明天提醒我做 X」时模型可以显式传日期，
+    说「记一下今天要干 X」时不传也能落到正确的一天。
+
+    时段与紧急度（2026-11-06 加）：
+    - `start` / `end` 是 **"HH:MM" 字符串**，不是 `time` 对象。原因是语音/对话
+      传进来的永远是「九点半」这种自然语言解析后的文本，用字符串少一层转换，
+      而 MySQL 的 TIME 列接受 `09:30` / `09:30:00` 两种写法。
+    - `end` 可空，表示只有开始时间没有结束。
+    - `priority` 只允许 normal / urgent，避免模型自由发挥出 `high`、`P0` 之类。
+    """
+    title: str
+    plan_date: date | None = None
+    content: str = ""
+    start: str | None = None
+    end: str | None = None
+    priority: Literal["normal", "urgent"] = "normal"
+
+
+class PlanUpdate(BaseModel):
+    """更新计划：勾完成 / 改标题 / 挪日期 / 改时段（全部可选）"""
+    title: str | None = None
+    content: str | None = None
+    plan_date: date | None = None
+    plan_done: bool | None = None
+    start: str | None = None
+    end: str | None = None
+    priority: Literal["normal", "urgent"] | None = None
 
 
 class NoteListResponse(BaseModel):

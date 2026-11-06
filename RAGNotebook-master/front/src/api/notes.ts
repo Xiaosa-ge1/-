@@ -2,6 +2,112 @@ import client from './client'
 import { endpoints } from './endpoints'
 import type { ApiResponse, DeleteCategoryResponse, Note, NoteListResponse, NoteStats, RelatedFragment } from '../types/api'
 
+export type AssistAction = 'expand' | 'summarize'
+
+/**
+ * 写作辅助的流式调用。
+ *
+ * 用原生 fetch 而不是 axios：浏览器里 axios 拿不到流式响应体（`responseType: 'stream'`
+ * 只在 Node 端有效），必须自己读 `ReadableStream`。
+ *
+ * 服务端每帧是 `data: {"delta": "..."}`，结束发 `data: {"done": true}`，
+ * 出错发 `data: {"error": "..."}`。这里按空行切帧，逐块回调。
+ */
+export async function assistStream(
+  content: string,
+  action: AssistAction,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const token = localStorage.getItem('jwt_token')
+  const res = await fetch(endpoints.noteAssistStream, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ content, action }),
+    signal,
+  })
+
+  if (!res.ok || !res.body) {
+    throw new Error(`写作助手请求失败（HTTP ${res.status}）`)
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+
+      let sep = buffer.indexOf('\n\n')
+      while (sep >= 0) {
+        const frame = buffer.slice(0, sep)
+        buffer = buffer.slice(sep + 2)
+
+        for (const line of frame.split('\n')) {
+          if (!line.startsWith('data:')) continue
+          const raw = line.slice(5).trim()
+          if (!raw) continue
+          let payload: { delta?: string; done?: boolean; error?: string }
+          try {
+            payload = JSON.parse(raw)
+          } catch {
+            continue
+          }
+          if (payload.error) throw new Error(payload.error)
+          if (payload.delta) {
+            full += payload.delta
+            onDelta(payload.delta)
+          }
+        }
+        sep = buffer.indexOf('\n\n')
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return full
+}
+
+/**
+ * 语音转文字。
+ *
+ * 走原生 fetch + FormData：axios 也能传，但这里不需要拦截器的 401 跳转逻辑，
+ * 而且能顺便拿到非 2xx 的原始 message（后端业务错误放在 message 里）。
+ */
+export async function transcribeAudio(
+  blob: Blob,
+): Promise<{ text: string; message?: string }> {
+  const token = localStorage.getItem('jwt_token')
+  const form = new FormData()
+  form.append('file', blob, 'audio.wav')
+
+  const res = await fetch(endpoints.noteAsrTranscribe, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  })
+  if (!res.ok) {
+    throw new Error(`语音识别请求失败（HTTP ${res.status}）`)
+  }
+
+  const body = (await res.json()) as {
+    data?: { text?: string } | null
+    message?: string
+  }
+  return {
+    text: body?.data?.text ?? '',
+    message: body?.message,
+  }
+}
+
 export const notesApi = {
   list: async (params: { page?: number; page_size?: number; category?: string; tag?: string; sort_by?: string }) => {
     const res = await client.get<ApiResponse<NoteListResponse>>(endpoints.noteList, { params })
@@ -45,11 +151,6 @@ export const notesApi = {
 
   download: async (id: string) => {
     const res = await client.get<Blob>(endpoints.noteDownload(id), { responseType: 'blob' })
-    return res.data
-  },
-
-  autocomplete: async (context: string) => {
-    const res = await client.post<ApiResponse<{ completion: string }>>(endpoints.noteAutocomplete, { context })
     return res.data
   },
 

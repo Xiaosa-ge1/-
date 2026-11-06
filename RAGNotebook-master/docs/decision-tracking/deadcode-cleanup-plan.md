@@ -94,7 +94,8 @@
 | `app/config/prompt.yaml` → `write_assistant_prompt` | 见 §4，取决于写作助手去留 |
 | `front/src/api/endpoints.ts` → `ragQuery` / `reorderDocuments` / `getAllSessions` | 三个常量零引用（同名的路径字符串也不存在） |
 
-**活跃的 prompt 只有 4 个**：`main_prompt`、`auto_tag_prompt`、`autocomplete_prompt`、`review_question_prompt`。
+**活跃的 prompt 只有 3 个**：`main_prompt`、`auto_tag_prompt`、`review_question_prompt`。
+（`autocomplete_prompt` 已于 2026-11-06 随内联补全一并删除。）
 
 ### A4. 死依赖（6 项，其中 3 项体积可观）
 
@@ -123,13 +124,13 @@
 
 | 接口 | 后端位置 | 前端 | 接上的成本 |
 |---|---|---|---|
-| `/note/assist/stream` | `note_router.py:204` → `note_service.py:591`（续写/缩写/扩写三种模式，SSE） | 零调用 | **低**。只差编辑器选区浮层 + 3 个按钮，后端一行不用改 |
+| `/note/assist/stream` | `note_router.py` → `note_service.py`（扩写/缩写两种模式，SSE；**续写已于 11-06 移除**） | 零调用 | **低**。只差编辑器选区浮层 + 2 个按钮，后端一行不用改 |
 | `/note/{id}/export` | `note_router.py:323` | 零调用 | 中。需要确认导出格式与下载交互 |
 | `/user/refresh-token/` | `user.py:151` | 零调用 | **低但优先级高**：现在 token 过期只能重新登录 |
 | `/knowledge/md5/clear` | `knowledge_router.py:76` | 零调用 | 低。管理类操作，可选 |
 | `/knowledge/images/all/{md5}` | `knowledge_router.py:243` | 零调用 | 低。批量取图，可选 |
 
-🔴 **写作助手最可惜**：`write_assistant_prompt` 有完整模板、`assist_stream` 支持三种动作、SSE 也是通的，只差前端一个入口。**它同时也是「对话模型 7 个调用点」里唯一的闲置项——接上就从 4 个活跃调用点变 5 个。**
+🔴 **写作助手最可惜**：`write_assistant_prompt` 有完整模板、`assist_stream` 支持扩写/缩写两种动作、SSE 也是通的，只差前端一个入口。**它同时也是「对话模型 7 个调用点」里唯一的闲置项——接上就从 4 个活跃调用点变 5 个。**
 
 > 另有一处**该用常量却写了字面量**：`front/src/pages/AIChat.tsx:302` 直接写 `'/chat/agent/query/stream'`，绕过 `endpoints.agentQueryStream`。这不影响运行，但改接口时要改两处。
 
@@ -141,7 +142,7 @@
 
 | 项 | 为什么不能删 |
 |---|---|
-| `ChatModelFactory` / `EmbedModelFactory` / `VisionModelFactory` | 被 `background_init.py:61` 实例化，产物 `init_manager.chat_model` 服务 4 个后台功能（打标签 `note_service:519`、补全 `:575`、写作 `:605`、复习题 `review_service:125`）。**删了这 4 个功能全挂** |
+| `ChatModelFactory` / `EmbedModelFactory` / `VisionModelFactory` | 被 `background_init.py:61` 实例化，产物 `init_manager.chat_model` 服务 3 个后台功能（打标签、写作、复习题）。**删了这 3 个功能全挂**（内联补全已于 2026-11-06 移除，原为 4 个） |
 | `agent._create_chat_model`（`agent.py:129`） | Agent 主对话的唯一模型来源。与上面**重复但不冗余**，见 §6 |
 | `agent._NormalizedTongyi`（`agent.py:31`） | 修 Tongyi SDK 流式 `tool_calls` 的补丁。当前 `LLM_TYPE=OPENAI_COMPAT` 走不到，但切回阿里云官方接口时必须 |
 | `ChatModelFactory` 的 ALIYUN / OLLAMA 分支 | 配置可切换，删了就没退路 |

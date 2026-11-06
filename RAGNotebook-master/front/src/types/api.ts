@@ -31,8 +31,32 @@ export interface Note {
   tags: string[]
   category: string
   is_pinned: boolean
+  /** note=笔记 / plan=计划。计划与笔记共用同一张表 */
+  note_type?: string
+  /** 计划的归属日期 YYYY-MM-DD，笔记为 null */
+  plan_date?: string | null
+  /** 计划是否完成，笔记恒为 false */
+  plan_done?: boolean
+  /** 时段 "HH:MM"，笔记为 null。end 可空表示只有开始时间 */
+  plan_start?: string | null
+  plan_end?: string | null
+  /** normal / urgent */
+  plan_priority?: string
   created_at: string
   updated_at: string
+}
+
+export interface PlanListResponse {
+  plans: Note[]
+}
+
+export interface PlanPayload {
+  title: string
+  plan_date?: string
+  content?: string
+  start?: string
+  end?: string
+  priority?: 'normal' | 'urgent'
 }
 
 export interface NoteListResponse {

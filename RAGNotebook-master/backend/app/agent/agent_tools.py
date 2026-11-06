@@ -328,6 +328,132 @@ async def create_note_tool(title: str, content: str = "") -> str:
             logger.error(f"创建笔记失败: {e}")
             return f"创建笔记时出错: {str(e)}"
 
+@tool(description=(
+    "创建一条**单日计划**（待办事项）。title 是计划内容，必填；"
+    "plan_date 是这条计划归属的日期，格式 YYYY-MM-DD，留空表示今天；"
+    "content 可选，补充说明。"
+    "start / end 是时段，格式 HH:MM（如 09:00、15:30），end 可留空表示只有开始时间；"
+    "priority 只填 normal 或 urgent，用户说「急」「重要」「别忘了」时填 urgent。"
+    "⚠️ 用户只说「下午」「下班前」这类没有确切时刻的说法时，start 一律留空，"
+    "**不要自己编一个时间**。"
+    "⚠️ 分清两种意图：用户说「记一下要做 X」「明天提醒我做 X」用本工具；"
+    "用户要保存一段知识/资料时用 create_note_tool。"
+))
+async def create_plan_tool(
+    title: str,
+    plan_date: str = "",
+    content: str = "",
+    start: str = "",
+    end: str = "",
+    priority: str = "normal",
+) -> str:
+    """创建计划工具"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    cleaned = (title or "").strip()
+    if not cleaned:
+        return "参数错误: title 不能为空"
+
+    try:
+        target = _parse_date_bound(plan_date, end_of_day=False)
+    except ValueError as e:
+        return f"参数错误: {e}"
+
+    from app.schemas.models import PlanCreate
+
+    async with AsyncSessionLocal() as db:
+        try:
+            plan = await init_manager.note_service.create_plan(
+                db,
+                user_id,
+                PlanCreate(
+                    title=cleaned,
+                    plan_date=target.date() if target else None,
+                    content=content or "",
+                    start=start or None,
+                    end=end or None,
+                    priority="urgent" if (priority or "").lower() == "urgent" else "normal",
+                ),
+            )
+            when = f"{plan.plan_date}"
+            if plan.plan_start:
+                when += f" {plan.plan_start}" + (f"-{plan.plan_end}" if plan.plan_end else "")
+            flag = "（紧急）" if plan.plan_priority == "urgent" else ""
+            return f"✅ 已加入计划：{when}《{plan.title}》{flag}（未完成）"
+        except Exception as e:
+            logger.error(f"创建计划失败: {e}")
+            return f"创建计划时出错: {e}"
+
+@tool(description=(
+    "查看**计划**（待办）清单，按日期分组返回，并标注完成状态。"
+    "date_from / date_to 为 YYYY-MM-DD，留空默认「今天前 30 天 ~ 今天后 60 天」。"
+    "用户问「今天有什么安排」「这周的计划」「还有哪些没做完」时用本工具；"
+    "问笔记内容或知识时不要用（那是 search_knowledge / find_notes 的活）。"
+))
+async def list_plans_tool(date_from: str = "", date_to: str = "") -> str:
+    """查看计划清单工具"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    try:
+        start = _parse_date_bound(date_from, end_of_day=False)
+        end = _parse_date_bound(date_to, end_of_day=True)
+    except ValueError as e:
+        return f"参数错误: {e}"
+
+    async with AsyncSessionLocal() as db:
+        try:
+            plans = await init_manager.note_service.list_plans(
+                db,
+                user_id,
+                start.date() if start else None,
+                end.date() if end else None,
+            )
+        except Exception as e:
+            logger.error(f"查询计划失败: {e}")
+            return f"查询计划时出错: {e}"
+
+    if not plans:
+        return "这段时间没有计划。要新建的话直接说「记一下今天要做 X」。"
+
+    grouped: dict[str, list] = {}
+    for plan in plans:
+        grouped.setdefault(plan.plan_date or "未定日期", []).append(plan)
+
+    done = sum(1 for p in plans if p.plan_done)
+    lines = [f"共 {len(plans)} 条计划（已完成 {done} 条）"]
+    today = datetime.date.today()
+
+    for day, items in grouped.items():
+        label = day
+        try:
+            parsed = datetime.date.fromisoformat(day)
+        except ValueError:
+            pass
+        else:
+            label = f"{day} 周{'一二三四五六日'[parsed.weekday()]}"
+            if parsed == today:
+                label += "（今天）"
+
+        lines.append("")
+        lines.append(label)
+        for plan in items:
+            mark = "x" if plan.plan_done else " "
+            # 时间放标题前：模型转述成列表时自然按时间讲，不用自己再排一遍
+            when = ""
+            if plan.plan_start:
+                when = f"{plan.plan_start}"
+                if plan.plan_end:
+                    when += f"-{plan.plan_end}"
+                when += " "
+            flag = "🔴紧急 " if plan.plan_priority == "urgent" else ""
+            lines.append(f"- [{mark}] {when}{flag}{plan.title}")
+
+    return "\n".join(lines)
+
 @tool(description="获取某篇笔记的关联推荐，包括语义相似的笔记和知识库文档。参数 note_id 为笔记ID，top_k 为返回数量（默认3）。")
 async def get_related_notes_tool(note_id: str, top_k: int = 3) -> str:
     """关联笔记推荐工具"""

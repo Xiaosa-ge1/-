@@ -6,6 +6,7 @@ import {
   History,
   GraduationCap,
   Library,
+  ListTodo,
   Settings,
   User,
   Info,
@@ -21,6 +22,8 @@ const navItems = [
   { path: '/sessions', icon: History, labelKey: 'nav.sessions' },
   { path: '/review', icon: GraduationCap, labelKey: 'nav.review' },
   { path: '/knowledge', icon: Library, labelKey: 'nav.knowledge' },
+  // 计划是独立入口，不挂在笔记页里：数据同表，界面分开
+  { path: '/plan', icon: ListTodo, labelKey: 'nav.plan' },
 ]
 
 const bottomItems = [

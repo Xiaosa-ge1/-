@@ -6,6 +6,7 @@ const enUS = {
     sessions: 'Sessions',
     review: 'Daily Review',
     knowledge: 'Knowledge Base',
+    plan: 'Plans',
     profile: 'Profile',
     settings: 'Settings',
     about: 'About',

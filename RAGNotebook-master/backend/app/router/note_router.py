@@ -2,13 +2,17 @@
 笔记管理 API 路由 —— CRUD、搜索、自动标签、内联补全、写作辅助。
 """
 
-from fastapi import Depends, Query
+from datetime import date
+from typing import Literal
+
+from fastapi import Depends, File, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from fastapi.routing import APIRouter
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_init import init_manager
+from app.core.logger_handler import logger
 from app.core.rate_limit import rate_limit
 from app.core.success_response import success_response
 from app.db.db_config import get_db
@@ -19,6 +23,8 @@ from app.schemas.models import (
     NoteCreate,
     NoteListResponse,
     NoteUpdate,
+    PlanCreate,
+    PlanUpdate,
 )
 from app.utils.auth_utils import get_current_user_id
 
@@ -177,28 +183,17 @@ async def delete_category(
     return success_response(data={"deleted_count": deleted}, message=f"成功删除分类「{category}」及其 {deleted} 篇笔记")
 
 
-class AutocompleteRequest(BaseModel):
-    """内联补全请求模型"""
-    context: str
-
-
-@note_router.post("/autocomplete")
-async def autocomplete(
-    payload: AutocompleteRequest,
-    user_id: str = Depends(get_current_user_id),
-):
-    """
-    AI 内联补全。基于光标前上下文，调用本地 Ollama qwen3:0.8b 快速返回续写文本。
-    非流式，目标延迟 300-500ms。
-    """
-    result = await init_manager.note_service.autocomplete(payload.context)
-    return success_response(data=result)
-
-
 class AssistRequest(BaseModel):
-    """写作辅助请求模型"""
+    """写作辅助请求模型。
+
+    🔴 **续写（continue）已移除**（2026-11-06）：只给正文、不给标题与前文时，
+    续写结果常与用户真正想写的内容不一致，价值有限。
+    剩下两种都是「对已有文本做变换」——输入和输出的对应关系明确，不容易跑偏。
+
+    `action` 用 Literal 收口，别让任意字符串流进提示词模板。
+    """
     content: str
-    action: str = "continue"
+    action: Literal["expand", "summarize"] = "expand"
 
 
 @note_router.post("/assist/stream")
@@ -208,8 +203,7 @@ async def assist_stream(
     _: None = Depends(rate_limit(limit=10, window=60)),
 ):
     """
-    AI 写作辅助 SSE 流式输出。支持三种模式：
-    - continue：续写
+    AI 写作辅助 SSE 流式输出。两种模式：
     - expand：扩写
     - summarize：缩写
     """
@@ -221,6 +215,96 @@ async def assist_stream(
             "Connection": "keep-alive",
         }
     )
+
+
+@note_router.post("/asr/transcribe")
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+    _: None = Depends(rate_limit(limit=20, window=60)),
+):
+    """
+    语音转文字 —— 转发到托管 ASR（默认硅基流动 `XingChenAGI/XingChenGSR-V1.0`）。
+
+    前端录 16kHz 单声道 WAV 上传，返回 `{text, duration}`。
+    ⚠️ 与项目其它接口一致：业务失败走 `success_response(message=...)`，
+    不抛 HTTP 异常；前端据 `data.text` 是否为空判断。
+    """
+    from app.services.asr_service import asr_service
+
+    data = await file.read()
+    try:
+        result = await asr_service.transcribe(
+            data, file.filename or "audio.wav", file.content_type
+        )
+    except ValueError as e:
+        return success_response(message=str(e))
+    except Exception as e:
+        logger.error(f"语音转写失败: {e}")
+        return success_response(message="语音识别失败，请重试")
+
+    if not result["text"]:
+        return success_response(message="没有听清，请再说一遍", data=result)
+
+    return success_response(data=result)
+
+
+# ---------------------------------------------------------------------------
+# 计划 —— 与笔记共用 notes 表，靠 note_type='plan' 区分
+#
+# ⚠️ 必须定义在 `/{note_id}` 之前：FastAPI 按注册顺序匹配路径，
+#    否则 `GET /note/plans` 会被 `GET /note/{note_id}` 吃掉，
+#    把 "plans" 当成一个笔记 ID 去查（然后回「笔记不存在」）。
+# ---------------------------------------------------------------------------
+
+
+@note_router.get("/plans")
+async def list_plans(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    date_from: date | None = Query(None, description="起始日期，默认 今天-30 天"),
+    date_to: date | None = Query(None, description="结束日期，默认 今天+60 天"),
+):
+    """按日期区间取计划，供计划页按天分组展示。"""
+    plans = await init_manager.note_service.list_plans(db, user_id, date_from, date_to)
+    return success_response(data={"plans": [p.model_dump() for p in plans]})
+
+
+@note_router.post("/plans")
+async def create_plan(
+    payload: PlanCreate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """新建一条计划。`plan_date` 省略时按今天算。"""
+    plan = await init_manager.note_service.create_plan(db, user_id, payload)
+    return success_response(message="计划已创建", data=plan.model_dump())
+
+
+@note_router.put("/plans/{plan_id}")
+async def update_plan(
+    plan_id: str,
+    payload: PlanUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """改标题 / 挪日期 / 勾选完成。"""
+    plan = await init_manager.note_service.update_plan(db, plan_id, user_id, payload)
+    if not plan:
+        return success_response(message="计划不存在")
+    return success_response(message="计划已更新", data=plan.model_dump())
+
+
+@note_router.delete("/plans/{plan_id}")
+async def delete_plan(
+    plan_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    deleted = await init_manager.note_service.delete_plan(db, plan_id, user_id)
+    if not deleted:
+        return success_response(message="计划不存在")
+    return success_response(message="计划已删除")
 
 
 @note_router.put("/{note_id}")

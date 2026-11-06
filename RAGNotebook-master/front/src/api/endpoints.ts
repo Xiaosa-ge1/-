@@ -47,9 +47,14 @@ export const endpoints = {
   noteRelated: (id: string) => `/note/${id}/related`,
   noteDownload: (id: string) => `/note/${id}/download`,
   notePin: (id: string) => `/note/${id}/pin`,
-  noteAutocomplete: '/note/autocomplete',
   noteStats: '/note/stats',
   noteAssistStream: '/note/assist/stream',
+  noteAsrTranscribe: '/note/asr/transcribe',
+  // 计划（与笔记共用 notes 表，独立页面）
+  planList: '/note/plans',
+  planCreate: '/note/plans',
+  planUpdate: (id: string) => `/note/plans/${id}`,
+  planDelete: (id: string) => `/note/plans/${id}`,
 
   // Batch operations
   noteBatchDelete: '/note/batch/delete',

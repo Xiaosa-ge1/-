@@ -12,10 +12,12 @@ from langchain_ollama import ChatOllama
 from app.agent.agent_middleware import get_middleware
 from app.agent.agent_tools import (
     create_note_tool,
+    create_plan_tool,
     find_notes_tool,
     get_document_detail_tool,
     get_related_notes_tool,
     get_today_reviews_tool,
+    list_plans_tool,
     mark_reviewed_tool,
     search_knowledge_tool,
     set_current_user_id,
@@ -116,6 +118,9 @@ class AgentFactory:
             mark_reviewed_tool,
             create_note_tool,
             get_related_notes_tool,
+            # 计划：与笔记同表，但只在计划页/工具里出现，不进笔记列表与检索
+            create_plan_tool,
+            list_plans_tool,
         ]
 
     def _get_default_middleware(self) -> list:
