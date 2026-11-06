@@ -20,7 +20,9 @@
 
 ⚠️ 已知限制
   - 仍依赖本机 MySQL（迁 SQLite 之前绕不开）。MySQL 没起时会启动失败并给出提示。
-  - Redis 缺失不影响启动，只是缓存和 JWT 黑名单退化为无。
+  - Redis 不再要求你手动开：启动时会先探 `REDIS_PORT`，没在跑就自动拉起本机
+    `redis-server.exe`（目录可用 `REDIS_HOME` 覆盖）；找不到或起不来时仍可运行，
+    只是缓存与 JWT 黑名单降级为无。
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -89,6 +93,125 @@ def find_free_port() -> int:
 def port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+# --------------------------------------------------------------------------
+# Redis
+# --------------------------------------------------------------------------
+
+#: 已知的 Redis 安装目录，按顺序找。第一个来自 start_rag.bat 的既有约定。
+REDIS_DIR_CANDIDATES = (
+    Path(r"E:\Redis-7.4.3-Windows-x64-msys2\Redis-7.4.3-Windows-x64-msys2"),
+    Path(r"C:\Redis"),
+    Path(r"D:\Redis"),
+)
+
+
+def read_backend_env() -> dict[str, str]:
+    """读 `backend/.env` 的键值对（只为取 Redis 配置，不额外引入 dotenv 依赖）"""
+    env_path = BACKEND_DIR / ".env"
+    values: dict[str, str] = {}
+    if not env_path.is_file():
+        return values
+
+    for raw in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def find_redis_server() -> tuple[Path, Path | None] | None:
+    """找 `redis-server.exe`，返回 (可执行文件, 配置文件或 None)"""
+    dirs: list[Path] = []
+    for env_key in ("REDIS_HOME", "REDIS_DIR"):
+        raw = os.getenv(env_key)
+        if raw:
+            dirs.append(Path(raw))
+    dirs.extend(REDIS_DIR_CANDIDATES)
+
+    for directory in dirs:
+        exe = directory / "redis-server.exe"
+        if exe.is_file():
+            conf = directory / "redis.conf"
+            return exe, (conf if conf.is_file() else None)
+
+    found = shutil.which("redis-server")
+    return (Path(found), None) if found else None
+
+
+def ensure_redis() -> str:
+    """确保本机 Redis 在跑。
+
+    :return: "running" 本来就在 / "started" 本次拉起 / "skipped" 非本机 / "failed" 起不来
+
+    🔴 为什么让启动器来起：双击快捷方式时没人会记得先开 Redis，而缺了它
+       每个请求都会打一条「黑名单检查失败」告警（鉴权降级、不报错），
+       看起来像后端坏了。拉起它只是省一步手动操作，**不是新增硬依赖** ——
+       找不到或起不来时照常启动后端。
+    """
+    env = read_backend_env()
+    host = env.get("REDIS_HOST", "localhost")
+    try:
+        port = int(env.get("REDIS_PORT", "6379"))
+    except ValueError:
+        logger.warning("backend/.env 的 REDIS_PORT 不是数字，跳过 Redis 自启")
+        return "skipped"
+
+    if host not in ("localhost", "127.0.0.1", "::1"):
+        logger.info("Redis 指向 %s（非本机），不自动启动", host)
+        return "skipped"
+
+    if port_in_use(port):
+        logger.info("Redis 已在运行（端口 %s）", port)
+        return "running"
+
+    found = find_redis_server()
+    if found is None:
+        logger.warning(
+            "Redis 未运行，也没找到 redis-server.exe —— 缓存与 JWT 黑名单将降级。"
+            "可用 REDIS_HOME 指定安装目录。"
+        )
+        return "failed"
+
+    exe, conf = found
+    # 🔴 msys2 版 redis-server 不认 Windows 绝对路径：传 `E:\...\redis.conf`
+    # 会被拼成 `<根>/E:/.../redis.conf` 并报 can't open config file。
+    # 必须 cwd 到它自己的目录、只给文件名 —— start_rag.bat 也是这么做的。
+    cmd = [str(exe)] + ([conf.name] if conf else [])
+    # DETACHED_PROCESS：Redis 不挂在启动器的控制台/进程组下，
+    # 这样关掉应用不会把它一起带走（它是常驻服务，下次启动直接复用）。
+    if sys.platform == "win32":
+        creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        creationflags = 0
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        # 子进程留着自己的句柄，父进程这边 close 掉即可
+        with open(LOG_DIR / "redis.log", "ab") as log_file:
+            subprocess.Popen(
+                cmd,
+                cwd=str(exe.parent),
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=creationflags,
+            )
+    except OSError as exc:
+        logger.warning("启动 Redis 失败：%s", exc)
+        return "failed"
+
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        if port_in_use(port):
+            logger.info("Redis 已启动：%s（端口 %s）", exe.parent, port)
+            return "started"
+        time.sleep(0.2)
+
+    logger.warning("Redis 启动后 10 秒内端口 %s 仍未就绪，继续启动后端（黑名单降级）", port)
+    return "failed"
 
 
 # --------------------------------------------------------------------------
@@ -255,6 +378,9 @@ def main() -> int:
             "  （开发期改前端请直接用 start_rag.bat 起 vite dev server）"
         )
         return 2
+
+    # 先把 Redis 备好：缺了不会阻断启动，但每个请求都会刷一条降级告警
+    ensure_redis()
 
     port = args.port or find_free_port()
     if port_in_use(port):
