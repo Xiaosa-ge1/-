@@ -74,6 +74,46 @@ async def _migrate_columns(conn):
     await conn.run_sync(_check)
 
 
+async def _migrate_review_unique(conn):
+    """给 `review_records.note_id` 补唯一索引，并先合并已有重复。
+
+    🔴 2026-11-05：此前只有外键、没有唯一约束。一旦补建逻辑被重复触发
+    （启动补建 + 手动补建并发），同一篇笔记就会出现多条记录，
+    而 `review_service.mark_reviewed` 用的是 `scalar_one_or_none()` ——
+    遇到多条直接抛 `MultipleResultsFound`，标记功能当场报错。
+
+    幂等：索引存在即跳过；建索引前按「review_count 最大 → 创建时间最早」保留一条。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "review_records" not in inspector.get_table_names():
+            return
+        index_names = {idx["name"] for idx in inspector.get_indexes("review_records")}
+        if "uq_review_note" in index_names:
+            return
+
+        dups = sync_conn.execute(text(
+            "SELECT note_id FROM review_records GROUP BY note_id HAVING COUNT(*) > 1"
+        )).fetchall()
+
+        for (note_id,) in dups:
+            keep = sync_conn.execute(text(
+                "SELECT id FROM review_records WHERE note_id = :nid "
+                "ORDER BY review_count DESC, created_at ASC LIMIT 1"
+            ), {"nid": note_id}).scalar()
+            sync_conn.execute(text(
+                "DELETE FROM review_records WHERE note_id = :nid AND id <> :keep"
+            ), {"nid": note_id, "keep": keep})
+            logger.warning(f"[migrate] 合并重复回顾记录 note_id={note_id}，保留 {keep}")
+
+        sync_conn.execute(text(
+            "CREATE UNIQUE INDEX uq_review_note ON review_records (note_id)"
+        ))
+        logger.info("[migrate] 已创建唯一索引 uq_review_note(review_records.note_id)")
+
+    await conn.run_sync(_check)
+
+
 # 初始化数据库，创建所有表
 async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
@@ -84,6 +124,7 @@ async def init_db():
         # await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_columns(conn)
+        await _migrate_review_unique(conn)
 
 # 依赖项
 async def get_db():

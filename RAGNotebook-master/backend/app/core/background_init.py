@@ -44,10 +44,13 @@ class _BackgroundInitManager:
             # 1. AI 模型（调用 factory 中的工厂类）
             await self._init_models()
 
-            # 2. ChromaDB（NoteService，依赖 embed_model）
+            # 2. 补齐历史笔记缺失的回顾记录（只依赖 DB，尽早做）
+            await self._ensure_review_records()
+
+            # 3. ChromaDB（NoteService，依赖 embed_model）
             await self._init_note_service()
 
-            # 3. 重排序模型（引入 torch、sentence_transformers 等重型框架）
+            # 4. 重排序模型（引入 torch、sentence_transformers 等重型框架）
             await self._init_reranker()
 
             elapsed = time.time() - self._start_time
@@ -89,12 +92,46 @@ class _BackgroundInitManager:
         logger.info("✅ NoteService（ChromaDB）初始化完成")
         self.note_service_ready.set()
 
-    async def _init_reranker(self):
-        """检查并初始化重排序模型（触发 torch 等重型框架加载）"""
-        from app.rag.reorder_service import ReorderService, check_and_download_reranker_model
+    async def _ensure_review_records(self):
+        """
+        启动时静默补齐缺失的回顾记录（幂等）。
 
-        await asyncio.to_thread(check_and_download_reranker_model)
-        logger.info("✅ 重排序模型检查完成")
+        🔴 2026-11-05：历史笔记（批量导入 / 打标签失败 / 用户创建时自选分类）
+        从来没有 `review_records`，导致「今日回顾」长期只有两三条。
+        这里只补缺口，已有记录一律不动；失败只记日志，**不阻断启动**。
+        """
+        from app.db.db_config import AsyncSessionLocal
+        from app.services.review_service import review_service
+
+        try:
+            async with AsyncSessionLocal() as db:
+                result = await review_service.backfill_all_users(db)
+            if result["created"]:
+                logger.info(
+                    f"✅ 回顾记录补建完成：扫描 {result['users']} 个用户，"
+                    f"新增 {result['created']} 条"
+                )
+            else:
+                logger.info("✅ 回顾记录无缺口，无需补建")
+        except Exception as e:
+            logger.error(f"回顾记录补建失败（不影响启动）: {e}")
+
+    async def _init_reranker(self):
+        """检查并初始化重排序服务。
+
+        🔴 `RERANK_PROVIDER` 不是 `local` 时**跳过本地模型检查**：
+        那条路径会 import `modelscope`（几百 MB），而 API 模式根本用不到它。
+        只切调用、不切导入，等于省不掉内存。
+        """
+        from app.rag.reorder_service import ReorderService
+
+        if ReorderService.provider_from_env() == "local":
+            from app.rag.reorder_service import check_and_download_reranker_model
+
+            await asyncio.to_thread(check_and_download_reranker_model)
+            logger.info("✅ 重排序模型检查完成")
+        else:
+            logger.info("✅ 重排未使用本地模型，跳过模型检查与 torch 导入")
 
         self.reorder_service = ReorderService()
         logger.info("✅ ReorderService 初始化完成")

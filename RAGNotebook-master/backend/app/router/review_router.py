@@ -29,6 +29,25 @@ async def get_today_reviews(
     })
 
 
+@review_router.post("/backfill")
+async def backfill_reviews(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    补建缺失的回顾记录（幂等，可重复调用）。
+
+    历史笔记（批量导入、旧版本创建、或打标签失败的那些）从来就没有
+    `review_records`，因此永远不会进入复习队列。这个接口按「创建时间 + 1 天」
+    补建，已逾期的分散到未来 7 天，不会一次性涌出几十篇。
+    """
+    result = await review_service.ensure_review_records(db, user_id)
+    return success_response(
+        message=f"补建完成，新增 {result['created']} 条回顾记录",
+        data=result,
+    )
+
+
 @review_router.post("/done/{note_id}")
 async def mark_reviewed(
     note_id: str,
@@ -37,11 +56,13 @@ async def mark_reviewed(
 ):
     """
     标记笔记已回顾。更新 review_count 并根据艾宾浩斯算法计算下次回顾时间。
+
+    成功与失败都返回 200，但 `data.success` 明确区分 —— 前端据此决定
+    是否提示用户。此前失败时 data 为 None，前端 `.catch()` 又吞掉异常，
+    结果标记失败也显示「已完成」，下次进来还是同一批（2026-11-05 修）。
     """
     result = await review_service.mark_reviewed(db, note_id, user_id)
-    if result["success"]:
-        return success_response(message=result["message"], data=result)
-    return success_response(message=result["message"])
+    return success_response(message=result["message"], data=result)
 
 
 @review_router.get("/question/{note_id}")

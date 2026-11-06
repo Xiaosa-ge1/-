@@ -2,6 +2,7 @@
 回顾服务层 —— 艾宾浩斯间隔重复算法 + 回顾问题生成。
 """
 import json
+import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
@@ -66,21 +67,101 @@ class ReviewService:
 
         return reviews
 
+    async def ensure_review_records(self, db: AsyncSession, user_id: str) -> dict:
+        """
+        为**缺少回顾记录**的笔记补建记录（幂等，可重复执行）。
+
+        🔴 为什么需要它（2026-11-05 实测）：
+        此前回顾记录只在 `create_note` 的后台任务里创建，而那个任务有两个漏洞——
+        标签生成失败、或用户创建时自己选了分类，都会让回顾记录根本不建。
+        结果 52 篇笔记只有 2 条 `review_records`，历史批量导入的 49 篇
+        永远不会进入复习。「今日回顾」不是坏了，是数据从来没有建全。
+
+        补建策略（避免一次性涌出几十篇）：
+        - 基准是**笔记创建时间 + 1 天**，符合艾宾浩斯第一轮；
+        - 若该日期已经过去，则把逾期笔记**按序号分散到未来 7 天**，
+          每天最多约 `ceil(缺失数 / 7)` 篇，让队列一周内消化完；
+        - `review_count` 一律置 0 —— 用户确实没复习过，不假装已经复习了几轮。
+
+        :return: {"created": n, "skipped": m}  —— 补建数 / 已有记录跳过数
+        """
+        from sqlalchemy import func as sa_func
+
+        # LEFT JOIN 找缺口。排除空正文的笔记：没有内容可回顾。
+        rows = (await db.execute(
+            select(Note.id, Note.created_at)
+            .outerjoin(ReviewRecord, ReviewRecord.note_id == Note.id)
+            .where(
+                Note.user_id == user_id,
+                ReviewRecord.id.is_(None),
+                Note.content.isnot(None),
+                sa_func.trim(Note.content) != "",
+            )
+            .order_by(Note.created_at.asc())
+        )).all()
+
+        if not rows:
+            return {"created": 0, "skipped": 0}
+
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        created = 0
+        for index, (note_id, note_created_at) in enumerate(rows):
+            base = note_created_at or today
+            first_due = base + timedelta(days=INTERVALS[0])
+
+            if first_due <= today:
+                # 已逾期：分散到未来 7 天，避免几十篇同时到期
+                next_at = today + timedelta(days=index % 7)
+            else:
+                next_at = first_due
+
+            db.add(ReviewRecord(
+                id=str(uuid.uuid4()),
+                note_id=note_id,
+                user_id=user_id,
+                next_review_at=next_at,
+                interval_days=INTERVALS[0],
+                review_count=0,
+            ))
+            created += 1
+
+        await db.commit()
+        logger.info(f"【回顾补建】user_id={user_id} 新增 {created} 条，逾期分散到今天起 7 天内")
+        return {"created": created, "skipped": 0}
+
+    async def backfill_all_users(self, db: AsyncSession) -> dict:
+        """启动时调用：为所有「有笔记但缺回顾记录」的用户补建。"""
+        from sqlalchemy import select as sa_select
+
+        user_ids = (await db.execute(sa_select(Note.user_id).distinct())).scalars().all()
+        total_created = 0
+        for uid in user_ids:
+            result = await self.ensure_review_records(db, uid)
+            total_created += result["created"]
+        return {"users": len(user_ids), "created": total_created}
+
     async def mark_reviewed(self, db: AsyncSession, note_id: str, user_id: str) -> dict:
         """
         标记笔记已回顾，更新 review_count 和 next_review_at。
         返回最新的间隔信息。
         """
-        # 查询当前记录
-        stmt = select(ReviewRecord).where(
-            ReviewRecord.note_id == note_id,
-            ReviewRecord.user_id == user_id,
+        # 查记录时一并取标题：工具回执要能说清「标的是哪一篇」，
+        # 而不是只报「第 3 次回顾」让用户自己猜
+        stmt = (
+            select(ReviewRecord, Note.title)
+            .join(Note, ReviewRecord.note_id == Note.id)
+            .where(
+                ReviewRecord.note_id == note_id,
+                ReviewRecord.user_id == user_id,
+            )
         )
         result = await db.execute(stmt)
-        record = result.scalar_one_or_none()
+        row = result.first()
 
-        if not record:
+        if not row:
             return {"success": False, "message": "回顾记录不存在"}
+
+        record, note_title = row
 
         now = datetime.now()
         new_count = record.review_count + 1
@@ -105,6 +186,7 @@ class ReviewService:
         return {
             "success": True,
             "message": "已标记回顾",
+            "title": note_title,
             "review_count": new_count,
             "interval_days": next_interval,
             "next_review_at": str(next_at),
