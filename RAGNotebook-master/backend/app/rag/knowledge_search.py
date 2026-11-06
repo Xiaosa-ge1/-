@@ -576,11 +576,13 @@ def _rerank_text(item: dict) -> str:
 
 
 def _predict_rerank_scores(model, pairs: list[tuple[str, str]]) -> list[float]:
-    """同步打分（由 asyncio.to_thread 调用，避免阻塞事件循环）"""
-    import torch
+    """同步打分（由 asyncio.to_thread 调用，避免阻塞事件循环）。
 
-    with torch.no_grad():
-        return [float(score) for score in model.predict(pairs, batch_size=1)]
+    🔴 **不要在这里 import torch**：`RERANK_PROVIDER=api` 时 torch 可能已被卸载
+    （那正是换后端省 2.6G 内存的目的），`torch.no_grad()` 会让整条重排永远 ImportError。
+    本地 `CrossEncoder.predict` 内部自带 no_grad，无需外层包装。
+    """
+    return [float(score) for score in model.predict(pairs, batch_size=1)]
 
 
 async def _rerank_items(query: str, items: list[dict]) -> list[dict]:
@@ -593,6 +595,11 @@ async def _rerank_items(query: str, items: list[dict]) -> list[dict]:
     service = getattr(init_manager, "reorder_service", None)
     if service is None:
         logger.warning("【统一检索】reranker 未就绪，跳过重排（保持向量顺序）")
+        return items
+
+    # `RERANK_PROVIDER=off` 时直接跳过：不要走 `service.model` 抛异常那条路，
+    # 否则每次检索都会刷一条 error 日志
+    if not getattr(service, "enabled", True):
         return items
 
     try:

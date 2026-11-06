@@ -93,18 +93,71 @@ def check_and_download_reranker_model() -> None:
 
 
 class ReorderService:
-    """文档重排序服务"""
+    """文档重排序服务，支持三种后端（`RERANK_PROVIDER`）：
+
+    | 值 | 行为 | 常驻内存 |
+    |---|---|---|
+    | `local`（默认） | 本地 CrossEncoder 加载 `bge-reranker-v2-m3` | 约 2.6G |
+    | `api` | 硅基流动 `/v1/rerank`，**同一个模型** | 约 0 |
+    | `off` | 不重排，检索直接返回向量顺序 | 0 |
+
+    🔴 **`local` 之外一律不 import torch**。这是换后端能省内存的关键：
+    只把调用切到 API、却仍在模块里 import torch，等于省不掉那 500MB。
+
+    🔴 **换后端不需要重标拒答阈值**：重排分数在
+    `knowledge_search._rerank_items` 里只用于排序，不做绝对过滤；
+    拒答用的是向量距离 `RELEVANCE_DISTANCE_CEILING`。
+    """
 
     def __init__(self):
-        import torch
-
-        self.LOCAL_MODEL_PATH = resolve_model_path()
-        self.MODELSCOPE_MODEL_NAME = "BAAI/bge-reranker-v2-m3"
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        provider = self.provider_from_env()
+        self._provider = provider
         self._model = None
+        self.MODELSCOPE_MODEL_NAME = "BAAI/bge-reranker-v2-m3"
+        self.LOCAL_MODEL_PATH = None
+        self.device = "cpu"
+
+        if provider == "local":
+            import torch
+
+            self.LOCAL_MODEL_PATH = resolve_model_path()
+            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            logger.info(f"【重排】后端=local，设备={self.device}，模型将在首次检索时加载")
+        else:
+            logger.info(
+                f"【重排】后端={provider}，不加载本地模型（省约 2.6G 内存）"
+            )
+
+    @staticmethod
+    def provider_from_env() -> str:
+        """读取 `RERANK_PROVIDER`，非法值退回 `local`（保持旧行为，不让配置错误静默关掉重排）。"""
+        value = os.getenv("RERANK_PROVIDER", "local").strip().lower()
+        return value if value in ("local", "api", "off") else "local"
+
+    @property
+    def enabled(self) -> bool:
+        return self._provider != "off"
 
     async def _get_model(self):
-        """懒加载模型实例"""
+        """获取打分器实例（懒加载）。
+
+        - `api`：返回 `HostedReranker`（有 `predict`，无 torch）
+        - `local`：返回 `CrossEncoder`
+        - `off`：抛异常，由调用方降级（正常路径会先看 `enabled`，不会走到这）
+        """
+        if self._provider == "api":
+            if self._model is None:
+                from app.rag.rerank_api import HostedReranker
+
+                self._model = HostedReranker()
+                logger.info(
+                    f"✅ 重排走 API：{self._model.protocol} / {self._model.model}"
+                )
+            return self._model
+
+        if self._provider == "off":
+            raise RuntimeError("RERANK_PROVIDER=off，重排已禁用")
+
         from sentence_transformers import CrossEncoder
 
         if self._model is None:
@@ -154,10 +207,11 @@ class ReorderService:
 
             # 使用模型进行批量预测（batch_size=1避免padding令牌报错）
             model = await self.model
-            # 禁用梯度计算，提高推理性能
-            import torch
-            with torch.no_grad():
-                scores = model.predict(pairs, batch_size=1)
+            # 🔴 不在这里包 `torch.no_grad()`：
+            # ① 本地 CrossEncoder.predict 内部已自带 no_grad；
+            # ② API 版重排（RERANK_PROVIDER=api）下 torch 可能根本没装，
+            #    包一层会直接 ImportError，把整条重排降级成「永远失败」。
+            scores = model.predict(pairs, batch_size=1)
 
             # 构建结果列表
             scored_documents = []
