@@ -301,8 +301,9 @@ async def regenerate_tags(
     if not note:
         return success_response(message="笔记不存在")
 
-    import asyncio
-    asyncio.create_task(init_manager.note_service._auto_tag_and_review(note_id, user_id, note.content))
+    # 只重跑打标签；回顾记录由 `_ensure_review_record` 独立维护，
+    # 不该因为这个按钮被重复创建（2026-11-05 拆分）
+    init_manager.note_service.spawn_auto_tag(note_id, user_id, note.content)
     return success_response(message="标签生成任务已提交")
 
 

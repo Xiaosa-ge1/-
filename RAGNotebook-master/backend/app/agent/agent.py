@@ -12,8 +12,8 @@ from langchain_ollama import ChatOllama
 from app.agent.agent_middleware import get_middleware
 from app.agent.agent_tools import (
     create_note_tool,
+    find_notes_tool,
     get_document_detail_tool,
-    get_note_stats_tool,
     get_related_notes_tool,
     get_today_reviews_tool,
     mark_reviewed_tool,
@@ -110,7 +110,8 @@ class AgentFactory:
             search_knowledge_tool,
             # 两级检索的第二级：片段不够时按 source_id 取全文
             get_document_detail_tool,
-            get_note_stats_tool,
+            # 精确查询：数量/时间范围/标题关键词/分类归属。取代只给统计的 get_note_stats_tool
+            find_notes_tool,
             get_today_reviews_tool,
             mark_reviewed_tool,
             create_note_tool,

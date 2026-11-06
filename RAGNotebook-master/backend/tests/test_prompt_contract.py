@@ -61,3 +61,33 @@ def test_prompt_requires_asking_before_creating_note_on_miss():
     """确实没有资料时可以帮用户新建笔记，但必须先征得同意，不能擅自写库"""
     prompt = load_prompt("main_prompt")
     assert "先询问" in prompt or "征得同意" in prompt
+
+
+# ---------- 渲染格式契约（2026-11-05 补） ----------
+
+def test_prompt_freezes_output_format_rules():
+    """前端按 CommonMark + GFM 渲染，格式写错会整段塌成一行。
+
+    实测（2026-11-05 截图）：模型输出 `工作类：\\n9. xxx`，
+    而 CommonMark 只允许 **start == 1** 的有序列表打断段落，于是 9~13 项
+    被一起吞进同一个 <p>，渲染出来挤成一行；同一次会话的另一条回答改用了
+    表格，而渲染器当时没挂 remark-gfm，整块退化成带竖线的纯文本。
+
+    修法双管齐下：前端补 remark-gfm + rehype-sanitize，提示词补「输出格式」
+    小节。这条测试锁住提示词这一半，防止以后被当成废话删掉。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "输出格式" in prompt
+    assert "空一行" in prompt          # 列表与上文之间必须留空行
+    assert "从 1 编到底" in prompt      # 有序列表不能中途换起始数字
+    assert "不要用表格" in prompt       # 清单类输出禁止表格
+
+
+def test_prompt_hides_source_id_from_answer_body():
+    """source_id 是给 get_document_detail_tool 用的内部句柄，不该出现在正文里。
+
+    来源卡片由服务端从**工具消息**解析，与正文无关，所以隐藏它零副作用。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "不要出现在回答正文里" in prompt
+

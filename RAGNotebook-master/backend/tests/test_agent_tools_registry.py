@@ -16,7 +16,7 @@ def test_required_tools_registered():
         "what_time_is_now",
         "search_knowledge_tool",
         "get_document_detail_tool",
-        "get_note_stats_tool",
+        "find_notes_tool",
         "get_today_reviews_tool",
         "mark_reviewed_tool",
         "create_note_tool",

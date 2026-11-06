@@ -44,7 +44,7 @@ def test_created_note_ids_ignores_other_tools():
     """别的工具输出里出现 `- ID:` 也不该被误当成新建笔记"""
     other = "📝 笔记《X》\n- ID: not-a-created-note"
     rec = _record(
-        [{"name": "get_note_stats_tool", "args": {}, "id": "c1"}],
+        [{"name": "find_notes_tool", "args": {}, "id": "c1"}],
         {"c1": other},
     )
     assert created_note_ids(rec) == []

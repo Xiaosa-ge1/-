@@ -84,27 +84,181 @@ async def get_document_detail_tool(source_id: str) -> str:
     return content
 
 
-@tool(description="获取用户的笔记统计信息，包括笔记总数、各分类（工作/学习/生活/项目）的笔记数量。")
-async def get_note_stats_tool() -> str:
-    """笔记统计工具"""
+CATEGORY_LABELS = {"work": "工作", "study": "学习", "life": "生活", "project": "项目"}
+CATEGORY_ORDER = ["work", "study", "life", "project"]
+
+
+def _fmt_dist(dist: dict) -> str:
+    """把 {category: count} 渲染成「工作 9 / 学习 14 / 生活 2 / 项目 0」。"""
+    parts = [
+        f"{CATEGORY_LABELS[key]} {dist.get(key, 0)}" for key in CATEGORY_ORDER
+    ]
+    if dist.get("uncategorized"):
+        parts.append(f"未分类 {dist['uncategorized']}")
+    return " / ".join(parts)
+
+
+def _distribution_lines(
+    total: int,
+    title_hits: int | None,
+    distribution: dict,
+    title_distribution: dict | None,
+) -> list[str]:
+    """
+    渲染分类分布，**两套口径必须分两行、各自带基数**。
+
+    🔴 2026-11-05 实测的失败模式：
+    此前只输出一行「分类分布：学习 14 / 工作 9 / 生活 2」（并集 25 条口径），
+    紧跟在「标题命中 13 条」的表头后面，模型把并集里的 work=9 贴到了学习类上，
+    写出「学习类（9 篇）」却只列了 8 条，末尾又自我纠正成 8 —— 同一条回答自相矛盾。
+    分开两行并写明「全部 N 条」「仅标题命中 M 条」后，模型输出恢复正确。
+    """
+    if title_hits is None:
+        return ["分类分布：" + _fmt_dist(distribution)]
+
+    return [
+        f"分类分布（全部 {total} 条）：{_fmt_dist(distribution)}",
+        f"分类分布（仅标题命中 {title_hits} 条）：{_fmt_dist(title_distribution or {})}",
+    ]
+
+
+# `since`/`until` 接受的日期写法，按「带时间 → 不带时间」的顺序匹配
+_DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d")
+# 模型常把「不填」写成这些字面量，一律当空处理
+_EMPTY_TOKENS = {"", "none", "null", "无", "不限", "全部"}
+
+
+def _parse_date_bound(value: str, *, end_of_day: bool) -> datetime.datetime | None:
+    """
+    把模型给的日期字符串解析成 datetime
+
+    ⚠️ 解析失败**必须抛错**，不能静默当成「不限」——静默忽略过滤条件正是
+    「问上周却返回全库」那类错误答案的成因。
+    """
+    text = (value or "").strip()
+    if text.lower() in _EMPTY_TOKENS:
+        return None
+
+    for fmt in _DATE_FORMATS:
+        try:
+            parsed = datetime.datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+        # 只给到日期的上界，按「含当天」处理；否则 11-01 会排除掉当天的笔记
+        if end_of_day and fmt == "%Y-%m-%d":
+            parsed = parsed.replace(hour=23, minute=59, second=59)
+        return parsed
+
+    raise ValueError(f"日期格式无法识别：{value}，请用 YYYY-MM-DD")
+
+
+@tool(description=(
+    "按条件精确查询笔记，返回「符合条件的总条数、分类分布、明细列表」。"
+    "用户问「有几篇」「上周/这个月写了什么」「标题里带某词的有哪些」「某分类下有哪些笔记」时"
+    "必须用本工具，**不要用 search_knowledge_tool** —— 后者是语义相似度检索，只保证相关、不保证找全。"
+    "参数：keyword 关键词（同时匹配标题与正文，按字面包含）；"
+    "since/until 创建时间范围，格式 YYYY-MM-DD，含端点；"
+    "category 分类，取值 work/study/life/project；limit 明细条数上限（默认20，不影响总条数）。"
+    "返回值里「标题命中」是标题含该词的条数，「正文命中」是正文含该词的条数："
+    "问「标题里带某词」看前者，问「提到某词」看后者。"
+))
+async def find_notes_tool(
+    keyword: str = "",
+    since: str = "",
+    until: str = "",
+    category: str = "",
+    limit: int = 20,
+) -> str:
+    """
+    精确查询工具：走 SQL，保证「不漏」
+
+    与 `search_knowledge_tool` 是两条互补的路：
+      - `search_knowledge_tool`：语义召回 top-k，回答「哪几条最像」
+      - `find_notes_tool`：条件筛选全量，回答「符合条件的有几条」
+
+    🔴 返回格式刻意用 `1.` 而不是 `[1]`：
+    `parse_sources_from_text` 的正则是 `^\\[(\\d+)\\] 笔记《…》(source_id: …)`，
+    用 `[1]` 会让清单被当成「引用来源」进账本 —— 计数问题会凭空多出一批
+    没有 snippet 的来源，裁判只能判「不支持」，污染引用支持率。
+    """
     user_id = get_current_user_id_from_context()
     if not user_id:
         return "错误: 无法确定用户身份"
+
+    try:
+        since_dt = _parse_date_bound(since, end_of_day=False)
+        until_dt = _parse_date_bound(until, end_of_day=True)
+    except ValueError as e:
+        return f"参数错误: {e}"
+
+    if since_dt and until_dt and since_dt > until_dt:
+        return f"参数错误: since({since}) 晚于 until({until})，请检查时间范围"
+
+    category = (category or "").strip().lower()
+    if category and category not in CATEGORY_LABELS:
+        return f"参数错误: category 只能是 {'/'.join(CATEGORY_ORDER)}，收到「{category}」"
+
+    keyword = (keyword or "").strip()
+    limit = max(1, min(int(limit or 20), 50))
+
+    # 后台初始化尚未完成时 note_service 为 None，直接调用会抛
+    # `'NoneType' object has no attribute 'find_notes'`，对模型和用户都不可读
+    note_service = init_manager.note_service
+    if note_service is None:
+        return "笔记服务正在初始化，请稍后重试"
+
     async with AsyncSessionLocal() as db:
         try:
-            stats = await init_manager.note_service.get_category_stats(db, user_id)
-            lines = ["📊 笔记统计\n"]
-            lines.append(f"总笔记数: {stats['total']}\n")
-            lines.append("各分类:")
-            for cat in stats['categories']:
-                emoji = {'work': '💼', 'study': '📖', 'life': '🏠', 'project': '🚀'}.get(cat['category'], '📄')
-                lines.append(f"  {emoji} {cat['category']}: {cat['count']} 篇")
-            if stats['uncategorized'] > 0:
-                lines.append(f"  📄 未分类: {stats['uncategorized']} 篇")
-            return "\n".join(lines)
+            result = await note_service.find_notes(
+                db,
+                user_id,
+                keyword=keyword or None,
+                since=since_dt,
+                until=until_dt,
+                category=category or None,
+                limit=limit,
+            )
         except Exception as e:
-            logger.error(f"获取笔记统计失败: {e}")
-            return f"获取笔记统计时出错: {str(e)}"
+            logger.error(f"精确查询笔记失败: {e}")
+            return f"查询笔记时出错: {str(e)}"
+
+    total = result["total"]
+    if keyword:
+        # 「共 N 条」是标题∪正文，必须和「标题命中」写在同一行，
+        # 否则模型容易把并集当成标题命中数（实测过：13 条标题命中被读成 25 条）
+        header = (
+            f"共 {total} 条（标题命中「{keyword}」{result['title_hits']} 条 / "
+            f"正文命中 {result['content_hits']} 条，共=两者并集）"
+        )
+    else:
+        header = f"共 {total} 条"
+    lines = [header]
+    lines.extend(
+        _distribution_lines(
+            total,
+            result["title_hits"],
+            result["distribution"],
+            result.get("title_distribution"),
+        )
+    )
+
+    if total == 0:
+        lines.append("（没有符合条件的笔记）")
+        return "\n".join(lines)
+
+    rows = result["rows"]
+    suffix = "，已截断" if result["truncated"] else ""
+    order_desc = "标题命中优先，同组按创建时间倒序" if keyword else "按创建时间倒序"
+    lines.append(f"明细（{order_desc}，显示 {len(rows)} 条{suffix}）")
+    for index, row in enumerate(rows, 1):
+        created = row["created_at"].strftime("%Y-%m-%d") if row["created_at"] else "未知日期"
+        label = CATEGORY_LABELS.get(row["category"], "未分类")
+        lines.append(
+            f"{index}. 《{row['title']}》  {created}  [{label}]  source_id: note:{row['id']}"
+        )
+
+    return "\n".join(lines)
+
 
 @tool(description="获取今日待回顾的笔记列表。返回每篇笔记的标题、内容预览和回顾次数，帮助用户进行间隔重复复习。")
 async def get_today_reviews_tool() -> str:
@@ -120,6 +274,10 @@ async def get_today_reviews_tool() -> str:
             lines = [f"📅 今日待回顾笔记（共 {len(reviews)} 篇）\n"]
             for i, rv in enumerate(reviews, 1):
                 lines.append(f"{i}. **{rv['title']}**")
+                # 🔴 note_id 必须给：`mark_reviewed_tool` 要的就是它。
+                # 2026-11-05 之前这里只有标题和预览，模型拿不到 ID，
+                # 「回顾完成后标记」这条指令根本无法执行 —— 闭环是断的。
+                lines.append(f"   note_id: {rv['note_id']}")
                 lines.append(f"   回顾次数: 第 {rv['review_count'] + 1} 次")
                 lines.append(f"   内容预览: {rv['content_preview'][:100]}...\n")
             return "\n".join(lines)
@@ -137,7 +295,13 @@ async def mark_reviewed_tool(note_id: str) -> str:
         try:
             result = await review_service.mark_reviewed(db, note_id, user_id)
             if result["success"]:
-                return f"✅ 已标记回顾完成！第 {result['review_count']} 次回顾，下次回顾间隔 {result['interval_days']} 天。"
+                title = result.get("title") or "该笔记"
+                return (
+                    f"✅ 已标记《{title}》回顾完成。"
+                    f"这是第 {result['review_count']} 次回顾，"
+                    f"下次间隔 {result['interval_days']} 天"
+                    f"（{str(result['next_review_at'])[:10]} 再复习）。"
+                )
             else:
                 return f"标记失败: {result['message']}"
         except Exception as e:

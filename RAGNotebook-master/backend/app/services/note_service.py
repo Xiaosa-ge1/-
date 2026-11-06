@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
@@ -50,6 +50,21 @@ NOTE_EMBED_TITLE = os.getenv("NOTE_EMBED_TITLE", "true").lower() == "true"
 
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
+
+# 后台任务强引用集合。
+# 🔴 `asyncio.create_task` 的返回值如果不保存，事件循环只持弱引用，
+# 任务可能在执行途中被 GC 掉（Python 官方文档明确警告）。
+# 这里持有引用，任务完成后自动丢弃，不累积。
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> asyncio.Task:
+    """启动后台任务并持有强引用，避免任务被 GC 中断。"""
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
 
 
 def _get_next_interval(review_count: int) -> int:
@@ -232,10 +247,18 @@ class NoteService:
         except Exception as e:
             logger.error(f"笔记向量化失败 note_id={note_id}: {e}")
 
-        # 若用户已提供 tags/category，跳过自动标签生成
+        # 🔴 打标签与排复习是两件无关的事，必须分别调起（2026-11-05）。
+        # 此前两者捆在 `_auto_tag_and_review` 一个任务里，且还有一道
+        # `if not user_provided_meta` 的闸门 —— 结果是：
+        #   ① 打标签失败（如 prompt 文件权限错误）→ 回顾记录也不建；
+        #   ② 用户创建时自己选了分类 → 整个任务跳过 → 同样不建。
+        # 实测 52 篇笔记只有 2 条 review_records，就是这么来的。
         user_provided_meta = payload.tags is not None or payload.category is not None
         if not user_provided_meta:
-            asyncio.create_task(self._auto_tag_and_review(note_id, user_id, payload.content))
+            _spawn(self._auto_tag(note_id, user_id, payload.content))
+        # 回顾记录无条件补建（只要正文非空），不看标签是否生成
+        if (payload.content or "").strip():
+            _spawn(self._ensure_review_record(note_id, user_id, note.created_at))
 
         return self._doc_to_response(note)
 
@@ -366,6 +389,128 @@ class NoteService:
             note_list = [n for n in note_list if n.tags and tag in n.tags]
 
         return note_list, total
+
+    async def find_notes(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        keyword: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        category: str | None = None,
+        limit: int = 20,
+    ) -> dict:
+        """
+        精确查询笔记：按关键词、创建时间、分类筛选，**返回完备统计**。
+
+        🔴 与 `search_notes`（语义检索）的分工，二者不可互相替代：
+
+        | | `search_notes` | `find_notes`（本方法） |
+        |---|---|---|
+        | 回答的问题 | 「哪几条最像」 | 「符合条件的有几条」 |
+        | 扫描范围 | top-k 候选 | 全量 SQL |
+        | 完备性 | **不保证**（top-k 之外看不见） | **保证**（count 来自 SQL） |
+
+        用户问「有几篇」「上周写了什么」「标题带某词的有哪些」时必须走这里。
+        语义检索既拿不到 `created_at`（Chroma 的笔记 metadata 里根本没有这个字段）。
+        也拿不到全量条数，用它只会得到一个「听起来确定、实际是抽样」的答案
+        （2026-11-05 实测：「标题带笔记的有几篇」由语义检索答成 6 条，SQL 真值 13 条）。
+
+        :param keyword: 关键词，同时匹配标题与正文（LIKE 字面包含，`%`/`_` 已转义）
+        :param since: 创建时间下界（含）
+        :param until: 创建时间上界（含）
+        :param category: 分类 work/study/life/project
+        :param limit: 明细返回条数上限（**不影响统计数**）
+        :return: {total, title_hits, content_hits, distribution,
+                  title_distribution, rows, truncated}
+                 `title_hits` / `content_hits` / `title_distribution` 仅在传 keyword
+                 时有值，否则为 None。
+                 ⚠️ `distribution` 是**并集**（标题∪正文）口径，
+                 `title_distribution` 是**仅标题命中**口径，二者不可混用。
+        """
+        base = [Note.user_id == user_id]
+        if since is not None:
+            base.append(Note.created_at >= since)
+        if until is not None:
+            base.append(Note.created_at <= until)
+        if category:
+            base.append(Note.category == category)
+
+        match_conditions = list(base)
+        title_hits: int | None = None
+        content_hits: int | None = None
+        # 标题命中那一批的分类分布。必须和 `distribution`（并集口径）分开返回：
+        # 两者口径不同，混成一个数会让模型把并集的分组数当成标题命中的分组数
+        # （2026-11-05 实测：并集 work=9 被读成「学习类 9 篇」，而同组明细只有 8 条）
+        title_distribution: dict | None = None
+
+        if keyword:
+            # 转义 LIKE 通配符：否则搜「100%」会命中全部，结果看似正常实则全错
+            escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            title_like = Note.title.like(pattern, escape="\\")
+            content_like = Note.content.like(pattern, escape="\\")
+            match_conditions.append(or_(title_like, content_like))
+
+            # 一次 group by 同时拿到「标题命中总数」与「按分类的标题命中数」。
+            # 拆成 count + group by 两次查询不仅多一次往返，
+            # 两个数还可能来自不同快照，出现「总数 13 但分组加起来 14」的矛盾。
+            title_dist_rows = (await db.execute(
+                select(Note.category, func.count(Note.id))
+                .where(*base, title_like)
+                .group_by(Note.category)
+            )).all()
+            title_distribution = {
+                (cat or "uncategorized"): count for cat, count in title_dist_rows
+            }
+            title_hits = sum(title_distribution.values())
+
+            content_hits = (await db.execute(
+                select(func.count(Note.id)).where(*base, content_like)
+            )).scalar() or 0
+
+        total = (await db.execute(
+            select(func.count(Note.id)).where(*match_conditions)
+        )).scalar() or 0
+
+        dist_rows = (await db.execute(
+            select(Note.category, func.count(Note.id))
+            .where(*match_conditions)
+            .group_by(Note.category)
+        )).all()
+        distribution = {(cat or "uncategorized"): count for cat, count in dist_rows}
+
+        stmt = select(Note.id, Note.title, Note.category, Note.created_at).where(
+            *match_conditions
+        )
+        if keyword:
+            # 标题命中排前面：用户问「标题里带某词」时，明细本身就要能回答问题，
+            # 而不是把仅正文命中的笔记按时间排到最前面
+            stmt = stmt.order_by(case((title_like, 0), else_=1).asc())
+        stmt = stmt.order_by(Note.created_at.desc()).limit(
+            limit + 1  # 多取一条用于判断是否截断，避免再查一次 count
+        )
+
+        rows = (await db.execute(stmt)).all()
+        truncated = len(rows) > limit
+
+        return {
+            "total": total,
+            "title_hits": title_hits,
+            "content_hits": content_hits,
+            "distribution": distribution,
+            "title_distribution": title_distribution,
+            "rows": [
+                {
+                    "id": row.id,
+                    "title": row.title,
+                    "category": row.category,
+                    "created_at": row.created_at,
+                }
+                for row in rows[:limit]
+            ],
+            "truncated": truncated,
+        }
 
     async def search_notes(self, db: AsyncSession, user_id: str, query: str, top_k: int = 10) -> list[NoteResponse]:
         """
@@ -501,13 +646,16 @@ class NoteService:
 
         return text
 
-    async def _auto_tag_and_review(self, note_id: str, user_id: str, content: str):
+    async def _auto_tag(self, note_id: str, user_id: str, content: str):
         """
-        后台异步任务：LLM 分析笔记内容 → 生成标签和分类 → 更新 MySQL → 创建回顾记录。
+        后台任务：LLM 分析笔记内容 → 生成标签和分类 → 写回 MySQL。
 
-        此方法在 create_note 结束后通过 asyncio.create_task 执行，
-        不阻塞用户保存响应。标签延迟出现是设计意图。
+        **只负责打标签，不再顺带建回顾记录**（2026-11-05 拆分，见
+        `_ensure_review_record` 的说明）。此方法在 create_note 结束后通过
+        `_spawn` 执行，不阻塞保存响应，标签延迟出现是设计意图。
         """
+        raw_output = ""
+        json_str = ""
         try:
             # 加载 prompt 模板并填充笔记内容
             prompt_template = load_prompt("auto_tag_prompt")
@@ -531,7 +679,6 @@ class NoteService:
 
             logger.info(f"自动标签生成完成 note_id={note_id}, tags={tags}, category={category}")
 
-            # 写入 MySQL
             async with AsyncSessionLocal() as session:
                 stmt = (
                     update(Note)
@@ -539,24 +686,67 @@ class NoteService:
                     .values(tags=tags, category=category)
                 )
                 await session.execute(stmt)
-
-                # 创建回顾记录（首次间隔 1 天）
-                now = datetime.now()
-                review = ReviewRecord(
-                    id=str(uuid.uuid4()),
-                    note_id=note_id,
-                    user_id=user_id,
-                    next_review_at=now + timedelta(days=1),
-                    interval_days=1,
-                    review_count=0,
-                )
-                session.add(review)
                 await session.commit()
 
         except json.JSONDecodeError as e:
-            logger.error(f"解析 LLM 标签输出失败 note_id={note_id}, raw={raw_output[:200]}, extracted={json_str[:200]}: {e}")
+            logger.error(
+                f"解析 LLM 标签输出失败 note_id={note_id}, "
+                f"raw={raw_output[:200]}, extracted={json_str[:200]}: {e}"
+            )
         except Exception as e:
             logger.error(f"自动标签后台任务失败 note_id={note_id}: {e}")
+
+    def spawn_auto_tag(self, note_id: str, user_id: str, content: str) -> None:
+        """手动重跑打标签的公开入口（`POST /note/{id}/auto-tag` 用）。
+
+        只打标签，不顺带建回顾记录 —— 两条链已经解耦。
+        """
+        _spawn(self._auto_tag(note_id, user_id, content))
+
+    async def _ensure_review_record(self, note_id: str, user_id: str, created_at=None):
+        """
+        后台任务：确保这篇笔记有回顾记录。**与打标签完全解耦**。
+
+        🔴 为什么单独拆出来（2026-11-05 实测）：
+        此前建回顾记录的代码藏在 `_auto_tag_and_review` 末尾，导致两种无感丢失——
+          ① 打标签抛异常（日志实证：prompt 文件 `Permission denied`）⇒ 回顾记录不建；
+          ② 用户在创建时自己选了分类 ⇒ `user_provided_meta` 为真，整个任务被跳过。
+        结果：52 篇笔记只有 2 条 `review_records`，「今日回顾」永远只有两三条。
+
+        幂等：已存在记录直接返回，不重复插入。配合 `note_id` 的唯一索引，
+        即使并发触发也只会有一条。
+        """
+        from app.db.db_config import AsyncSessionLocal
+
+        try:
+            async with AsyncSessionLocal() as session:
+                existing = (await session.execute(
+                    select(ReviewRecord.id)
+                    .where(
+                        ReviewRecord.note_id == note_id,
+                        ReviewRecord.user_id == user_id,
+                    )
+                    .limit(1)
+                )).scalar_one_or_none()
+                if existing:
+                    return
+
+                # 基准时间用笔记创建时间，而不是「现在」：
+                # 补建历史笔记时不会让它们全部堆在今天到期。
+                base = created_at or datetime.now()
+                session.add(ReviewRecord(
+                    id=str(uuid.uuid4()),
+                    note_id=note_id,
+                    user_id=user_id,
+                    next_review_at=base + timedelta(days=1),
+                    interval_days=1,
+                    review_count=0,
+                ))
+                await session.commit()
+                logger.info(f"【回顾记录】已创建 note_id={note_id}, 首次到期={base + timedelta(days=1)}")
+
+        except Exception as e:
+            logger.error(f"创建回顾记录失败 note_id={note_id}: {e}")
 
     async def autocomplete(self, context: str) -> dict:
         """

@@ -102,10 +102,10 @@ DISTRACTOR_QUERIES = [
 
 # 管理型与回顾型：覆盖其余工具，避免评测只测了检索
 MANAGEMENT_QUERIES = [
-    ("我总共有多少篇笔记", "get_note_stats_tool"),
-    ("我的笔记都分布在哪些分类里", "get_note_stats_tool"),
-    ("我最近写了多少东西", "get_note_stats_tool"),
-    ("我的笔记里哪个分类最多", "get_note_stats_tool"),
+    ("我总共有多少篇笔记", "find_notes_tool"),
+    ("我的笔记都分布在哪些分类里", "find_notes_tool"),
+    ("我最近写了多少东西", "find_notes_tool"),
+    ("我的笔记里哪个分类最多", "find_notes_tool"),
 ]
 REVIEW_QUERIES = [
     ("今天该复习什么", "get_today_reviews_tool"),
