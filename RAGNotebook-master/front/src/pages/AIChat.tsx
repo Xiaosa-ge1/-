@@ -3,8 +3,10 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
 import { useSSE } from '../hooks/useSSE'
 import { sessionsApi } from '../api/sessions'
 import { notesApi } from '../api/notes'
@@ -482,7 +484,25 @@ export default function AIChat() {
                       </div>
                     )}
                     <div className={`prose prose-sm max-w-none markdown-body${theme === 'dark' ? ' prose-invert' : ''}`}>
-                      <ReactMarkdown rehypePlugins={[rehypeHighlight, rehypeRaw, rehypeCitations]}>
+                      {/*
+                        🔴 插件顺序不能换（2026-11-05）：
+                        ① rehypeRaw       —— 先把模型输出里的内联 HTML 转成 hast；
+                        ② rehypeSanitize  —— 紧接着洗掉 iframe/style/on* 等危险标签，
+                                             它必须排在 raw 之后、其他插件之前，
+                                             否则后续插件生产的节点不受清洗保护；
+                        ③ rehypeHighlight —— 语法高亮，要在 sanitize 之后，
+                                             否则 hljs-* 类名会被 schema 剥掉；
+                        ④ rehypeCitations —— 把 [1] 转上标，必须最后，
+                                             它生成的 <sup data-cite> 才不会被 sanitize 清掉。
+
+                        ⚠️ remarkGfm 必需：react-markdown v10 默认只解析 CommonMark，
+                        表格 / 删除线 / 任务列表都是 GFM 扩展，不挂这个插件时
+                        `| a | b |` 会退化成一段带竖线的纯文本。
+                      */}
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeHighlight, rehypeCitations]}
+                      >
                         {msg.content}
                       </ReactMarkdown>
                     </div>

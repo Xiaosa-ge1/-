@@ -150,6 +150,19 @@ export interface ReviewQuestion {
   answer: string
 }
 
+/**
+ * `POST /review/done/{note_id}` 的返回体。
+ * 后端成功/失败都返回 200，靠 `success` 区分——前端不看这个就会「标记失败也显示已完成」。
+ */
+export interface ReviewMarkResult {
+  success: boolean
+  message?: string
+  title?: string
+  review_count?: number
+  interval_days?: number
+  next_review_at?: string
+}
+
 export interface ReviewListData {
   reviews: ReviewItem[]
   total_count: number

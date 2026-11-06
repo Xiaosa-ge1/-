@@ -1,6 +1,6 @@
 import client from './client'
 import { endpoints } from './endpoints'
-import type { ApiResponse, ReviewListData, ReviewQuestion } from '../types/api'
+import type { ApiResponse, ReviewListData, ReviewMarkResult, ReviewQuestion } from '../types/api'
 
 export const reviewApi = {
   today: async () => {
@@ -9,7 +9,7 @@ export const reviewApi = {
   },
 
   markDone: async (noteId: string) => {
-    const res = await client.post<ApiResponse<null>>(endpoints.reviewDone(noteId))
+    const res = await client.post<ApiResponse<ReviewMarkResult>>(endpoints.reviewDone(noteId))
     return res.data
   },
 

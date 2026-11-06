@@ -53,10 +53,31 @@ export default function DailyReview() {
     setShowResult(true)
   }
 
-  const advance = (markDone: boolean) => {
-    if (markDone) {
-      reviewApi.markDone(current.note_id).catch(() => {})
-      setDoneCount((c) => c + 1)
+  /**
+   * 标记回顾完成。
+   *
+   * 🔴 2026-11-05：此前是 `reviewApi.markDone(...).catch(() => {})` ——
+   * 失败被完全吞掉，界面照样显示「已完成」，下次进来还是同一批，
+   * 用户只会觉得「这功能坏了」。现在区分三种结果：成功 / 业务失败 / 网络失败，
+   * 后两种都给提示，且**只有成功才计入进度**。
+   */
+  const markReviewed = (noteId: string) => {
+    reviewApi.markDone(noteId)
+      .then((res) => {
+        if (res?.data?.success === false) {
+          toast.error(res.data.message || '标记失败：找不到该笔记的回顾记录')
+          return
+        }
+        setDoneCount((c) => c + 1)
+      })
+      .catch(() => {
+        toast.error('标记回顾失败，请检查网络后重试')
+      })
+  }
+
+  const advance = (shouldMark: boolean) => {
+    if (shouldMark) {
+      markReviewed(current.note_id)
     }
     if (currentIndex >= items.length - 1) {
       setCompleted(true)
