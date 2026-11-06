@@ -1,8 +1,10 @@
 import os
+import sys
 import time
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.staticfiles import StaticFiles
 
@@ -73,9 +75,68 @@ app.mount("/media", StaticFiles(directory=media_dir), name="media")
 # 注册异常处理函数
 register_exception_handlers(app)
 
-@app.get("/")
-async def root():
-    return {"message": "Hello World"}
+
+# ---------------------------------------------------------------
+# 前端静态托管（启动器 / 打包形态）
+#
+# 🔴 必须注册在所有 API 路由之后：mount("/") 是 catch-all，
+#    放在前面会把 /chat/* /note/* /media/* 一起吃掉。
+# 🔴 dist 不存在时（开发期未构建）不报错，退回到旧的 root 行为。
+# ---------------------------------------------------------------
+
+
+def _resolve_dist_dir() -> str | None:
+    """定位 front/dist
+
+    :return: 含 index.html 的目录；找不到返回 None
+
+    PyInstaller 打包后资源解压在 sys._MEIPASS；源码运行时在项目根 front/dist。
+    两种形态都要能找到，否则打包后就是一片白屏。
+    """
+    if getattr(sys, "frozen", False):
+        candidates = [os.path.join(sys._MEIPASS, "dist")]  # type: ignore[attr-defined]
+    else:
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        candidates = [os.path.join(project_root, "front", "dist")]
+
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "index.html")):
+            return path
+    return None
+
+
+class SPAStaticFiles(StaticFiles):
+    """静态文件 + 前端路由回退
+
+    前端用 BrowserRouter，用户直接在地址栏访问 /notes/123 时服务端并没有这个文件，
+    需要回退到 index.html 交给前端路由。
+
+    ⚠️ **只对无扩展名的路径回退**：否则 /assets/index-xxx.js 丢失时会返回 HTML，
+    浏览器按 JS 解析报 MIME 错误 —— 比直接 404 更难排查。
+    """
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404 and "." not in path.rsplit("/", 1)[-1]:
+                return await super().get_response("index.html", scope)
+            raise
+
+
+_dist_dir = _resolve_dist_dir()
+if _dist_dir:
+    logger.info(f"前端静态托管已启用：{_dist_dir}")
+    app.mount("/", SPAStaticFiles(directory=_dist_dir, html=True), name="spa")
+else:
+    logger.info("未找到 front/dist，跳过前端托管（开发期请用 vite dev server）")
+
+    @app.get("/")
+    async def root():
+        return {
+            "message": "Hello World",
+            "hint": "front/dist 不存在，先在 front/ 下执行 npm run build",
+        }
 
 
 @app.get("/hello/{name}")
