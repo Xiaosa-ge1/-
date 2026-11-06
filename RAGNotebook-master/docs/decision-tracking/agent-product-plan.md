@@ -76,9 +76,9 @@ Level 分级，看清现在在哪：
 | `get_user_info_tools(token)` | **删** | 死工具。模型手里没有 JWT，永远调不通；且诱导模型解析 token |
 | `what_time_is_now` | 保留 | 有用 |
 | `search_notes_tool` | **升级为 `search_knowledge`** | 必须同时搜笔记+知识库 |
-| `get_note_stats_tool` | 保留 | 低频但有用 |
+| `get_note_stats_tool` | 保留，**2026-11-05 已被 `find_notes_tool` 取代** | 当时判「低频但有用」；实测证明只有统计不够——计数/时间/标题关键词都无法回答（语义检索召回 6/13） |
 | `get_today_reviews_tool` | 保留 + 强化 | 差异化能力 |
-| `mark_reviewed_tool` | 保留 + 强化 | 闭环关键 |
+| `mark_reviewed_tool` | 保留 + 强化 | 闭环关键。⚠️ **2026-11-05 复核：闭环并未打通**——前者不返回 `note_id`，后者必须传 `note_id`，模型拿不到 ID 就无法标记。修复项见 [`feature-optimization-plan.md`](./feature-optimization-plan.md) §B1 |
 | `create_note_tool` | 保留 | 加上 update 能力 |
 | `get_related_notes_tool` | 保留 | 但要能真正串联起来 |
 

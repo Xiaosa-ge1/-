@@ -25,7 +25,14 @@
   ./.venv/Scripts/python.exe ../scripts/docs-health.py
   ```
 - ⚠️ **Git Bash 的 PATH 常损坏** → bash 前先 `export PATH="/usr/bin:/bin:/mingw64/bin:$PATH"`。
-- ⚠️ 加载 reranker 需 `KMP_DUPLICATE_LIB_OK=TRUE`（Windows OpenMP 冲突），实测走 CUDA。
+- ⚠️ **重排后端可切换**（2026-11-05）：`RERANK_PROVIDER=local|api|off`。
+  默认 `api` + `openai` 协议 + **`Qwen/Qwen3-Reranker-8B`**（硅基流动 `/v1/rerank`）。
+  实测全量初始化后进程 RSS **约 0.94G**（此前 local 模式约 3.5G）。
+  🔴 换后端**不需要重标** `RELEVANCE_DISTANCE_CEILING`：重排分数只用于排序
+  （`knowledge_search._rerank_items`），拒答用的是向量距离，两者无关。
+- ⚠️ **纯文本重排的 `query` 传字符串**，不是 `{"image": ...}`——那是
+  `Qwen3-VL-Reranker` 的多模态入参格式，抄错会静默降质。
+- ⚠️ 仅 `local` 模式加载 reranker 需 `KMP_DUPLICATE_LIB_OK=TRUE`（Windows OpenMP 冲突），实测走 CUDA。
 - ⚠️ 本环境 `wmic` / PowerShell 取数不可用 → 内存要靠 `GlobalMemoryStatusEx`（实现见 `eval/precheck.py`）。
 
 ## 二、模型配置
@@ -69,8 +76,11 @@
 
 - = LangChain `create_agent`（LangGraph 运行时）：`model` ↔ `tools` 条件路由，
   **无工具调用即结束**；⚠️ **不是手写 StateGraph**。兜底 `ToolCallLimitMiddleware(run_limit=10)`。
-- **8 个工具**：统一检索 / 按 `source_id` 取全文 / 笔记统计 / 今日回顾 / 标记复习 /
+- **8 个工具**：统一检索 / 按 `source_id` 取全文 / 精确查询（数量·时间·标题·分类）/ 今日回顾 / 标记复习 /
   建笔记 / 关联推荐 / 当前时间。🔴 **无改·删笔记工具**。
+  - ⚠️ **检索与精确查询是两条路**，不可互替：`search_knowledge_tool` 语义召回 top-k，
+    回答「哪几条最像」；`find_notes_tool` 走 SQL 全量，回答「符合条件的有几条」。
+    后者取代了只给统计的 `get_note_stats_tool`（2026-11-05）。
 - ⚠️ **无独立查询改写**（只靠提示词让模型自行换词 ≤2 次）；**无 checkpointer**
   （每次新建无状态 Agent，历史从 MySQL **全量**读出、无窗口截断）。
 - SSE 5 类：`response` / `sources` / `suggestion` / `error` / `done`。
