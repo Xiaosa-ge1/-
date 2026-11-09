@@ -5,6 +5,9 @@ import { Toaster } from 'sonner'
 import './index.css'
 import './i18n'
 import App from './App'
+import { initVoiceBridge } from './utils/voiceBridge'
+
+initVoiceBridge()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

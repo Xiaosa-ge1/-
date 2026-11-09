@@ -1,0 +1,166 @@
+"""原生侧到后端的直连客户端。
+
+/path 走本机 FastAPI（ASR / Agent，带 JWT）；TTS 直连硅基流动（后端目前没有
+语音合成端点，方案见 voice-assistant-plan.md）。两者都不经过 WebView2。
+
+token 由前端通过 pywebview js_api 推过来，没登录时一律不发请求 —— 免得
+一句环境人声就打出一串 401。
+"""
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Iterator
+
+import httpx
+
+from voice.config import VoiceConfig
+
+
+class BackendClient:
+    def __init__(self, local_base: str, config: VoiceConfig) -> None:
+        self.local_base = local_base.rstrip("/")
+        self.config = config
+        self._token = ""
+        self._lock = threading.Lock()
+
+    def set_token(self, token: str) -> None:
+        with self._lock:
+            self._token = (token or "").strip()
+
+    @property
+    def has_token(self) -> bool:
+        with self._lock:
+            return bool(self._token)
+
+    def _auth_headers(self) -> dict[str, str]:
+        with self._lock:
+            token = self._token
+        return {"Authorization": f"Bearer {token}"} if token else {}
+
+    def transcribe(self, wav_bytes: bytes) -> str:
+        """会话中的提问 → 文本。走本地后端 /note/asr/transcribe（GSR + JWT）。"""
+        if not self.has_token:
+            return ""
+        with httpx.Client(timeout=self.config.asr_timeout) as client:
+            response = client.post(
+                f"{self.local_base}/note/asr/transcribe",
+                headers=self._auth_headers(),
+                files={"file": ("voice.wav", wav_bytes, "audio/wav")},
+            )
+            response.raise_for_status()
+            body = response.json()
+        data = body.get("data") or {}
+        text = (data.get("text") or body.get("text") or "").strip()
+        if not text and body.get("message") not in (None, "", "success"):
+            # 后端业务失败是 200 + message，别把它混同于「没听清」
+            raise RuntimeError(f"ASR 业务失败：{body.get('message')}")
+        return text
+
+    def transcribe_wake(self, wav_bytes: bytes) -> str:
+        """待唤醒短片段 → 文本。直连硅基流动的 SenseVoiceSmall，不需要 JWT。
+
+        为什么不复用上面的本地端点：本地端点固定用 GSR，而 GSR 会把重复的
+        「小薇小薇」合并成「小薇」（生成式 ASR 的固有行为）。唤醒检测要的是
+        「逐字、保留重复」，只有换模型能解决，跟走不走后端无关。
+        直连也省一跳：待唤醒时的环境人声本来就只用于判唤醒词，不落库、不进笔记。
+
+        ⚠️ 隐私边界不变：只有 VAD 判定「确实有人说话」的短段才会上传，静音不传。
+        """
+        if not self.config.api_key:
+            raise RuntimeError("唤醒检测缺少密钥：请配置 ASR_API_KEY（或复用 JUDGE_API_KEY）")
+        with httpx.Client(timeout=self.config.asr_timeout) as client:
+            response = client.post(
+                f"{self.config.api_base}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {self.config.api_key}"},
+                files={"file": ("wake.wav", wav_bytes, "audio/wav")},
+                data={"model": self.config.wake_asr_model},
+            )
+            response.raise_for_status()
+            body = response.json()
+        return (body.get("text") or "").strip()
+
+    def agent_stream(self, query: str, session_id: str) -> Iterator[dict]:
+        """Agent SSE，逐帧 yield 已解析的 JSON 事件。批次 2 用它拼回答。"""
+        if not self.has_token:
+            return
+        payload = {"query": query, "session_id": session_id}
+        with httpx.Client(timeout=self.config.agent_timeout) as client:
+            with client.stream(
+                "POST",
+                f"{self.local_base}/chat/agent/query/stream",
+                json=payload,
+                headers=self._auth_headers(),
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw in ("[DONE]", ""):
+                        break
+                    try:
+                        yield json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+
+    def collect_answer(self, query: str, session_id: str, on_progress=None) -> str:
+        """跑完一轮 Agent SSE，把增量 response 拼成完整回答。
+
+        后端 `get_agent_stream_response` 的 `type=response` 是 LangChain 的
+        **逐块增量**（首帧 content 为空串），thinking / tool_call / sources /
+        suggestion 都要忽略，遇到 done 或 error 收尾。
+
+        `on_progress(kind, detail)` 用于把阶段事件透给调用方做耗时观测 /
+        进度反馈，kind 为 thinking / tool_call / first_token。
+        """
+        parts: list[str] = []
+        error = ""
+        first_token = False
+        for event in self.agent_stream(query, session_id):
+            kind = event.get("type")
+            if kind == "response":
+                content = event.get("content") or ""
+                if content and not first_token:
+                    first_token = True
+                    self._notify(on_progress, "first_token", "")
+                parts.append(content)
+            elif kind in ("thinking", "tool_call"):
+                self._notify(on_progress, kind, event.get("tool_name") or event.get("stage") or "")
+            elif kind == "error":
+                error = event.get("content") or "Agent 返回错误"
+            elif kind == "done":
+                break
+        answer = "".join(parts).strip()
+        if not answer and error:
+            raise RuntimeError(error)
+        return answer
+
+    @staticmethod
+    def _notify(callback, kind: str, detail: str) -> None:
+        if callback is None:
+            return
+        try:
+            callback(kind, detail)
+        except Exception:  # noqa: BLE001 —— 观测回调出问题不能打断回答收集
+            pass
+
+    def synthesize(self, text: str) -> bytes:
+        """文字 → mp3 字节。音色格式必须是「模型名:音色名」。批次 2 用。"""
+        if not self.config.api_key:
+            raise RuntimeError("TTS 缺少密钥：请配置 ASR_API_KEY（或复用 JUDGE_API_KEY）")
+        payload = {
+            "model": self.config.tts_model,
+            "input": text,
+            "voice": self.config.tts_voice,
+            "response_format": "mp3",
+            "speed": 1.0,
+        }
+        with httpx.Client(timeout=self.config.tts_timeout) as client:
+            response = client.post(
+                f"{self.config.api_base}/audio/speech",
+                headers={"Authorization": f"Bearer {self.config.api_key}"},
+                json=payload,
+            )
+            response.raise_for_status()
+            return response.content

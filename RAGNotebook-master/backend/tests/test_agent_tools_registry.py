@@ -20,9 +20,12 @@ def test_required_tools_registered():
         "get_today_reviews_tool",
         "mark_reviewed_tool",
         "create_note_tool",
+        "save_fragment_tool",
         "get_related_notes_tool",
         "create_plan_tool",
         "list_plans_tool",
+        "update_plan_tool",
+        "delete_plan_tool",
     }
     assert required <= names
 

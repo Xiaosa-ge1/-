@@ -55,6 +55,18 @@ export const endpoints = {
   planCreate: '/note/plans',
   planUpdate: (id: string) => `/note/plans/${id}`,
   planDelete: (id: string) => `/note/plans/${id}`,
+  planSchedule: (id: string) => `/note/plans/${id}/schedule`,
+  // 日常任务规则（独立表，生成出来的实例仍是普通计划）
+  planRuleList: '/note/plan-rules',
+  planRuleCreate: '/note/plan-rules',
+  planRuleUpdate: (id: string) => `/note/plan-rules/${id}`,
+  planRuleDelete: (id: string) => `/note/plan-rules/${id}`,
+  // 今日碎片（note_type=fragment，转正后才成为笔记）
+  fragmentList: '/note/fragments',
+  fragmentCreate: '/note/fragments',
+  fragmentPromote: (id: string) => `/note/fragments/${id}/promote`,
+  // 每日总结（AI 写一段「今天干了什么」，与做题复习是两回事）
+  dailySummary: '/note/summary/daily',
 
   // Batch operations
   noteBatchDelete: '/note/batch/delete',
@@ -67,6 +79,8 @@ export const endpoints = {
   reviewToday: '/review/today',
   reviewDone: (id: string) => `/review/done/${id}`,
   reviewQuestion: (id: string) => `/review/question/${id}`,
+  reviewSettings: '/review/settings',
+  reviewRecompute: (dryRun: boolean) => `/review/settings/recompute?dry_run=${dryRun}`,
 
   // Note Templates
   noteTemplateList: '/note-template/list',

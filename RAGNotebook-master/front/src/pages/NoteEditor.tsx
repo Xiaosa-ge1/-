@@ -63,6 +63,17 @@ export default function NoteEditor() {
   const [content, setContent] = useState(() => draftField<string>(id, 'content', ''))
   const [category, setCategory] = useState(() => draftField<string>(id, 'category', ''))
   const [tags, setTags] = useState<string[]>(() => draftField<string[]>(id, 'tags', []))
+  /**
+   * 是否参与每日复习。
+   *
+   * 骑行记录、周记、会议流水写下来是为了留档，不是为了背 —— 之前它们也进复习队列，
+   * 22 条待复习里混着一堆不该出题的，真正该背的知识被摊薄。默认参与，逐篇可关。
+   */
+  const [reviewEnabled, setReviewEnabled] = useState(false)
+  /** 本篇目标题数；空串 = 跟随设置页的全局默认 */
+  const [questionCount, setQuestionCount] = useState('')
+  /** 用户是否动过开关：新建时没动就别传，交由默认规则判定 */
+  const [reviewTouched, setReviewTouched] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'unsaved' | 'saved'>('unsaved')
@@ -109,6 +120,11 @@ export default function NoteEditor() {
       setContent(note.content)
       setCategory(note.category || '')
       setTags(note.tags || [])
+      // 默认「不参与」（2026-11-07 翻转）：只有明确为 true 才开，
+      // 老数据缺字段时也按关处理，和后端 _doc_to_response 的口径一致
+      setReviewEnabled(note.review_enabled === true)
+      setQuestionCount(note.review_question_count ? String(note.review_question_count) : '')
+      setReviewTouched(false)
     }).catch(() => {}).finally(() => setLoading(false))
   }, [id, isNew])
 
@@ -130,11 +146,22 @@ export default function NoteEditor() {
     setSaving(true)
     try {
       if (isNew) {
-        const res = await notesApi.create({ title, content, category: category || undefined, tags })
+        const res = await notesApi.create({
+          title, content, category: category || undefined, tags,
+          // 没动过开关就不传，让后端按「分类默认规则」判定；
+          // 传了就等于用户明确表态，规则不再覆盖这篇
+          ...(reviewTouched ? { review_enabled: reviewEnabled } : {}),
+          ...(questionCount ? { review_question_count: Number(questionCount) } : {}),
+        })
         localStorage.removeItem(DRAFT_KEY)
         navigate(`/notes/${(res.data as Note).id}`, { replace: true })
       } else if (id) {
-        await notesApi.update(id, { title, content, category, tags })
+        await notesApi.update(id, {
+          title, content, category, tags,
+          review_enabled: reviewEnabled,
+          // 留空 = 跟随全局默认，后端靠 model_fields_set 识别这是「清空」而不是「不修改」
+          review_question_count: questionCount ? Number(questionCount) : null,
+        })
         toast.success('保存成功')
       }
     } catch {
@@ -644,6 +671,41 @@ export default function NoteEditor() {
               <div className="flex-1 min-w-[180px]">
                 <TagInput tags={tags} onChange={setTags} placeholder="添加标签..." />
               </div>
+            </div>
+
+            {/* 复习开关：改完要点「保存」才生效 —— 后端关掉时会连带删掉回顾记录 */}
+            <div className="flex items-center gap-2 flex-wrap mt-3">
+              <button
+                type="button"
+                onClick={() => { setReviewEnabled((v) => !v); setReviewTouched(true) }}
+                title="关掉后这篇不再出现在「每日回顾」，已有的复习记录会一并移除"
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-full border transition-colors ${
+                  reviewEnabled
+                    ? 'border-[var(--color-accent)] text-[var(--color-accent)] bg-[var(--color-accent-bg)]'
+                    : 'border-[var(--color-border)] text-[var(--color-text-placeholder)] hover:text-[var(--color-text-secondary)]'
+                }`}
+              >
+                <BookOpen size={11} />
+                {reviewEnabled ? '参与每日复习' : '不参与复习'}
+              </button>
+              {reviewEnabled && (
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-secondary)]">
+                  本篇题数
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={questionCount}
+                    onChange={(e) => setQuestionCount(e.target.value)}
+                    placeholder="默认"
+                    title="留空则跟随设置页的全局默认题数"
+                    className="w-14 px-1.5 py-0.5 text-[11px] rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-[var(--color-text)] outline-none"
+                  />
+                </label>
+              )}
+              <span className="text-[10px] text-[var(--color-text-placeholder)]">
+                新建时按设置页的分类规则判定，这里可以逐篇改，点保存生效
+              </span>
             </div>
           </div>
 

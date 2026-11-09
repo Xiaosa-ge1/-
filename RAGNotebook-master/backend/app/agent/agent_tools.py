@@ -1,6 +1,8 @@
 import datetime
+import re
 from contextvars import ContextVar
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.core.background_init import init_manager
@@ -16,6 +18,10 @@ from app.services.review_service import review_service
 
 current_user_id_var: ContextVar[str] = ContextVar('current_user_id', default=None)
 
+#: `_get_note_content` 返回的全文以「笔记《标题》」开头，详情工具从这里取标题，
+#: 避免为了一个标题再查一次库。
+_DETAIL_TITLE_RE = re.compile(r"^笔记《([^》\n]+)》")
+
 def set_current_user_id(user_id: str):
     """设置当前用户ID到上下文"""
     current_user_id_var.set(user_id)
@@ -29,13 +35,53 @@ async def what_time_is_now() -> str:
     """获取当前年月日时分的工具"""
     return f"当前时间是：{datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}"
 
+def _assign_source_indexes(items: list[dict], config: RunnableConfig | None) -> list[int]:
+    """给本批条目分配「本轮唯一」的引用编号。
+
+    🔴 为什么不能每批从 1 起号（2026-11-06 修）：
+    一轮里模型常换关键词检索两次，两批都从 [1] 起时，回答里的 `[2]`
+    同时指两篇不同资料 —— 用户看到的来源卡片只有一组编号，无法对上；
+    引用裁判也会把「内容确实在某条来源里、但编号指向别处」判成不支持
+    （历史 29 条不支持引用里 9 条属于此类）。
+
+    同一 source_id 在后续检索里**复用首次拿到的编号**，否则同一篇笔记
+    第二次被检索到会拿到新号，前端按编号找卡片同样对不上。
+
+    编号表挂在 `RunnableConfig.configurable` 上，由 agent.py 每次请求新建，
+    天然按轮隔离。这里不用 ContextVar：它跨不过 LangGraph 的子任务边界。
+    """
+    if not config:
+        return list(range(1, len(items) + 1))
+
+    configurable = config.get("configurable")
+    if configurable is None:
+        return list(range(1, len(items) + 1))
+
+    registry: dict[str, int] = configurable.setdefault("source_index", {})
+
+    indexes: list[int] = []
+    for item in items:
+        source_id = item.get("source_id") or ""
+        if source_id and source_id in registry:
+            indexes.append(registry[source_id])
+            continue
+        number = max(registry.values(), default=0) + 1
+        if source_id:
+            registry[source_id] = number
+        indexes.append(number)
+    return indexes
+
+
 @tool(description=(
     "在用户的「全部知识」中做语义检索，同时覆盖笔记与知识库文档，返回最相关的资料片段。"
     "当用户的问题需要依据其个人资料回答时使用（如「我之前记过什么」「帮我查一下」）。"
     "参数 query 为检索词，建议用关键词而非整句话；top_k 为返回条数（默认5）。"
-    "返回结果带 [1][2] 编号，回答时请在关键结论后标注对应编号。"
+    "返回结果带 [n] 编号，回答时请在关键结论后标注对应编号；"
+    "编号在本轮对话内唯一，同一篇资料再次检索到时仍是原编号。"
 ))
-async def search_knowledge_tool(query: str, top_k: int = 5) -> str:
+async def search_knowledge_tool(
+    query: str, top_k: int = 5, config: RunnableConfig = None
+) -> str:
     """
     统一知识检索工具：同时检索笔记与知识库
 
@@ -56,7 +102,7 @@ async def search_knowledge_tool(query: str, top_k: int = 5) -> str:
         return "未找到相关内容"
 
     # 返回文本内嵌 source_id，供调用方解析回结构化来源（ContextVar 跨不过 LangGraph 子任务边界）
-    return format_for_model(items)
+    return format_for_model(items, _assign_source_indexes(items, config))
 
 
 @tool(description=(
@@ -64,7 +110,9 @@ async def search_knowledge_tool(query: str, top_k: int = 5) -> str:
     "当检索到的片段信息不足、需要看全文上下文时使用（如片段被截断、结论缺少依据）。"
     "参数 source_id 取自检索结果中标注的 source_id 值，形如 note:xxx 或 kb:xxx。"
 ))
-async def get_document_detail_tool(source_id: str) -> str:
+async def get_document_detail_tool(
+    source_id: str, config: RunnableConfig = None
+) -> str:
     """
     二级检索工具：按 source_id 取资料全文
 
@@ -80,6 +128,20 @@ async def get_document_detail_tool(source_id: str) -> str:
     content = await get_document_detail(source_id, user_id)
     if not content:
         return "未找到该资料，可能已被删除"
+
+    # 🔴 全文也要进来源清单，否则模型摘录了它、回答里标了编号，前端却没有对应卡片
+    #    （历史 29 条「不支持引用」里有 8 条是这个原因）。
+    #
+    # 来源行放在**末尾**：解析器把来源行的下一行起当作 snippet，放末尾则 snippet 为空，
+    # 整篇全文不会挤进来源卡片的片段预览。
+    #
+    # ⚠️ 只给笔记补：知识库这边只拿到 chunk_id，标题（文件名）在检索结果里，
+    #    在这里编一个会导致前端按标题当文件名打开、点进去是空的。
+    if source_id.startswith("note:"):
+        index = _assign_source_indexes([{"source_id": source_id}], config)[0]
+        title_match = _DETAIL_TITLE_RE.match(content)
+        title = title_match.group(1) if title_match else "未命名笔记"
+        return f"{content}\n\n[{index}] 笔记《{title}》 (source_id: {source_id})"
 
     return content
 
@@ -328,16 +390,56 @@ async def create_note_tool(title: str, content: str = "") -> str:
             logger.error(f"创建笔记失败: {e}")
             return f"创建笔记时出错: {str(e)}"
 
+
+@tool(description=(
+    "把用户随口说的一句话记成**今日碎片**（灵感、想法、待验证的点、临时要记住的事）。"
+    "用户说「记一下：X」「记录个灵感」「帮我存一句」「随手记」时用本工具。"
+    "只需要传 text —— **原话照录，不要改写、不要总结、不要替他起标题**。"
+    "⚠️ 碎片**还不是笔记**：不进笔记列表、不被检索。用户之后可以在「每日回顾」页一键把它转成笔记，"
+    "所以回执里必须说「已存为碎片」，**不要**说成「已存为笔记」。"
+    "⚠️ 带时间安排的（「明天要做 X」「提醒我周五交」）用 create_plan_tool；"
+    "用户明确要写一篇有结构的笔记（「帮我写一篇关于 X 的笔记」）时用 create_note_tool。"
+))
+async def save_fragment_tool(text: str) -> str:
+    """把一句灵感存成今日碎片（转正后才成为笔记）"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return "参数错误: text 不能为空，把用户说的那句原话传进来"
+
+    async with AsyncSessionLocal() as db:
+        try:
+            fragment = await init_manager.note_service.create_fragment(db, user_id, cleaned)
+        except Exception as e:
+            logger.error(f"记录碎片失败: {e}")
+            return f"记录碎片时出错: {e}"
+
+    return (
+        f"✅ 已记到今天的碎片里：《{fragment.title}》\n"
+        "   它还不是笔记 —— 在「每日回顾」页可以一键转成笔记。"
+    )
+
+
 @tool(description=(
     "创建一条**单日计划**（待办事项）。title 是计划内容，必填；"
     "plan_date 是这条计划归属的日期，格式 YYYY-MM-DD，留空表示今天；"
     "content 可选，补充说明。"
-    "start / end 是时段，格式 HH:MM（如 09:00、15:30），end 可留空表示只有开始时间；"
+    "start / end 是时段，格式 HH:MM（如 09:00、15:30）；"
+    "duration 是**持续时长（分钟）**，用户说「这事要两个小时」「排 90 分钟」时填 120 / 90；"
+    "说了起止区间（「九点到十点半」）就填 end，别同时填 duration —— 后端会按区间折算时长；"
+    "两者都不填表示只有开始时间、没有预计结束。"
     "priority 只填 normal 或 urgent，用户说「急」「重要」「别忘了」时填 urgent。"
     "⚠️ 用户只说「下午」「下班前」这类没有确切时刻的说法时，start 一律留空，"
     "**不要自己编一个时间**。"
     "⚠️ 分清两种意图：用户说「记一下要做 X」「明天提醒我做 X」用本工具；"
     "用户要保存一段知识/资料时用 create_note_tool。"
+    "🔴 **只在用户确认后才能调用**：口述里常有错字、日期和时段也容易听岔，"
+    "必须先把「标题 / 日期 / 时段」复述出来让用户核对，得到明确同意（「对」「可以」「建吧」）"
+    "再调用。用户只是在描述安排、还没表态时**不得调用**，也不要说「已记下」。"
+    "一次口述里有多条时，逐条列清后一次性确认，超过 8 条分批。"
 ))
 async def create_plan_tool(
     title: str,
@@ -345,6 +447,7 @@ async def create_plan_tool(
     content: str = "",
     start: str = "",
     end: str = "",
+    duration: int = 0,
     priority: str = "normal",
 ) -> str:
     """创建计划工具"""
@@ -374,6 +477,8 @@ async def create_plan_tool(
                     content=content or "",
                     start=start or None,
                     end=end or None,
+                    # 0 是「没给」，不是「零分钟」—— 零分钟的计划没有意义
+                    duration=duration if duration and duration > 0 else None,
                     priority="urgent" if (priority or "").lower() == "urgent" else "normal",
                 ),
             )
@@ -381,7 +486,22 @@ async def create_plan_tool(
             if plan.plan_start:
                 when += f" {plan.plan_start}" + (f"-{plan.plan_end}" if plan.plan_end else "")
             flag = "（紧急）" if plan.plan_priority == "urgent" else ""
-            return f"✅ 已加入计划：{when}《{plan.title}》{flag}（未完成）"
+            receipt = f"✅ 已加入计划：{when}《{plan.title}》{flag}（未完成）"
+
+            # 🔴 时段解析失败必须说出来。`_parse_clock` 对「下午三点」「下班前」一律
+            #    返回 None（不猜），而 create_plan 又不报错 —— 不说的话用户看到
+            #    「已加入计划」就以为时段记下了，实际库里是空的。
+            dropped = []
+            if (start or "").strip() and plan.plan_start is None:
+                dropped.append(f"开始时间「{start}」没识别")
+            if (end or "").strip() and plan.plan_end is None:
+                dropped.append(f"结束时间「{end}」没识别")
+            if dropped:
+                receipt += (
+                    f"\n⚠️ {'；'.join(dropped)}，已按「无时段」创建。"
+                    "需要精确时间的话，问用户具体几点，再用 HH:MM 重建或改这条。"
+                )
+            return receipt
         except Exception as e:
             logger.error(f"创建计划失败: {e}")
             return f"创建计划时出错: {e}"
@@ -450,9 +570,140 @@ async def list_plans_tool(date_from: str = "", date_to: str = "") -> str:
                     when += f"-{plan.plan_end}"
                 when += " "
             flag = "🔴紧急 " if plan.plan_priority == "urgent" else ""
-            lines.append(f"- [{mark}] {when}{flag}{plan.title}")
+            # 带 plan_id：改/删都要用它定位。模型记不住序号，第二次查询顺序又可能变，
+            # 只给序号会让「把第 2 条挪到明天」改错行。
+            lines.append(f"- [{mark}] {when}{flag}{plan.title}  (plan_id: {plan.id})")
 
     return "\n".join(lines)
+
+
+@tool(description=(
+    "修改一条已有**计划**（改标题 / 挪日期 / 改时段 / 改时长 / 改紧急度 / 勾完成）。"
+    "plan_id 必填，先用 list_plans_tool 查到它。**只传要改的字段**，不传的保持原样。"
+    "plan_date 用 YYYY-MM-DD；start/end 用 HH:MM；duration 是分钟数（「改成两小时」传 120）；"
+    "priority 只填 normal 或 urgent；done 传 true/false。"
+    "⚠️ 用户说「取消 / 删掉某条」不要用本工具，用 delete_plan_tool。"
+    "⚠️ 只认计划，改不了笔记。"
+))
+async def update_plan_tool(
+    plan_id: str,
+    title: str = "",
+    plan_date: str = "",
+    start: str = "",
+    end: str = "",
+    duration: int = 0,
+    priority: str = "",
+    done: bool | None = None,
+) -> str:
+    """更新计划工具（勾完成 / 挪日期 / 改时段 / 改标题）"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    plan_id = (plan_id or "").strip()
+    if not plan_id:
+        return "参数错误: 需要 plan_id，先用 list_plans_tool 查到要改的那条"
+
+    target_date = None
+    if (plan_date or "").strip():
+        try:
+            bound = _parse_date_bound(plan_date, end_of_day=False)
+        except ValueError as e:
+            return f"参数错误: {e}"
+        target_date = bound.date() if bound else None
+
+    cleaned_priority = (priority or "").strip().lower()
+    from app.schemas.models import PlanUpdate
+
+    payload = PlanUpdate(
+        title=(title or "").strip() or None,
+        plan_date=target_date,
+        start=(start or "").strip() or None,
+        end=(end or "").strip() or None,
+        # 0 = 没给。工具不暴露「清空时长」，那是罕见操作，前端能做
+        duration=duration if duration and duration > 0 else None,
+        priority=cleaned_priority if cleaned_priority in ("normal", "urgent") else None,
+        plan_done=done,
+    )
+
+    changed = [
+        label
+        for label, value in (
+            ("标题", payload.title),
+            ("日期", payload.plan_date),
+            ("开始时间", payload.start),
+            ("结束时间", payload.end),
+            ("时长", payload.duration),
+            ("紧急度", payload.priority),
+            ("完成状态", payload.plan_done),
+        )
+        if value is not None
+    ]
+    if not changed:
+        return "参数错误: 没有要改的字段（title / plan_date / start / end / duration / priority / done 至少传一个）"
+
+    async with AsyncSessionLocal() as db:
+        try:
+            plan = await init_manager.note_service.update_plan(db, plan_id, user_id, payload)
+        except Exception as e:
+            logger.error(f"更新计划失败: {e}")
+            return f"更新计划时出错: {e}"
+
+    if plan is None:
+        return (
+            f"没找到这条计划（plan_id={plan_id}）。"
+            "可能已被删除，或者它其实是笔记 —— 用 list_plans_tool 再确认一次。"
+        )
+
+    when = f"{plan.plan_date}"
+    if plan.plan_start:
+        when += f" {plan.plan_start}" + (f"-{plan.plan_end}" if plan.plan_end else "")
+    flag = " 🔴紧急" if plan.plan_priority == "urgent" else ""
+    state = "已完成" if plan.plan_done else "未完成"
+    receipt = (
+        f"✅ 已更新计划《{plan.title}》：{when}{flag}（{state}）\n"
+        f"   改了：{'、'.join(changed)}"
+    )
+
+    # 与 create_plan_tool 同一口径：时段解析失败必须说出来，不能静默丢
+    dropped = []
+    if payload.start and plan.plan_start is None:
+        dropped.append(f"开始时间「{payload.start}」没识别")
+    if payload.end and plan.plan_end is None:
+        dropped.append(f"结束时间「{payload.end}」没识别")
+    if dropped:
+        receipt += f"\n⚠️ {'；'.join(dropped)}，这条现在没有时段"
+    return receipt
+
+
+@tool(description=(
+    "删除一条**计划**。plan_id 必填，先用 list_plans_tool 查到。"
+    "⚠️ 只删计划，删不了笔记。"
+    "用户已经明确说「删掉 / 取消那条」就直接删；只是抱怨或犹豫时先问一句再删。"
+))
+async def delete_plan_tool(plan_id: str) -> str:
+    """删除计划工具"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    plan_id = (plan_id or "").strip()
+    if not plan_id:
+        return "参数错误: 需要 plan_id，先用 list_plans_tool 查到要删的那条"
+
+    async with AsyncSessionLocal() as db:
+        try:
+            # 先取标题：删完就拿不到了，回执里得说清删的是哪条
+            existing = await init_manager.note_service.get_note(db, plan_id, user_id)
+            title = existing.title if existing else ""
+            deleted = await init_manager.note_service.delete_plan(db, plan_id, user_id)
+        except Exception as e:
+            logger.error(f"删除计划失败: {e}")
+            return f"删除计划时出错: {e}"
+
+    if not deleted:
+        return f"没找到这条计划（plan_id={plan_id}），可能已经删过了。"
+    return f"✅ 已删除计划《{title}》" if title else "✅ 已删除这条计划"
 
 @tool(description="获取某篇笔记的关联推荐，包括语义相似的笔记和知识库文档。参数 note_id 为笔记ID，top_k 为返回数量（默认3）。")
 async def get_related_notes_tool(note_id: str, top_k: int = 3) -> str:

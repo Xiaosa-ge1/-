@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, String, Text, Time, or_
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Integer, String, Text, Time, or_
 from sqlalchemy.sql import func
 
 from app.models.chat_history import Base
@@ -32,10 +32,58 @@ class Note(Base):
     #   Agent 工具也没法按时间过滤 —— 和当初「完成状态用独立字段而不是正文 checkbox」
     #   是同一条理由。
     plan_start = Column(Time, comment="开始时刻（HH:MM:SS），仅对计划有意义")
-    plan_end = Column(Time, comment="结束时刻；可空表示只有开始时间")
+    plan_end = Column(
+        Time,
+        comment=(
+            "🔴 已废弃，只读不改（2026-11-07）。结束时刻现在由 plan_start + plan_duration "
+            "现算，存两份一定会不一致（改了时长忘了改结束，两条计划就重叠了）。"
+            "列保留只为兼容历史数据，业务代码一律用 duration 推导"
+        ),
+    )
     plan_priority = Column(
         String(8), nullable=False, server_default="normal",
         comment="normal=普通 / urgent=紧急",
+    )
+
+    # ---- 计划时长与顺延（2026-11-07）----
+    # 用户只需要「九点开始，干一小时」这两个信息，结束时刻是算出来的，不是填出来的。
+    # 拖动排程也依赖它：不知道一条占多久，落点只能瞎猜。
+    plan_duration = Column(Integer, comment="预计时长（分钟）；结束时刻 = plan_start + 该值")
+    plan_break = Column(
+        Integer, nullable=False, server_default="0",
+        comment="这条做完之后的缓冲（分钟）；只参与拖动排程，不在列表里显示",
+    )
+    # 跨天拖动时记下原定日期。「本该昨天做」这个事实不能因为拖一下就消失 ——
+    # 否则逾期提示拖一次就永久闭嘴，用户再也看不出哪些是滚过来的。
+    plan_deferred_from = Column(Date, comment="从哪天顺延过来的，仅跨天拖动时写入")
+    # 由哪条日常规则生成。既是溯源，也是「这条规则今天生成过没有」的幂等依据 ——
+    # 没有它就只能靠标题加日期去猜，用户改过标题就失效了。
+    plan_rule_id = Column(
+        String(36), index=True, comment="来源规则 ID，手动建的计划为空",
+    )
+
+    # ---- 复习资格（2026-11-07）----
+    # 骑行记录、周记、会议流水这类内容写下来是为了留档，不是为了背。
+    # 之前「只要有正文就建复习记录」把它们全塞进每日回顾，22 条里混着这些，
+    # 真正该背的知识被摊薄。默认参与，用户可在编辑器里逐篇关掉。
+    # 🔴 2026-11-07 起默认**不参与**。原来的规则是「有正文就进复习」，结果骑行记录、
+    #    周记、会议流水全被做成题目，真正该背的知识被摊薄。默认关掉，要背的自己打开 ——
+    #    「多复习一篇」的代价是噪音，「漏复习一篇」的代价是用户自己知道漏了。
+    review_enabled = Column(
+        Boolean, nullable=False, default=False, server_default="0",
+        comment="是否参与每日回顾（做题巩固）；新建时按用户默认规则判定，逐篇可改",
+    )
+    # 本篇要生成几道回顾题。NULL = 用用户配置里的默认值，不在这里复制一份 ——
+    # 否则用户改了全局默认，老笔记永远停在旧数字上。
+    review_question_count = Column(
+        Integer, comment="本篇目标题数；NULL 表示用全局默认",
+    )
+    # 开关是谁定的：rule=默认规则（自动打标签后可按新分类重判）/ manual=用户手动改过。
+    # 没有这一列的话，后台打标签完成后无法判断能否覆盖开关 ——
+    # 要么把用户手动关掉的重新打开，要么让「学习类默认加入」对不选分类的新笔记永远失效。
+    # 历史行 NULL 视为 rule（它们本来就是系统批量设的）。
+    review_source = Column(
+        String(8), comment="rule / manual；NULL 视为 rule",
     )
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), comment="创建时间")

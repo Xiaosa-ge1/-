@@ -13,14 +13,17 @@ from app.agent.agent_middleware import get_middleware
 from app.agent.agent_tools import (
     create_note_tool,
     create_plan_tool,
+    delete_plan_tool,
     find_notes_tool,
     get_document_detail_tool,
     get_related_notes_tool,
     get_today_reviews_tool,
     list_plans_tool,
     mark_reviewed_tool,
+    save_fragment_tool,
     search_knowledge_tool,
     set_current_user_id,
+    update_plan_tool,
     what_time_is_now,
 )
 from app.core.logger_handler import logger
@@ -117,10 +120,15 @@ class AgentFactory:
             get_today_reviews_tool,
             mark_reviewed_tool,
             create_note_tool,
+            # 随手记：一句话存成笔记，和 create_note 的区别是「不需要用户给标题」
+            save_fragment_tool,
             get_related_notes_tool,
             # 计划：与笔记同表，但只在计划页/工具里出现，不进笔记列表与检索
             create_plan_tool,
             list_plans_tool,
+            # 改/删都要 plan_id，由 list_plans_tool 提供 —— 只给序号会改错行
+            update_plan_tool,
+            delete_plan_tool,
         ]
 
     def _get_default_middleware(self) -> list:
@@ -229,6 +237,17 @@ class AgentFactory:
 agent_factory = AgentFactory()
 
 
+def _new_turn_config() -> dict:
+    """每次请求新建的运行配置。
+
+    `source_index` 是本轮的引用编号表（source_id → 全局唯一编号），
+    由 `search_knowledge_tool` / `get_document_detail_tool` 共享：
+    同一篇资料在一次回答里只能有一个编号，否则模型写的 `[2]`
+    会和来源卡片对不上（见 agent_tools._assign_source_indexes）。
+    """
+    return {"configurable": {"source_index": {}}}
+
+
 def build_messages(history: list[tuple] | None, query: str) -> list[BaseMessage]:
     """
     构造 LangGraph 输入消息序列
@@ -322,7 +341,7 @@ async def get_agent_response(
 
         # 2. 构建消息序列并执行
         messages = build_messages(history, query)
-        result = await agent.ainvoke({"messages": messages})
+        result = await agent.ainvoke({"messages": messages}, config=_new_turn_config())
 
         # 3. 提取回答与工具调用步骤
         all_messages = result.get("messages", []) if isinstance(result, dict) else []
@@ -386,7 +405,9 @@ async def get_agent_stream_response(
 
             # 组合模式：messages 逐 token 推送，values 提供完整消息序列（据此提取来源）
             async for mode, payload in agent.astream(
-                {"messages": messages}, stream_mode=["messages", "values"]
+                {"messages": messages},
+                config=_new_turn_config(),
+                stream_mode=["messages", "values"],
             ):
                 if mode == "messages":
                     message_chunk, metadata = payload

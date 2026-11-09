@@ -36,7 +36,11 @@ AsyncSessionLocal = async_sessionmaker(
 _MYSQL_TYPE_MAP = {
     "String": lambda col: f"VARCHAR({col.type.length or 255})",
     "Text": lambda col: "TEXT",
-    "Boolean": lambda col: "TINYINT(1) NOT NULL DEFAULT 0",
+    # 2026-11-07：不能写死 `NOT NULL DEFAULT 0`。
+    # `review_enabled`（默认 1）会因此被建成 DEFAULT 0 —— 迁移跑完所有历史笔记
+    # 集体变成「不参与复习」，复习队列当场清空。默认值交给 `_migrate_columns`
+    # 从 `col.server_default` 推导，每列各按自己的语义来。
+    "Boolean": lambda col: "TINYINT(1)",
     "Integer": lambda col: "INT",
     "Float": lambda col: "DOUBLE",
     "JSON": lambda col: "JSON",
@@ -164,9 +168,95 @@ async def _migrate_plan_defaults(conn):
         logger.info("[migrate] 已归一化 notes.note_type / plan_done")
 
     await conn.run_sync(_check)
+async def _migrate_plan_duration(conn):
+    """把历史 `plan_end` 折算成 `plan_duration`。
+
+    🔴 2026-11-07：结束时刻改成「开始 + 时长」现算，`plan_end` 不再写也不再读。
+    不折算的话，之前填过结束时间的计划会突然变成「不知道几点结束」，
+    列表里的时间段整段消失 —— 而且没有任何报错。
+
+    幂等：只处理 `plan_duration IS NULL` 且 `plan_end > plan_start` 的行，
+    跑第二遍匹配不到任何行。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notes" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("notes")}
+        if not {"plan_duration", "plan_end", "plan_start"} <= cols:
+            return
+
+        result = sync_conn.execute(text(
+            "UPDATE notes SET plan_duration = TIMESTAMPDIFF(MINUTE, plan_start, plan_end) "
+            "WHERE note_type = 'plan' AND plan_start IS NOT NULL AND plan_end IS NOT NULL "
+            "AND plan_duration IS NULL AND plan_end > plan_start"
+        ))
+        if result.rowcount:
+            logger.info(f"[migrate] 已把 {result.rowcount} 条计划的 plan_end 折算成 plan_duration")
+
+    await conn.run_sync(_check)
+
+
+def _ensure_migrations_table(sync_conn) -> None:
+    """一次性迁移的执行记录表。
+
+    🔴 为什么需要它：有些迁移**只能跑一次**（比如「把所有笔记的复习开关关掉」）。
+    没有记录的话每次启动都会重跑，把用户后来手动打开的开关又打回关闭状态，
+    表现为「这个开关是坏的」。
+    """
+    sync_conn.execute(text(
+        "CREATE TABLE IF NOT EXISTS app_migrations ("
+        "  name VARCHAR(64) PRIMARY KEY,"
+        "  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ")"
+    ))
+
+
+def _already_applied(sync_conn, name: str) -> bool:
+    return sync_conn.execute(
+        text("SELECT 1 FROM app_migrations WHERE name = :n"), {"n": name}
+    ).scalar() is not None
+
+
+async def _migrate_review_default_off(conn):
+    """把所有笔记的 `review_enabled` 置 0（2026-11-07 默认值翻转）。
+
+    起因：原来是「有正文就进复习」，骑行记录、周记、会议流水全被做成题目，
+    22 条队列里混着这些，真正该背的知识被摊薄。现在默认不参与，要背的逐篇打开。
+
+    🔴 **只跑一次**，靠 `app_migrations` 记名。否则每次启动都会把用户手动打开的关掉。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notes" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("notes")}
+        if "review_enabled" not in cols:
+            return
+
+        _ensure_migrations_table(sync_conn)
+        name = "review_default_off_20261107"
+        if _already_applied(sync_conn, name):
+            return
+
+        result = sync_conn.execute(text("UPDATE notes SET review_enabled = 0 WHERE review_enabled = 1"))
+        sync_conn.execute(text("INSERT INTO app_migrations (name) VALUES (:n)"), {"n": name})
+        logger.info(f"[migrate] 已关闭 {result.rowcount} 篇笔记的复习开关（一次性，不再重跑）")
+
+    await conn.run_sync(_check)
+
+
 async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
-    from app.models import chat_history, note, note_template, review_record, user_model  # noqa: F401
+    from app.models import (  # noqa: F401
+        chat_history,
+        note,
+        note_template,
+        plan_rule,
+        review_record,
+        review_settings,
+        user_model,
+    )
 
     async with async_engine.begin() as conn:
         # 先删除旧表，然后创建新表
@@ -175,6 +265,8 @@ async def init_db():
         await _migrate_columns(conn)
         await _migrate_review_unique(conn)
         await _migrate_plan_defaults(conn)
+        await _migrate_plan_duration(conn)
+        await _migrate_review_default_off(conn)
 
 # 依赖项
 async def get_db():

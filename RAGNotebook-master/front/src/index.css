@@ -59,6 +59,10 @@
   --color-divider: #333333;
   --color-accent: #4A9ED6;
   --color-accent-bg: #1A2E3E;
+  /* 暗色下原本缺这两项：逾期提示、其它告警块会变成「无底色 + 继承文字色」，
+     看上去就是一段普通文字，起不到提醒作用 */
+  --color-warning: #D9A94A;
+  --color-warning-bg: #33301C;
   --color-shadow: rgba(0, 0, 0, 0.2);
 }
 

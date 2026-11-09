@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class QueryRequest(BaseModel):
@@ -139,6 +139,10 @@ class NoteCreate(BaseModel):
     content: str
     category: str | None = None
     tags: list[str] | None = None
+    # None = 交给用户的「复习默认规则」判定；显式传 True/False 时以显式值为准。
+    # 不能给 bool 默认值：那样无法区分「用户没传」和「用户明确传了 False」。
+    review_enabled: bool | None = None
+    review_question_count: int | None = Field(default=None, ge=1, le=10)
 
 
 class NoteUpdate(BaseModel):
@@ -148,6 +152,9 @@ class NoteUpdate(BaseModel):
     category: str | None = None
     tags: list[str] | None = None
     is_pinned: bool | None = None
+    # 关掉后不再出现在每日回顾（已有 review_record 一并删除）
+    review_enabled: bool | None = None
+    review_question_count: int | None = Field(default=None, ge=1, le=10)
 
 
 class NoteResponse(BaseModel):
@@ -164,8 +171,18 @@ class NoteResponse(BaseModel):
     plan_date: str | None = None
     plan_done: bool = False
     plan_start: str | None = None
+    # 🔴 只出不进：由 plan_start + plan_duration 现算，前端拿它渲染区间、导出 .ics，
+    #    但它不是存储字段 —— 传进来也不会落库（PlanCreate/PlanUpdate 里的 end 是另一回事）。
     plan_end: str | None = None
     plan_priority: str = "normal"
+    # 预计时长与结束后的缓冲；结束时刻由这两个推出来，不再单独填
+    plan_duration: int | None = None
+    plan_break: int = 0
+    plan_deferred_from: str | None = None
+    # 是否参与每日回顾（做题巩固）。新建时按用户默认规则判定，逐篇可改。
+    review_enabled: bool = False
+    # 本篇目标题数；NULL 表示用全局默认，响应里保持 NULL 让前端显示「跟随默认」
+    review_question_count: int | None = None
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -180,26 +197,99 @@ class PlanCreate(BaseModel):
     - `start` / `end` 是 **"HH:MM" 字符串**，不是 `time` 对象。原因是语音/对话
       传进来的永远是「九点半」这种自然语言解析后的文本，用字符串少一层转换，
       而 MySQL 的 TIME 列接受 `09:30` / `09:30:00` 两种写法。
-    - `end` 可空，表示只有开始时间没有结束。
     - `priority` 只允许 normal / urgent，避免模型自由发挥出 `high`、`P0` 之类。
+
+    时长（2026-11-07 加）：
+    - `duration` 是**唯一真源**，结束时刻由它算。
+    - `end` 留给 Agent：模型听到的是区间（「九点到十点半开会」），不是时长，
+      所以入口仍收 `end`，服务层立刻折算成 `duration` 存下来。
+      前端不再发 `end`。
     """
     title: str
     plan_date: date | None = None
     content: str = ""
     start: str | None = None
     end: str | None = None
+    duration: int | None = None
+    break_min: int | None = None
     priority: Literal["normal", "urgent"] = "normal"
 
 
 class PlanUpdate(BaseModel):
-    """更新计划：勾完成 / 改标题 / 挪日期 / 改时段（全部可选）"""
+    """更新计划：勾完成 / 改标题 / 挪日期 / 改时长（全部可选）。
+
+    🔴 `start` / `duration` / `break_min` 传 **空串** 表示「清空」，传 `None` 表示「不改」。
+    这不是好设计，但在既有实现在 `str | None` 类型下已经是既定约定
+    （见 `update_plan` 里的 `if payload.start is not None`），改成三态代价更大。
+    """
     title: str | None = None
     content: str | None = None
     plan_date: date | None = None
     plan_done: bool | None = None
     start: str | None = None
     end: str | None = None
+    duration: int | None = None
+    break_min: int | None = None
     priority: Literal["normal", "urgent"] | None = None
+
+
+class PlanScheduleRequest(BaseModel):
+    """拖动落点：只描述「放到哪一天的哪个位置」，具体几点由后端算。
+
+    为什么不让前端算：前端没有测试框架，算法放前端就是不可测代码；
+    后端能拿到当天完整计划，也能写 pytest 覆盖锚点缺失、时长缺失、空日这些边界。
+    """
+    plan_date: date
+    after_id: str | None = None
+    before_id: str | None = None
+
+
+class PlanRuleCreate(BaseModel):
+    """日常任务的重复规则。
+
+    `repeat_type` 决定用哪个字段：
+    - daily   → 忽略 weekday / day_of_month
+    - weekly  → `weekday` 必填，0=周一 … 6=周日
+    - monthly → `day_of_month` 必填，1-31；当月没有这一天时落到月末
+    """
+    title: str
+    content: str = ""
+    repeat_type: Literal["daily", "weekly", "monthly"]
+    weekday: int | None = None
+    day_of_month: int | None = None
+    start: str | None = None
+    duration: int | None = None
+    break_min: int | None = None
+    priority: Literal["normal", "urgent"] = "normal"
+
+
+class PlanRuleUpdate(BaseModel):
+    """改规则。所有字段可选，不传表示不改；`active=False` 是停用。"""
+    title: str | None = None
+    content: str | None = None
+    repeat_type: Literal["daily", "weekly", "monthly"] | None = None
+    weekday: int | None = None
+    day_of_month: int | None = None
+    start: str | None = None
+    duration: int | None = None
+    break_min: int | None = None
+    priority: Literal["normal", "urgent"] | None = None
+    active: bool | None = None
+
+
+class PlanRuleResponse(BaseModel):
+    id: str
+    title: str
+    content: str = ""
+    repeat_type: str
+    weekday: int | None = None
+    day_of_month: int | None = None
+    start: str | None = None
+    duration: int | None = None
+    break_min: int = 0
+    priority: str = "normal"
+    active: bool = True
+    last_generated: str | None = None
 
 
 class NoteListResponse(BaseModel):
@@ -291,4 +381,32 @@ class NoteTemplateResponse(BaseModel):
 class NoteTemplateReorder(BaseModel):
     """笔记模板重新排序请求模型"""
     ids: list[str]
+
+
+class ReviewSettingsResponse(BaseModel):
+    """用户的复习默认规则。没配置过时返回内置默认（不落库，零迁移成本）。"""
+    enabled_categories: list[str] = Field(default_factory=list)
+    enabled_tags: list[str] = Field(default_factory=list)
+    enabled_keywords: list[str] = Field(default_factory=list)
+    default_question_count: int = 3
+    is_custom: bool = False
+
+
+class ReviewSettingsUpdate(BaseModel):
+    """改规则：只传要改的字段。空列表是合法值（等于「这类都不加入」）。"""
+    enabled_categories: list[str] | None = None
+    enabled_tags: list[str] | None = None
+    enabled_keywords: list[str] | None = None
+    default_question_count: int | None = Field(default=None, ge=1, le=10)
+
+
+class ReviewRecomputeResult(BaseModel):
+    """按当前规则补齐已有笔记的结果/预览。"""
+    dry_run: bool
+    matched: int = 0          # 命中规则的笔记数
+    would_enable: int = 0     # 当前关闭、将被打开的
+    overdue_spread: int = 0   # 到期日会被重新分散到未来 7 天的
+    enabled: int = 0          # 实际打开数（预览时为 0）
+    spread: int = 0           # 实际分散数
+    sample: list[str] = Field(default_factory=list)
 

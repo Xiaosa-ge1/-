@@ -24,6 +24,9 @@ from app.schemas.models import (
     NoteListResponse,
     NoteUpdate,
     PlanCreate,
+    PlanRuleCreate,
+    PlanRuleUpdate,
+    PlanScheduleRequest,
     PlanUpdate,
 )
 from app.utils.auth_utils import get_current_user_id
@@ -265,7 +268,12 @@ async def list_plans(
     date_from: date | None = Query(None, description="起始日期，默认 今天-30 天"),
     date_to: date | None = Query(None, description="结束日期，默认 今天+60 天"),
 ):
-    """按日期区间取计划，供计划页按天分组展示。"""
+    """按日期区间取计划，供计划页按天分组展示。
+
+    🔴 取列表前先补生成日常任务：桌面壳没有常驻进程做定时任务，
+    「打开计划页」是这个形态下唯一可靠的触发时机。生成是幂等的，重复调用不会重复建。
+    """
+    await init_manager.note_service.materialize_rules(db, user_id)
     plans = await init_manager.note_service.list_plans(db, user_id, date_from, date_to)
     return success_response(data={"plans": [p.model_dump() for p in plans]})
 
@@ -295,6 +303,27 @@ async def update_plan(
     return success_response(message="计划已更新", data=plan.model_dump())
 
 
+@note_router.post("/plans/{plan_id}/schedule")
+async def schedule_plan(
+    plan_id: str,
+    payload: PlanScheduleRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """拖动落点：只传「放到哪天、在哪两条之间」，几点由后端按相邻计划算。"""
+    plan = await init_manager.note_service.schedule_plan(
+        db,
+        user_id,
+        plan_id,
+        payload.plan_date,
+        after_id=payload.after_id,
+        before_id=payload.before_id,
+    )
+    if not plan:
+        return success_response(message="计划不存在")
+    return success_response(message="已排程", data=plan.model_dump())
+
+
 @note_router.delete("/plans/{plan_id}")
 async def delete_plan(
     plan_id: str,
@@ -305,6 +334,126 @@ async def delete_plan(
     if not deleted:
         return success_response(message="计划不存在")
     return success_response(message="计划已删除")
+
+
+# ---------------------------------------------------------------------------
+# 日常任务规则 —— 独立表，生成出来的实例仍是普通计划
+# ⚠️ 同样必须定义在 `/{note_id}` 之前
+# ---------------------------------------------------------------------------
+
+
+@note_router.get("/plan-rules")
+async def list_plan_rules(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    rules = await init_manager.note_service.list_plan_rules(db, user_id)
+    return success_response(data={"rules": [r.model_dump() for r in rules]})
+
+
+@note_router.post("/plan-rules")
+async def create_plan_rule(
+    payload: PlanRuleCreate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    rule = await init_manager.note_service.create_plan_rule(db, user_id, payload)
+    # 立刻生成一次：今天命中就能看见效果，不用等到明天再打开页面
+    await init_manager.note_service.materialize_rules(db, user_id)
+    return success_response(message="日常任务已创建", data=rule.model_dump())
+
+
+@note_router.put("/plan-rules/{rule_id}")
+async def update_plan_rule(
+    rule_id: str,
+    payload: PlanRuleUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    rule = await init_manager.note_service.update_plan_rule(db, rule_id, user_id, payload)
+    if not rule:
+        return success_response(message="日常任务不存在")
+    return success_response(message="日常任务已更新", data=rule.model_dump())
+
+
+@note_router.delete("/plan-rules/{rule_id}")
+async def delete_plan_rule(
+    rule_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """只删规则，已生成的计划实例保留 —— 那些是真实发生过的安排。"""
+    deleted = await init_manager.note_service.delete_plan_rule(db, rule_id, user_id)
+    if not deleted:
+        return success_response(message="日常任务不存在")
+    return success_response(message="日常任务已删除（已生成的计划保留）")
+
+
+# ---------------------------------------------------------------------------
+# 今日碎片
+#
+# 🔴 路由必须定义在 `/{note_id}` 之前：FastAPI 按注册顺序匹配，
+#    放在后面的话 `GET /note/fragments` 会被当成 note_id="fragments"。
+# ---------------------------------------------------------------------------
+
+
+class FragmentCreate(BaseModel):
+    """随手记一句：只有正文，没有标题 —— 标题由服务端取前 30 字"""
+
+    text: str
+
+
+@note_router.post("/fragments")
+async def create_fragment(
+    payload: FragmentCreate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """存一句灵感为「今日碎片」。碎片不是笔记：不写向量、不进笔记列表与检索。"""
+    try:
+        fragment = await init_manager.note_service.create_fragment(db, user_id, payload.text)
+    except ValueError as exc:
+        return success_response(message=str(exc))
+    return success_response(message="已记到今日碎片", data=fragment.model_dump())
+
+
+@note_router.get("/fragments")
+async def list_fragments(
+    target_date: date | None = Query(None, alias="date", description="哪一天的碎片，默认今天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """取某天记的碎片，供「每日回顾」页的「今日碎片」区展示。"""
+    fragments = await init_manager.note_service.list_fragments(db, user_id, target_date)
+    return success_response(data={"fragments": [item.model_dump() for item in fragments]})
+
+
+@note_router.post("/fragments/{fragment_id}/promote")
+async def promote_fragment(
+    fragment_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """把碎片转成正式笔记：此后才进笔记列表、才被检索到。"""
+    note = await init_manager.note_service.promote_fragment(db, fragment_id, user_id)
+    if not note:
+        return success_response(message="碎片不存在，或已经转成笔记了")
+    return success_response(message="已转为笔记", data=note.model_dump())
+
+
+@note_router.post("/summary/daily")
+async def daily_summary(
+    target_date: date | None = Query(None, alias="date", description="哪一天，默认今天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """生成当日总结。
+
+    用 POST 而不是 GET：它会真的调一次模型（慢、花钱），
+    GET 会被浏览器或中间层当成可缓存的读操作。
+    """
+    result = await init_manager.note_service.build_daily_summary(db, user_id, target_date)
+    return success_response(data=result, message=result.get("message") or "")
 
 
 @note_router.put("/{note_id}")

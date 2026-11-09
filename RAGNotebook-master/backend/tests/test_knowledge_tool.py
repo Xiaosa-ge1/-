@@ -92,3 +92,95 @@ def test_detail_tool_reports_missing_document(monkeypatch):
     set_current_user_id("u1")
     result = asyncio.run(_invoke_detail("note:gone"))
     assert "未找到" in result
+
+
+# ---------- 引用编号唯一（2026-11-06） ----------
+
+def _turn_config() -> dict:
+    """模拟 agent.py 每次请求新建的运行配置"""
+    return {"configurable": {"source_index": {}}}
+
+
+def test_search_numbers_never_restart_within_a_turn(monkeypatch):
+    """一轮内连续检索两次，第二批不能从 [1] 重新起号。
+
+    历史上两批都从 [1] 起，回答里的 `[2]` 同时指两篇不同资料；
+    引用裁判会把「内容确实在某条来源里、但编号指向别处」判成不支持
+    （29 条不支撑引用里有 9 条属于这一类）。
+    """
+    set_current_user_id("u1")
+    cfg = _turn_config()
+
+    _patch_search(monkeypatch, items=[_FAKE_ITEMS[0]])
+    first = asyncio.run(search_knowledge_tool.ainvoke({"query": "索引"}, config=cfg))
+
+    second_item = {
+        "source_id": "note:n2", "source_type": "note",
+        "title": "Redis 淘汰", "snippet": "LRU", "score": 1.0,
+    }
+    _patch_search(monkeypatch, items=[second_item])
+    second = asyncio.run(search_knowledge_tool.ainvoke({"query": "缓存"}, config=cfg))
+
+    assert parse_sources_from_text(first)[0]["index"] == 1
+    assert parse_sources_from_text(second)[0]["index"] == 2
+
+
+def test_same_source_reuses_its_index(monkeypatch):
+    """同一篇资料第二次被检索到，必须仍是首次的编号 —— 否则卡片对不上"""
+    set_current_user_id("u1")
+    cfg = _turn_config()
+
+    _patch_search(monkeypatch, items=[_FAKE_ITEMS[0]])
+    asyncio.run(search_knowledge_tool.ainvoke({"query": "索引"}, config=cfg))
+    asyncio.run(search_knowledge_tool.ainvoke({"query": "索引失效"}, config=cfg))
+
+    # 编号表按 source_id 幂等：两次检索同一篇只占一个号
+    assert cfg["configurable"]["source_index"] == {"note:n1": 1}
+
+
+def test_detail_without_search_still_gets_citable_line(monkeypatch):
+    """没检索、直接读全文时，全文也要带可解析的来源行。
+
+    这是「A 类不支持引用」的根因：模型摘录了详情全文，但全文不带 source_id，
+    `extract_sources_from_messages` 整条丢弃，回答里的编号前端找不到卡片。
+    """
+
+    async def fake_detail(source_id, user_id):
+        return "笔记《MySQL 索引》\n\n索引失效的完整说明"
+
+    monkeypatch.setattr("app.agent.agent_tools.get_document_detail", fake_detail)
+    set_current_user_id("u1")
+    cfg = _turn_config()
+
+    result = asyncio.run(
+        get_document_detail_tool.ainvoke({"source_id": "note:n1"}, config=cfg)
+    )
+    parsed = parse_sources_from_text(result)
+
+    assert "索引失效的完整说明" in result
+    assert len(parsed) == 1
+    assert parsed[0]["source_id"] == "note:n1"
+    assert parsed[0]["title"] == "MySQL 索引"
+    # 来源行放在末尾 → snippet 为空，整篇全文不会挤进卡片的片段预览
+    assert parsed[0]["snippet"] == ""
+
+
+def test_detail_line_takes_next_number_after_search(monkeypatch):
+    """先检索占了 [1][2]，再读全文应拿 [3]，不能抢既有编号"""
+
+    async def fake_detail(source_id, user_id):
+        return "笔记《MySQL 索引》\n\n全文"
+
+    monkeypatch.setattr("app.agent.agent_tools.get_document_detail", fake_detail)
+    set_current_user_id("u1")
+    cfg = _turn_config()
+
+    _patch_search(monkeypatch)  # note:n1 + kb:c1 → [1] [2]
+    asyncio.run(search_knowledge_tool.ainvoke({"query": "索引"}, config=cfg))
+
+    result = asyncio.run(
+        get_document_detail_tool.ainvoke({"source_id": "note:n3"}, config=cfg)
+    )
+    assert parse_sources_from_text(result)[0]["index"] == 3
+    # note:n1 的编号没被顶掉
+    assert cfg["configurable"]["source_index"]["note:n1"] == 1

@@ -5,15 +5,57 @@ import json
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
 from app.models.note import Note, is_note_row
 from app.models.review_record import ReviewRecord
+from app.models.review_settings import ReviewSettings
+from app.schemas.models import ReviewSettingsUpdate
 
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
+
+#: 没配置过时使用的内置规则。学习 + 技术默认进复习，其余不进。
+#: 🔴 关键词兜底不是锦上添花：库里 `project` 只有 1 篇，大量技术内容被
+#: 自动打标签打成 work/study，只认分类的话「技术类默认加入」等于没做。
+DEFAULT_REVIEW_SETTINGS = {
+    "enabled_categories": ["study", "project"],
+    "enabled_tags": [],
+    "enabled_keywords": [
+        "RAG", "ASR", "Agent", "大模型", "技术方案", "架构", "算法",
+        "索引", "缓存", "Redis", "MySQL", "Python", "向量检索",
+        "embedding", "prompt", "分布式", "数据库",
+    ],
+    "default_question_count": 3,
+}
+
+
+def should_review_by_default(
+    category: str | None,
+    tags: list[str] | None,
+    title: str,
+    settings: dict,
+) -> bool:
+    """按用户规则判断一篇**新建**笔记是否默认进复习。纯函数，便于单测。
+
+    三层命中：分类 → 标签 → 关键词（对标题+标签做包含匹配）。
+    关键词用包含而不是相等，因为标签常是「RAG 检索」这种带修饰的写法。
+    """
+    cat = (category or "").strip().lower()
+    wanted_cats = {str(c).strip().lower() for c in (settings.get("enabled_categories") or [])}
+    if cat and cat in wanted_cats:
+        return True
+
+    tag_list = [str(t).strip().lower() for t in (tags or []) if str(t).strip()]
+    wanted_tags = {str(t).strip().lower() for t in (settings.get("enabled_tags") or [])}
+    if any(t in wanted_tags for t in tag_list):
+        return True
+
+    haystack = " ".join([title or "", *(str(t) for t in (tags or []))]).lower()
+    keywords = [str(k).strip().lower() for k in (settings.get("enabled_keywords") or []) if str(k).strip()]
+    return any(k in haystack for k in keywords)
 
 
 def get_next_interval(review_count: int) -> int:
@@ -26,10 +68,191 @@ def get_next_interval(review_count: int) -> int:
     return INTERVALS[-1]
 
 
+def _parse_question_payload(raw: str, count: int) -> list[dict]:
+    """把 LLM 的多题输出解析成结构化题目。纯函数，不依赖模型，便于单测。
+
+    做三件防御：剥掉 markdown 代码块与前言、兼容模型偶尔返回单个对象、
+    丢掉答案不在选项里的题（那题判不了分，给用户等于坑他）。
+    """
+    text = (raw or "").strip()
+    if "```json" in text:
+        text = text.split("```json", 1)[1].split("```", 1)[0].strip()
+    elif "```" in text:
+        text = text.split("```", 1)[1].split("```", 1)[0].strip()
+
+    starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
+    if not starts:
+        raise ValueError("输出里没有 JSON")
+    data = json.loads(text[min(starts):])
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        raise ValueError("题目不是数组")
+
+    questions = []
+    for item in data[:count]:
+        if not isinstance(item, dict):
+            continue
+        choices_raw = item.get("choices")
+        if not isinstance(choices_raw, list):
+            continue
+        question = str(item.get("question") or "").strip()
+        choices = [str(c).strip() for c in choices_raw if str(c).strip()]
+        answer = str(item.get("answer") or "").strip()
+        if not question or not answer or len(choices) < 2 or answer not in choices:
+            continue
+        questions.append({
+            "question": question,
+            "choices": choices,
+            "answer": answer,
+            "evidence": str(item.get("evidence") or "").strip(),
+        })
+    return questions
+
+
 class ReviewService:
     """
     回顾服务 —— 负责今日回顾查询、标记已回顾、生成 LLM 回顾问题。
     """
+
+    # ------------------------------------------------------------------
+    # 复习默认规则（用户级配置）
+    # ------------------------------------------------------------------
+
+    async def get_settings(self, db: AsyncSession, user_id: str) -> dict:
+        """没配置过就返回内置默认，不落库 —— 新用户零迁移成本。"""
+        row = (await db.execute(
+            select(ReviewSettings).where(ReviewSettings.user_id == user_id)
+        )).scalar_one_or_none()
+        if not row:
+            return {**DEFAULT_REVIEW_SETTINGS, "is_custom": False}
+        return {
+            "enabled_categories": list(row.enabled_categories or []),
+            "enabled_tags": list(row.enabled_tags or []),
+            "enabled_keywords": list(row.enabled_keywords or []),
+            "default_question_count": row.default_question_count or 3,
+            "is_custom": True,
+        }
+
+    async def update_settings(
+        self, db: AsyncSession, user_id: str, payload: ReviewSettingsUpdate
+    ) -> dict:
+        """只改传进来的字段；空列表是合法值（等于「这类都不默认加入」）。"""
+        data = payload.model_dump(exclude_none=True)
+        row = (await db.execute(
+            select(ReviewSettings).where(ReviewSettings.user_id == user_id)
+        )).scalar_one_or_none()
+        if row is None:
+            row = ReviewSettings(user_id=user_id, **{**DEFAULT_REVIEW_SETTINGS, **data})
+            db.add(row)
+        else:
+            for key, value in data.items():
+                # JSON 列必须整体赋值：原地 append 不会被 ORM 追踪
+                setattr(row, key, value)
+        await db.commit()
+        return await self.get_settings(db, user_id)
+
+    async def default_review_enabled(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        title: str,
+        category: str | None,
+        tags: list[str] | None,
+    ) -> bool:
+        """新建笔记时按规则定开关。显式传过开关的笔记不走这里。"""
+        settings = await self.get_settings(db, user_id)
+        return should_review_by_default(category, tags, title, settings)
+
+    async def effective_question_count(
+        self, db: AsyncSession, user_id: str, per_note: int | None
+    ) -> int:
+        """本篇覆盖值优先，没设就取全局默认。"""
+        if per_note is not None:
+            return per_note
+        settings = await self.get_settings(db, user_id)
+        return int(settings.get("default_question_count") or 3)
+
+    async def recompute(self, db: AsyncSession, user_id: str, dry_run: bool = True) -> dict:
+        """按当前规则**补齐**已有笔记，供设置页显式调用。
+
+        两条刻意的设计：
+        - **只开不关**：命中且当前关闭 → 打开；未命中或已打开的绝不动。
+          否则一次点击会把用户逐篇挑出来的结果全打乱。
+        - **分散到期**：这些笔记的记录大多停在 11-05 已逾期，一次性放行
+          会让 36 篇同时涌进今天。按 index % 7 摊到未来一周。
+        """
+        settings = await self.get_settings(db, user_id)
+        rows = (await db.execute(
+            select(Note.id, Note.title, Note.category, Note.tags, Note.review_enabled)
+            .where(
+                Note.user_id == user_id,
+                is_note_row(),
+                Note.content.isnot(None),
+                func.trim(Note.content) != "",
+                # 用户手动关掉的笔记不补齐 —— 那条是明确表达，不该被规则覆盖。
+                # 历史行 source 为 NULL，视为「系统定的」，可以补。
+                or_(Note.review_source.is_(None), Note.review_source != "manual"),
+            )
+        )).all()
+        matched = [
+            r for r in rows
+            if should_review_by_default(r.category, r.tags, r.title or "", settings)
+        ]
+        to_enable = [r for r in matched if not bool(r.review_enabled)]
+        ids = [r.id for r in to_enable]
+
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        overdue = 0
+        if ids:
+            overdue = (await db.execute(
+                select(func.count()).select_from(ReviewRecord).where(
+                    ReviewRecord.note_id.in_(ids),
+                    ReviewRecord.next_review_at < today,
+                )
+            )).scalar_one() or 0
+
+        result = {
+            "dry_run": dry_run,
+            "matched": len(matched),
+            "would_enable": len(to_enable),
+            "overdue_spread": int(overdue),
+            "enabled": 0,
+            "spread": 0,
+            "sample": [(r.title or "")[:30] for r in to_enable[:5]],
+        }
+        if dry_run or not ids:
+            return result
+
+        await db.execute(
+            update(Note).where(Note.id.in_(ids)).values(review_enabled=True)
+        )
+        existing = (await db.execute(
+            select(ReviewRecord).where(ReviewRecord.note_id.in_(ids))
+        )).scalars().all()
+        by_note = {rec.note_id: rec for rec in existing}
+
+        spread = 0
+        for index, note_id in enumerate(ids):
+            next_at = today + timedelta(days=index % 7)
+            rec = by_note.get(note_id)
+            if rec is None:
+                db.add(ReviewRecord(
+                    id=str(uuid.uuid4()), note_id=note_id, user_id=user_id,
+                    next_review_at=next_at, interval_days=INTERVALS[0], review_count=0,
+                ))
+                spread += 1
+            elif rec.next_review_at and rec.next_review_at < today:
+                rec.next_review_at = next_at
+                spread += 1
+        await db.commit()
+
+        result["enabled"] = len(ids)
+        result["spread"] = spread
+        logger.info(
+            f"【复习规则补齐】user_id={user_id} 打开 {len(ids)} 篇，分散 {spread} 条到期记录"
+        )
+        return result
 
     async def get_today_reviews(self, db: AsyncSession, user_id: str) -> list[dict]:
         """
@@ -47,6 +270,12 @@ class ReviewService:
                 ReviewRecord.next_review_at <= now,
                 # 计划不进复习队列：复习是记忆巩固，计划和它是两套节奏
                 is_note_row(),
+                # 🔴 只取开关打开的笔记。关掉开关时删记录、打开时补建记录，
+                # 但「批量把已有笔记全关掉」这类迁移只改字段、不动记录 ——
+                # 少了这一条，开关明明是关的，题目还是会照推（实测 42 条）。
+                # 用 is_(True) 而不是 == True：历史行若拿到 NULL，按「不参与」处理，
+                # 与 _doc_to_response 的口径一致。
+                Note.review_enabled.is_(True),
             )
             .order_by(ReviewRecord.next_review_at.asc())
         )
@@ -196,10 +425,11 @@ class ReviewService:
             "next_review_at": str(next_at),
         }
 
-    async def generate_review_question(self, content: str) -> dict:
-        """
-        调用 LLM 根据笔记内容生成回顾选择题。
-        返回 {question, choices, answer} 结构。
+    async def generate_review_questions(self, content: str, count: int) -> list[dict]:
+        """按目标数量生成回顾题，每题带原文依据。
+
+        🔴 失败时返回空数组，**不再返回「请回顾这篇笔记的主要内容」那种通用假题**：
+        用户答对一道跟内容无关的题，比没有题更糟 —— 它会记成一次有效复习。
         """
         raw = ""
         try:
@@ -210,53 +440,39 @@ class ReviewService:
 
             chat_model = init_manager.chat_model
             prompt_template = load_prompt("review_question_prompt")
-            prompt = prompt_template.format(content=content[:2000])
+            # 原来截到 2000 字：长笔记后半段永远出不到题。放宽到 8000，
+            # 仍留上限避免一次调用撑爆上下文。
+            prompt = prompt_template.format(content=content[:8000], count=count)
             response = await chat_model.ainvoke([HumanMessage(content=prompt)])
             raw = response.content.strip()
             logger.debug(f"LLM 原始响应: {raw[:500]}")
-
-            # 尝试从 markdown 代码块中提取 JSON
-            if "```json" in raw:
-                raw = raw.split("```json")[1].split("```")[0].strip()
-            elif "```" in raw:
-                raw = raw.split("```")[1].split("```")[0].strip()
-            # 如果还有前置文本，找到第一个 { 开始解析
-            brace_start = raw.find("{")
-            if brace_start > 0:
-                raw = raw[brace_start:]
-            data = json.loads(raw)
-            logger.debug(f"解析后的JSON: {data}")
-
-            return {
-                "question": data["question"],
-                "choices": data["choices"],
-                "answer": data["answer"],
-            }
+            questions = _parse_question_payload(raw, count)
+            logger.info(f"【回顾出题】请求 {count} 道，有效 {len(questions)} 道")
+            return questions
         except Exception as e:
             logger.error(f"生成回顾问题失败: {e} | raw={raw[:300]}")
-            return {
-                "question": "请回顾这篇笔记的主要内容",
-                "choices": ["不太确定", "需要复习", "基本掌握", "完全理解"],
-                "answer": "基本掌握",
-            }
+            return []
 
     async def get_review_question_for_note(
         self, db: AsyncSession, note_id: str, user_id: str
     ) -> dict:
-        """
-        根据 note_id 查询笔记内容，生成回顾选择题。
-        同时校验笔记归属。
-        """
+        """按本篇题数（或全局默认）生成一组题，同时校验笔记归属。"""
         stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
         result = await db.execute(stmt)
         note = result.scalar_one_or_none()
         if not note:
-            return {
-                "question": "笔记不存在",
-                "choices": [],
-                "answer": "",
-            }
-        return await self.generate_review_question(note.content or "")
+            return {"questions": [], "requested": 0, "generated": 0, "error": "笔记不存在"}
+        if not (note.content or "").strip():
+            return {"questions": [], "requested": 0, "generated": 0, "error": "这篇笔记没有正文，无法出题"}
+
+        count = await self.effective_question_count(db, user_id, note.review_question_count)
+        questions = await self.generate_review_questions(note.content or "", count)
+        return {
+            "questions": questions,
+            "requested": count,
+            "generated": len(questions),
+            "error": None if questions else "题目生成失败，请重试",
+        }
 
 
 review_service = ReviewService()

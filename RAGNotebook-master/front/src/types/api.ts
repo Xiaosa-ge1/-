@@ -37,13 +37,38 @@ export interface Note {
   plan_date?: string | null
   /** 计划是否完成，笔记恒为 false */
   plan_done?: boolean
-  /** 时段 "HH:MM"，笔记为 null。end 可空表示只有开始时间 */
+  /** 时段 "HH:MM"，笔记为 null。end 由 start + plan_duration 现算，不是存储字段 */
   plan_start?: string | null
   plan_end?: string | null
+  /** 预计时长（分钟）。结束时刻由它推算，没有「结束时间」这个输入项 */
+  plan_duration?: number | null
+  /** 这条做完之后的缓冲（分钟），只参与拖动排程，列表里不显示 */
+  plan_break?: number
+  /** 从哪天顺延过来的 YYYY-MM-DD，跨天拖动时写入 */
+  plan_deferred_from?: string | null
   /** normal / urgent */
   plan_priority?: string
+  /** 是否参与每日回顾。新建时按设置页的「分类默认规则」判定，之后逐篇可改 */
+  review_enabled?: boolean
+  /** 本篇目标题数；null = 跟随设置页的全局默认 */
+  review_question_count?: number | null
   created_at: string
   updated_at: string
+}
+
+/** 每日总结：AI 写的一段话 + 当天素材统计 */
+export interface DailySummary {
+  summary: string
+  generated: boolean
+  date: string
+  counts: {
+    notes: number
+    plans: number
+    plans_done: number
+    fragments: number
+  }
+  /** 无素材或生成失败时的提示语，成功时为 "" */
+  message: string
 }
 
 export interface PlanListResponse {
@@ -55,7 +80,45 @@ export interface PlanPayload {
   plan_date?: string
   content?: string
   start?: string
-  end?: string
+  /** 预计时长（分钟）。结束时刻由后端按 start + duration 算，前端不发 end */
+  duration?: number
+  /** 做完之后的缓冲分钟数 */
+  break_min?: number
+  priority?: 'normal' | 'urgent'
+}
+
+/** 拖动落点：只说放到哪天、在哪两条之间，具体几点由后端算 */
+export interface PlanSchedulePayload {
+  plan_date: string
+  after_id?: string
+  before_id?: string
+}
+
+/** 日常任务的重复规则（独立表，不是计划实例） */
+export interface PlanRule {
+  id: string
+  title: string
+  content: string
+  repeat_type: 'daily' | 'weekly' | 'monthly'
+  weekday?: number | null
+  day_of_month?: number | null
+  start?: string | null
+  duration?: number | null
+  break_min: number
+  priority: string
+  active: boolean
+  last_generated?: string | null
+}
+
+export interface PlanRulePayload {
+  title: string
+  content?: string
+  repeat_type: 'daily' | 'weekly' | 'monthly'
+  weekday?: number
+  day_of_month?: number
+  start?: string
+  duration?: number
+  break_min?: number
   priority?: 'normal' | 'urgent'
 }
 
@@ -172,6 +235,16 @@ export interface ReviewQuestion {
   question: string
   choices: string[]
   answer: string
+  /** 支撑这道题的笔记原文片段，用来判断题目是不是真的紧扣内容 */
+  evidence: string
+}
+
+/** `GET /review/question/{id}` 的返回：一组题，而不是一道 */
+export interface ReviewQuestionSet {
+  questions: ReviewQuestion[]
+  requested: number
+  generated: number
+  error: string | null
 }
 
 /**
@@ -190,6 +263,26 @@ export interface ReviewMarkResult {
 export interface ReviewListData {
   reviews: ReviewItem[]
   total_count: number
+}
+
+/** 用户级复习默认规则。规则只决定新建笔记，改它不会重算已有笔记 */
+export interface ReviewSettings {
+  enabled_categories: string[]
+  enabled_tags: string[]
+  enabled_keywords: string[]
+  default_question_count: number
+  is_custom: boolean
+}
+
+/** 按当前规则补齐已有笔记的预览/执行结果 */
+export interface ReviewRecomputeResult {
+  dry_run: boolean
+  matched: number
+  would_enable: number
+  overdue_spread: number
+  enabled: number
+  spread: number
+  sample: string[]
 }
 
 export interface SourceItem {

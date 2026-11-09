@@ -6,6 +6,7 @@
   1. 找一个空闲端口（不占 8000，避免和你正在跑的后端冲突）
   2. 在同进程后台启动 FastAPI，由它托管 `front/dist`
   3. 打开一个独立窗口（装了 pywebview）或系统浏览器（没装时自动降级）
+  4. 独立窗口模式下静默启动常驻语音监听（托盘显示状态，不抢焦点）
 
 与 `start_rag.bat` 的分工
 -------------------------
@@ -23,6 +24,9 @@
   - Redis 不再要求你手动开：启动时会先探 `REDIS_PORT`，没在跑就自动拉起本机
     `redis-server.exe`（目录可用 `REDIS_HOME` 覆盖）；找不到或起不来时仍可运行，
     只是缓存与 JWT 黑名单降级为无。
+  - 常驻语音监听只在独立窗口（pywebview）模式下开，因为 token 要走 `js_api`
+    从页面推过来。`--no-voice` 或 `VOICE_ENABLED=0` 可关；语音层启动失败一律降级，
+    不影响笔记本身。
 """
 
 from __future__ import annotations
@@ -309,7 +313,55 @@ def explain_failure(error_box: dict[str, BaseException]) -> str:
 # --------------------------------------------------------------------------
 
 
-def open_window(url: str, prefer_browser: bool) -> str:
+def start_voice(port: int) -> tuple[object | None, object | None, object | None]:
+    """静默启动原生常驻语音层，返回 (js_api, tray, listener)。
+
+    三层都在启动器进程里跑，不依赖 WebView2 页面 —— 窗口最小化、焦点在别的
+    软件、页面被节流，会话都不受影响。任何一层起不来都只降级并记日志。
+    """
+    try:
+        from voice.bridge import VoiceBridge  # noqa: PLC0415
+        from voice.config import VoiceConfig  # noqa: PLC0415
+        from voice.session import VoiceSession  # noqa: PLC0415
+        from voice.tray import TrayIcon  # noqa: PLC0415
+        from voice.wake_listener import WakeListener  # noqa: PLC0415
+
+        config = VoiceConfig()
+        if not config.enabled:
+            logger.info("VOICE_ENABLED=0，跳过常驻语音监听")
+            return None, None, None
+
+        tray = TrayIcon()
+        tray.start()
+        listener = WakeListener(f"http://127.0.0.1:{port}", config, tray=tray)
+        # 会话层后挂（它需要 listener，listener 又要把两个回调交给它）
+        session = VoiceSession(listener)
+        listener.set_callbacks(on_wake=session.on_wake, on_utterance=session.handle_utterance)
+        listener.start()
+        # 后台预生成一句「我在查」缓存起来，收到指令时零网络立刻出声
+        if config.cue_enabled:
+            threading.Thread(
+                target=session.speaker.prepare_cue,
+                args=(config.cue_text,),
+                name="voice-cue-prepare",
+                daemon=True,
+            ).start()
+        logger.info("常驻语音监听已启动（唤醒词「小薇小薇」，会话与播报已接线）")
+        return VoiceBridge(listener, session), tray, listener
+    except Exception as exc:  # noqa: BLE001 —— 语音是附加能力，绝不能拖垮启动器
+        logger.warning("语音层启动失败，已跳过：%s", exc)
+        return None, None, None
+
+
+def stop_voice(voice_layer: tuple[object | None, object | None, object | None]) -> None:
+    _, tray, listener = voice_layer
+    if listener is not None:
+        listener.stop()  # type: ignore[attr-defined]
+    if tray is not None:
+        tray.stop()  # type: ignore[attr-defined]
+
+
+def open_window(url: str, prefer_browser: bool, js_api=None) -> str:
     """打开界面，返回实际使用的模式（"webview" / "browser"）
 
     :return: "webview" 表示调用会**阻塞**到窗口关闭；"browser" 立即返回
@@ -326,6 +378,7 @@ def open_window(url: str, prefer_browser: bool) -> str:
                 width=DEFAULT_WIDTH,
                 height=DEFAULT_HEIGHT,
                 min_size=(960, 640),
+                js_api=js_api,
             )
             webview.start()
             return "webview"
@@ -359,6 +412,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=0, help="指定端口，默认自动挑一个空闲的")
     parser.add_argument("--browser", action="store_true", help="强制用系统浏览器，不开独立窗口")
     parser.add_argument("--no-window", action="store_true", help="只起服务，不打开任何界面")
+    parser.add_argument("--no-voice", action="store_true", help="不启动常驻语音监听（也可用 VOICE_ENABLED=0）")
     parser.add_argument("--timeout", type=float, default=90.0, help="等待后端就绪的秒数")
     return parser.parse_args()
 
@@ -399,14 +453,20 @@ def main() -> int:
 
     logger.info("后端就绪：%s", url)
 
+    # 语音层只在独立窗口模式下有意义：token 靠 pywebview 的 js_api 从页面推过来
+    voice_layer: tuple[object | None, object | None, object | None] = (None, None, None)
+    if not args.browser and not args.no_window and not args.no_voice:
+        voice_layer = start_voice(port)
+
     try:
         if args.no_window:
             logger.info("已按 --no-window 跳过界面。按 Ctrl+C 退出。")
             block_until_interrupted(thread)
-        elif open_window(url, prefer_browser=args.browser) == "browser":
+        elif open_window(url, prefer_browser=args.browser, js_api=voice_layer[0]) == "browser":
             logger.info("已在浏览器打开 %s。关闭本窗口（或 Ctrl+C）即停止服务。", url)
             block_until_interrupted(thread)
     finally:
+        stop_voice(voice_layer)
         server.should_exit = True
         thread.join(5.0)
         logger.info("已停止")

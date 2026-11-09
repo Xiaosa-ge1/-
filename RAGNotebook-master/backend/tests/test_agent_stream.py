@@ -25,7 +25,7 @@ class _FakeSessionManager:
 class _FakeAgentWithSources:
     """假 Agent：模拟「先调工具拿到资料，再产出回答」的消息序列"""
 
-    async def astream(self, inputs, stream_mode=None):
+    async def astream(self, inputs, stream_mode=None, config=None):
         tool_message = ToolMessage(
             content="[1] 笔记《MySQL 索引》 (source_id: note:n1)\n索引失效",
             tool_call_id="c1",
@@ -131,7 +131,7 @@ def test_stream_persists_sources_with_message(monkeypatch):
 class _FakeAgentLongAnswer:
     """假 Agent：产出一段足够长的回答，用于验证沉淀建议的触发门槛"""
 
-    async def astream(self, inputs, stream_mode=None):
+    async def astream(self, inputs, stream_mode=None, config=None):
         text = "内容" * 60
         yield ("values", {"messages": [HumanMessage(content="hi")]})
         yield ("messages", (AIMessageChunk(content=text), {"langgraph_node": "model"}))

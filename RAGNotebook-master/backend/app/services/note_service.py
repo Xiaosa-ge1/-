@@ -2,6 +2,7 @@
 笔记服务层 —— 包含 CRUD、向量双写、异步自动标签等核心业务逻辑。
 """
 import asyncio
+import calendar
 import io
 import json
 import os
@@ -18,10 +19,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
 from app.models.note import Note, is_note_row
+from app.models.plan_rule import PlanRule
 from app.models.review_record import ReviewRecord
 from app.rag.embed_text import build_embed_text, should_embed_title
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION, chunk_note
-from app.schemas.models import NoteCreate, NoteResponse, NoteUpdate, PlanCreate, PlanUpdate
+from app.schemas.models import (
+    NoteCreate,
+    NoteResponse,
+    NoteUpdate,
+    PlanCreate,
+    PlanRuleCreate,
+    PlanRuleResponse,
+    PlanRuleUpdate,
+    PlanUpdate,
+)
 from app.utils.config import chroma_config
 from app.utils.input_sanitizer import sanitize_content
 from app.utils.path_tool import get_abstract_path
@@ -47,6 +58,55 @@ def _parse_clock(value: str | None) -> time | None:
 
 
 NOTES_COLLECTION_NAME = "notes_collection"
+
+#: 没设时长时，排程按多少分钟铺。**只用于拼时间，不写回数据** ——
+#: 用户没说要做多久，不该替他记一个「30 分钟」当事实。
+DEFAULT_PLAN_DURATION = 30
+
+
+def _minutes_of(t: time | None) -> int | None:
+    """time → 当天第几分钟。便于做加减，避免 time 对象跨小时进位。"""
+    return None if t is None else t.hour * 60 + t.minute
+
+
+def _fmt_minutes(minutes: int | None) -> str | None:
+    """当天第几分钟 → "HH:MM"。越界一律夹到 [00:00, 23:59]。"""
+    if minutes is None:
+        return None
+    minutes = max(0, min(int(minutes), 23 * 60 + 59))
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _time_of(minutes: int) -> time:
+    """当天第几分钟 → time。夹紧是必须的：往前推可能算出负数，time() 会直接抛。"""
+    minutes = max(0, min(int(minutes), 23 * 60 + 59))
+    return time(hour=minutes // 60, minute=minutes % 60)
+
+
+def _plan_end_minutes(note: Note) -> int | None:
+    """计划的结束时刻（当天第几分钟）。
+
+    🔴 `plan_end` 列已废弃，一律现算。没设时长就返回 None —— 不拿默认值糊上去，
+    否则前端会把「没设时长」显示成「09:00–09:30」，看着精确其实是编的。
+    """
+    start = _minutes_of(note.plan_start)
+    if start is None or not note.plan_duration:
+        return None
+    return start + note.plan_duration
+
+
+def _duration_from_range(start: time | None, end: time | None, duration: int | None) -> int | None:
+    """把「开始 + 结束」折算成时长；显式给了 duration 就以它为准。
+
+    入口仍然收 `end`，因为 Agent 听到的是区间（「九点到十点半开会」），不是时长。
+    但存的时候只留时长 —— 两份都存，改了其中一个另一个就变成错的，而且不会报错。
+    """
+    if duration is not None:
+        return duration if duration > 0 else None
+    s, e = _minutes_of(start), _minutes_of(end)
+    if s is None or e is None:
+        return None
+    return e - s if e > s else None
 
 
 def _sse_event(payload: dict) -> str:
@@ -174,8 +234,19 @@ class NoteService:
             plan_done=bool(note.plan_done),
             # TIME 列表直接用 "HH:MM"（前端 <input type="time"> 也吃这个格式）
             plan_start=note.plan_start.strftime("%H:%M") if note.plan_start else None,
-            plan_end=note.plan_end.strftime("%H:%M") if note.plan_end else None,
+            # 现算，不读 plan_end（那一列已废弃，历史值和 duration 可能打架）
+            plan_end=_fmt_minutes(_plan_end_minutes(note)),
             plan_priority=note.plan_priority or "normal",
+            plan_duration=note.plan_duration,
+            plan_break=note.plan_break or 0,
+            plan_deferred_from=(
+                note.plan_deferred_from.isoformat() if note.plan_deferred_from else None
+            ),
+            # 历史行若因迁移细节拿到 NULL，按「不参与」处理 —— 必须和新默认值一致。
+            # 原来反着来（NULL 当 True），那是「宁可多复习一篇」的时代；现在默认关，
+            # 再把 NULL 当 True 会出现「列表说没开、回顾页却在推」的自相矛盾。
+            review_enabled=bool(note.review_enabled) if note.review_enabled is not None else False,
+            review_question_count=note.review_question_count,
             created_at=str(note.created_at) if note.created_at else None,
             updated_at=str(note.updated_at) if note.updated_at else None,
         )
@@ -261,6 +332,18 @@ class NoteService:
         4. 若用户未提供 tags/category，后台异步任务自动生成
         """
         note_id = str(uuid.uuid4())
+        if payload.review_enabled is None:
+            # 没显式传开关 → 按用户的默认规则定。惰性导入避开模块级循环。
+            from app.services.review_service import review_service as _review_service
+
+            enabled = await _review_service.default_review_enabled(
+                db, user_id, payload.title, payload.category, payload.tags
+            )
+            review_source = "rule"
+        else:
+            enabled = payload.review_enabled
+            review_source = "manual"
+
         note = Note(
             id=note_id,
             user_id=user_id,
@@ -271,6 +354,9 @@ class NoteService:
             # 显式写死：ORM 的 default 只在「不传该字段」时生效，
             # 显式传能保证任何调用路径都不会漏掉这个判据
             note_type="note",
+            review_enabled=enabled,
+            review_source=review_source,
+            review_question_count=payload.review_question_count,
         )
         db.add(note)
         await db.commit()
@@ -305,7 +391,7 @@ class NoteService:
         """
         更新笔记：
         1. 更新 MySQL 中的 title/content/category/tags
-        2. 如果 content 变更，删除旧向量并写入新向量
+        2. 如果 content 变更，删除旧向量并写入新向量（**计划除外**）
         """
         stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
         result = await db.execute(stmt)
@@ -314,6 +400,11 @@ class NoteService:
             return None
 
         content_changed = payload.content is not None
+        # 🔴 计划不走向量写入。计划在 /plan 页可以直接点进编辑器改正文，
+        #    走的正是这个方法 —— 不拦住就会把待办塞进 notes_collection，
+        #    之后问「Redis 一致性怎么保证」可能检索出「周五前把 Redis 扩容」，
+        #    和 create_plan 里「计划不写向量库」的边界自相矛盾。
+        is_plan = note.note_type == "plan"
 
         if payload.title is not None:
             note.title = payload.title
@@ -326,12 +417,40 @@ class NoteService:
         if payload.is_pinned is not None:
             note.is_pinned = payload.is_pinned
 
+        # 复习开关：只改字段不够 —— 关掉时那条 review_record 还在，
+        # 它照样会出现在「今日回顾」里，用户会以为开关没生效。
+        review_toggled: bool | None = None
+        if payload.review_enabled is not None and bool(note.review_enabled) != payload.review_enabled:
+            note.review_enabled = payload.review_enabled
+            # 前端每次保存都会带上 review_enabled，只有**值真的变了**才算用户手动改过。
+            # 否则「保存正文」也会把它标成 manual，规则就不再对这篇生效。
+            note.review_source = "manual"
+            review_toggled = payload.review_enabled
+        # 用 model_fields_set 区分「没传」和「传了 null」：
+        # 后者是用户想改回「跟随全局默认」，不能当成不修改。
+        if "review_question_count" in payload.model_fields_set:
+            note.review_question_count = payload.review_question_count
+
         await db.commit()
         await db.refresh(note)
 
+        if review_toggled is False:
+            await db.execute(
+                delete(ReviewRecord).where(
+                    ReviewRecord.note_id == note_id,
+                    ReviewRecord.user_id == user_id,
+                )
+            )
+            await db.commit()
+            logger.info(f"【复习开关】关闭 note_id={note_id}，已移除回顾记录")
+        elif review_toggled is True:
+            # 重新打开：补建记录（幂等，已有则跳过）
+            _spawn(self._ensure_review_record(note_id, user_id, note.created_at))
+            logger.info(f"【复习开关】打开 note_id={note_id}，已排队补建回顾记录")
+
         # content 变更时同步更新向量（清除旧块 + 重新切块写入，清除已内含在
         # _write_note_vectors 里，这样块数变少时不会留下孤儿向量）
-        if content_changed:
+        if content_changed and not is_plan:
             try:
                 await asyncio.to_thread(
                     self._write_note_vectors, user_id, note_id, note.title, note.content
@@ -440,6 +559,7 @@ class NoteService:
         问「Redis 一致性怎么保证」就可能检索出「周五前把 Redis 扩容」，
         拿待办当知识依据回答。
         """
+        start = _parse_clock(payload.start)
         plan = Note(
             id=str(uuid.uuid4()),
             user_id=user_id,
@@ -448,8 +568,12 @@ class NoteService:
             note_type="plan",
             plan_date=payload.plan_date or date.today(),
             plan_done=False,
-            plan_start=_parse_clock(payload.start),
-            plan_end=_parse_clock(payload.end),
+            plan_start=start,
+            # 🔴 不再写 plan_end：结束时刻永远由 start + duration 现算。
+            #    两处都存的话，改了时长忘了改结束，一天里两条计划就重叠了，而且不报错。
+            plan_end=None,
+            plan_duration=_duration_from_range(start, _parse_clock(payload.end), payload.duration),
+            plan_break=max(0, payload.break_min or 0),
             plan_priority=payload.priority or "normal",
         )
         db.add(plan)
@@ -521,8 +645,14 @@ class NoteService:
             plan.plan_done = payload.plan_done
         if payload.start is not None:
             plan.plan_start = _parse_clock(payload.start)
-        if payload.end is not None:
-            plan.plan_end = _parse_clock(payload.end)
+        # 时长和结束时刻是同一件事的两种说法，落库只留时长（`duration=0` 表示清空）。
+        # 注意用 `payload.duration is not None` 判断「这次要不要动」——
+        # 传 0 也算动，只是动成 None。
+        if payload.duration is not None or payload.end is not None:
+            end = _parse_clock(payload.end) if payload.end is not None else None
+            plan.plan_duration = _duration_from_range(plan.plan_start, end, payload.duration)
+        if payload.break_min is not None:
+            plan.plan_break = max(0, payload.break_min)
         if payload.priority is not None:
             plan.plan_priority = payload.priority
 
@@ -543,6 +673,513 @@ class NoteService:
         await db.delete(plan)
         await db.commit()
         return True
+
+    async def schedule_plan(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        plan_id: str,
+        plan_date: date,
+        after_id: str | None = None,
+        before_id: str | None = None,
+    ) -> NoteResponse | None:
+        """把一条计划放到某一天的某个位置，**开始时刻由相邻计划推出来**。
+
+        为什么拖动必须落成一个具体时刻：列表按 `plan_start` 排序，只改顺序不写
+        时间，松手后会被排序弹回原位，用户会以为拖失败了。
+
+        推断规则（按优先级）：
+        1. 上面有计划 → 接在它「结束 + 休息」之后
+        2. 只有下面有计划 → 从它的开始时刻往前推（减去本条时长）
+        3. 该日完全没有时间锚点 → 从 09:00 起，按插入位置依次铺
+
+        算法放在后端而不是前端：前端没有测试框架，放过去就是不可测代码；
+        这里能拿到当天完整计划，也能写 pytest 覆盖锚点缺失、空日这些边界。
+        """
+        stmt = select(Note).where(
+            Note.id == plan_id,
+            Note.user_id == user_id,
+            Note.note_type == "plan",
+        )
+        plan = (await db.execute(stmt)).scalar_one_or_none()
+        if plan is None:
+            return None
+
+        # 目标日除自己以外的计划，顺序必须和列表一致，否则插入位置对不上
+        others = (await db.execute(
+            select(Note).where(
+                Note.user_id == user_id,
+                Note.note_type == "plan",
+                Note.plan_date == plan_date,
+                Note.id != plan_id,
+            ).order_by(
+                Note.plan_done.asc(),
+                Note.plan_start.is_(None).asc(),
+                Note.plan_start.asc(),
+                Note.created_at.asc(),
+            )
+        )).scalars().all()
+
+        index = self._insert_index(others, after_id, before_id)
+        start_minute = self._resolve_drop_start(others, index, plan)
+
+        from_date = plan.plan_date
+        plan.plan_date = plan_date
+        plan.plan_start = _time_of(start_minute)
+        # 没设时长的条目落下时必须补一个默认值 —— 否则它没有结束时刻，
+        # 下一条接在哪儿又变成猜的。补了要让调用方知道，所以写进响应（duration）。
+        if not plan.plan_duration:
+            plan.plan_duration = DEFAULT_PLAN_DURATION
+
+        if from_date != plan_date:
+            # 跨天拖动：记下原定日期，否则「本该昨天做」这个事实拖一次就永久消失
+            plan.plan_deferred_from = from_date
+        elif plan.plan_deferred_from and plan.plan_deferred_from == plan_date:
+            # 又拖回原日了，顺延标记自动失效
+            plan.plan_deferred_from = None
+
+        await db.commit()
+        await db.refresh(plan)
+        return self._doc_to_response(plan)
+
+    @staticmethod
+    def _insert_index(others: list[Note], after_id: str | None, before_id: str | None) -> int:
+        """把「插在哪条之后/之前」翻译成数组下标。
+
+        锚点可能在拖动过程中被删了，也可能属于别的日期 —— 两种都退化为「放到末尾」，
+        不报错：用户只是拖了一下，不该收到一个失败弹窗。
+        """
+        if after_id:
+            for i, item in enumerate(others):
+                if item.id == after_id:
+                    return i + 1
+        if before_id:
+            for i, item in enumerate(others):
+                if item.id == before_id:
+                    return i
+        return len(others)
+
+    @staticmethod
+    def _resolve_drop_start(others: list[Note], index: int, moving: Note) -> int:
+        """落点 → 开始时刻（当天第几分钟）。这是拖动排程的核心，纯函数便于单测。"""
+        prev = None
+        next_item = None
+        for i in range(min(index, len(others)) - 1, -1, -1):
+            if others[i].plan_start is not None:
+                prev = others[i]
+                break
+        for i in range(min(index, len(others)), len(others)):
+            if others[i].plan_start is not None:
+                next_item = others[i]
+                break
+
+        duration = moving.plan_duration or DEFAULT_PLAN_DURATION
+
+        if prev is not None:
+            base = _minutes_of(prev.plan_start) + (prev.plan_duration or DEFAULT_PLAN_DURATION)
+            return min(base + (prev.plan_break or 0), 23 * 60 + 59)
+        if next_item is not None:
+            return max(0, _minutes_of(next_item.plan_start) - duration)
+        # 该日一条带时间的都没有：从 09:00 起按插入顺序铺，否则拖过去没有任何参照
+        return min(9 * 60 + index * duration, 23 * 60 + 59)
+
+    # ------------------------------------------------------------------
+    # 日常任务规则（2026-11-07）：规则长期存在，每天/每周/每月生成一条普通计划
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _rule_hits(rule: PlanRule, day: date) -> bool:
+        """这一天该不该为这条规则生成实例。纯函数，便于单测闰年/月末边界。"""
+        if rule.repeat_type == "daily":
+            return True
+        if rule.repeat_type == "weekly":
+            return rule.weekday is not None and day.weekday() == rule.weekday
+        if rule.repeat_type == "monthly":
+            # 31 号在 2 月落到 28/29 号。不这么处理的话，这条规则一年会漏两个月。
+            last_day = calendar.monthrange(day.year, day.month)[1]
+            return day.day == min(rule.day_of_month or 1, last_day)
+        return False
+
+    @staticmethod
+    def _rule_to_response(rule: PlanRule) -> PlanRuleResponse:
+        return PlanRuleResponse(
+            id=rule.id,
+            title=rule.title,
+            content=rule.content or "",
+            repeat_type=rule.repeat_type,
+            weekday=rule.weekday,
+            day_of_month=rule.day_of_month,
+            start=rule.plan_start.strftime("%H:%M") if rule.plan_start else None,
+            duration=rule.plan_duration,
+            break_min=rule.plan_break or 0,
+            priority=rule.priority or "normal",
+            active=bool(rule.active),
+            last_generated=rule.last_generated.isoformat() if rule.last_generated else None,
+        )
+
+    async def list_plan_rules(self, db: AsyncSession, user_id: str) -> list[PlanRuleResponse]:
+        rows = (await db.execute(
+            select(PlanRule).where(PlanRule.user_id == user_id).order_by(PlanRule.created_at.asc())
+        )).scalars().all()
+        return [self._rule_to_response(r) for r in rows]
+
+    async def create_plan_rule(
+        self, db: AsyncSession, user_id: str, payload: PlanRuleCreate
+    ) -> PlanRuleResponse:
+        rule = PlanRule(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            title=(payload.title or "").strip() or "未命名日常",
+            content=payload.content or "",
+            repeat_type=payload.repeat_type,
+            weekday=payload.weekday,
+            day_of_month=payload.day_of_month,
+            plan_start=_parse_clock(payload.start),
+            plan_duration=payload.duration if payload.duration and payload.duration > 0 else None,
+            plan_break=max(0, payload.break_min or 0),
+            priority=payload.priority or "normal",
+            active=True,
+            # 不预设 last_generated：今天命中就立即生成一条，用户刚建完就能看见效果。
+            # 起点由 created_at 兜住，不会回补到规则建立之前的日子。
+            last_generated=None,
+        )
+        db.add(rule)
+        await db.commit()
+        await db.refresh(rule)
+        return self._rule_to_response(rule)
+
+    async def update_plan_rule(
+        self, db: AsyncSession, rule_id: str, user_id: str, payload: PlanRuleUpdate
+    ) -> PlanRuleResponse | None:
+        rule = (await db.execute(
+            select(PlanRule).where(PlanRule.id == rule_id, PlanRule.user_id == user_id)
+        )).scalar_one_or_none()
+        if rule is None:
+            return None
+
+        if payload.title is not None:
+            rule.title = payload.title.strip() or rule.title
+        if payload.content is not None:
+            rule.content = payload.content
+        if payload.repeat_type is not None:
+            rule.repeat_type = payload.repeat_type
+        if payload.weekday is not None:
+            rule.weekday = payload.weekday
+        if payload.day_of_month is not None:
+            rule.day_of_month = payload.day_of_month
+        if payload.start is not None:
+            rule.plan_start = _parse_clock(payload.start)
+        if payload.duration is not None:
+            rule.plan_duration = payload.duration if payload.duration > 0 else None
+        if payload.break_min is not None:
+            rule.plan_break = max(0, payload.break_min)
+        if payload.priority is not None:
+            rule.priority = payload.priority
+        if payload.active is not None:
+            rule.active = payload.active
+
+        await db.commit()
+        await db.refresh(rule)
+        return self._rule_to_response(rule)
+
+    async def delete_plan_rule(self, db: AsyncSession, rule_id: str, user_id: str) -> bool:
+        rule = (await db.execute(
+            select(PlanRule).where(PlanRule.id == rule_id, PlanRule.user_id == user_id)
+        )).scalar_one_or_none()
+        if rule is None:
+            return False
+        # 只删规则、不删已生成的实例：那些是真实发生过的安排，不该跟着规则一起消失
+        await db.delete(rule)
+        await db.commit()
+        return True
+
+    async def materialize_rules(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        today: date | None = None,
+        lookback_days: int = 7,
+    ) -> int:
+        """把日常规则生成成普通计划。打开计划页时调用，返回新建条数。
+
+        🔴 幂等靠 `(plan_rule_id, plan_date)` 这一对，不是靠标题 —— 用户改过标题就失效了。
+        回补窗口默认 7 天：补一个月会突然塞 30 条已过期的任务，除了制造焦虑没别的用。
+
+        为什么在打开页面时触发而不是定时任务：桌面壳关掉就没有常驻进程，
+        定时任务根本不会跑。页面打开时补生成，是这个形态下唯一可靠的时机。
+        """
+        today = today or date.today()
+        window_start = today - timedelta(days=max(1, lookback_days) - 1)
+
+        rules = (await db.execute(
+            select(PlanRule).where(PlanRule.user_id == user_id, PlanRule.active.is_(True))
+        )).scalars().all()
+        if not rules:
+            return 0
+
+        # 已有实例一次性捞出来，别在 7 天 × N 条规则的循环里逐天打库
+        existing = {
+            (rule_id, day)
+            for rule_id, day in (await db.execute(
+                select(Note.plan_rule_id, Note.plan_date).where(
+                    Note.user_id == user_id,
+                    Note.plan_rule_id.in_([r.id for r in rules]),
+                    Note.plan_date >= window_start,
+                    Note.plan_date <= today,
+                )
+            )).all()
+        }
+
+        created = 0
+        for rule in rules:
+            begin = window_start
+            if rule.last_generated:
+                begin = max(begin, rule.last_generated + timedelta(days=1))
+            if rule.created_at is not None:
+                begin = max(begin, rule.created_at.date())
+            if begin > today:
+                continue
+
+            cursor = begin
+            while cursor <= today:
+                if self._rule_hits(rule, cursor) and (rule.id, cursor) not in existing:
+                    db.add(Note(
+                        id=str(uuid.uuid4()),
+                        user_id=user_id,
+                        title=rule.title,
+                        content=rule.content or "",
+                        note_type="plan",
+                        plan_date=cursor,
+                        plan_done=False,
+                        plan_start=rule.plan_start,
+                        plan_end=None,
+                        plan_duration=rule.plan_duration,
+                        plan_break=rule.plan_break or 0,
+                        plan_priority=rule.priority or "normal",
+                        plan_rule_id=rule.id,
+                    ))
+                    created += 1
+                cursor += timedelta(days=1)
+
+            rule.last_generated = today
+
+        # 即使没生成新实例，last_generated 也要推进（比如规则是「每周一」而今天是周三）
+        await db.commit()
+        if created:
+            logger.info(f"【日常任务】为 {len(rules)} 条规则生成 {created} 条计划实例")
+        return created
+
+    # ------------------------------------------------------------------
+    # 碎片：随手记的一句话，尚未成为笔记（note_type="fragment"）
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _fragment_title(text: str) -> str:
+        """碎片的标题取原文首行前 30 字。
+
+        碎片本来就是一句话，让用户为它起标题等于把「随手记」变成「填表单」。
+        转成笔记后如果需要正式标题，用户可以在编辑器里改。
+        """
+        first_line = ""
+        for line in (text or "").splitlines():
+            if line.strip():
+                first_line = line.strip()
+                break
+        trimmed = first_line[:30].rstrip("，。；、,.;:： ")
+        return trimmed or first_line[:30] or "未命名碎片"
+
+    async def create_fragment(self, db: AsyncSession, user_id: str, text: str) -> NoteResponse:
+        """存一句灵感。
+
+        🔴 用 `note_type="fragment"` 而不是标签，因为碎片**不是笔记**：
+        不进笔记列表、不进语义检索、不进复习队列。这三条不用写任何过滤 ——
+        `is_note_row()` 只认 `NULL` 和 `"note"`，碎片天然落在外面。
+
+        也因此刻意不做三件事：**不写向量**（还没转正）、**不打标签**
+        （一句话分不出类，硬猜不如留空）、**不建回顾记录**（还没到该复习的东西）。
+        """
+        cleaned = (text or "").strip()
+        if not cleaned:
+            raise ValueError("碎片内容不能为空")
+
+        fragment = Note(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            title=self._fragment_title(cleaned),
+            content=cleaned,
+            tags=["碎片"],
+            note_type="fragment",
+        )
+        db.add(fragment)
+        await db.commit()
+        await db.refresh(fragment)
+        return self._doc_to_response(fragment)
+
+    async def list_fragments(
+        self, db: AsyncSession, user_id: str, target_date: date | None = None
+    ) -> list[NoteResponse]:
+        """取某天记的碎片（默认今天），按记下的先后正序。"""
+        day = target_date or date.today()
+        start = datetime.combine(day, time.min)
+        end = start + timedelta(days=1)
+
+        stmt = (
+            select(Note)
+            .where(
+                Note.user_id == user_id,
+                Note.note_type == "fragment",
+                Note.created_at >= start,
+                Note.created_at < end,
+            )
+            .order_by(Note.created_at.asc())
+        )
+        fragments = (await db.execute(stmt)).scalars().all()
+        return [self._doc_to_response(item) for item in fragments]
+
+    async def promote_fragment(
+        self, db: AsyncSession, note_id: str, user_id: str
+    ) -> NoteResponse | None:
+        """把碎片转成正式笔记 —— **只有这一步之后它才进笔记列表、才被检索到**。
+
+        转正要补三件事，缺一件就是「半成品」：
+        ① 改 `note_type`（进入笔记的所有查询口径）；
+        ② 写向量（能被语义检索）；
+        ③ 补建回顾记录 + 自动打标签（正式笔记该有的都有）。
+        """
+        stmt = select(Note).where(
+            Note.id == note_id,
+            Note.user_id == user_id,
+            Note.note_type == "fragment",
+        )
+        fragment = (await db.execute(stmt)).scalar_one_or_none()
+        if fragment is None:
+            return None
+
+        fragment.note_type = "note"
+        await db.commit()
+        await db.refresh(fragment)
+
+        try:
+            await asyncio.to_thread(
+                self._write_note_vectors, user_id, note_id, fragment.title, fragment.content
+            )
+        except Exception as e:
+            logger.error(f"碎片转笔记写向量失败 note_id={note_id}: {e}")
+
+        _spawn(self._auto_tag(note_id, user_id, fragment.content))
+        _spawn(self._ensure_review_record(note_id, user_id, fragment.created_at))
+
+        return self._doc_to_response(fragment)
+
+    # ------------------------------------------------------------------
+    # 每日总结：一天结束时回看「今天干了什么」
+    # ------------------------------------------------------------------
+
+    async def build_daily_summary(
+        self, db: AsyncSession, user_id: str, target_day: date | None = None
+    ) -> dict:
+        """生成当日总结（AI 写一段，不是统计报表）。
+
+        🔴 与「每日回顾」的分工，别合并：
+        - 每日回顾 = 做题巩固，问「记没记住」；
+        - 每日总结 = 回看产出，问「今天干了什么」。
+
+        素材只取**当天新建**的笔记与**当天**的计划，刻意不算「当天修改过的笔记」——
+        改一个错字就进总结的话，噪音会盖过真正的产出。
+        """
+        day = target_day or date.today()
+        start = datetime.combine(day, time.min)
+        end = start + timedelta(days=1)
+
+        notes = (await db.execute(
+            select(Note).where(
+                Note.user_id == user_id,
+                Note.note_type == "note",
+                Note.created_at >= start,
+                Note.created_at < end,
+            ).order_by(Note.created_at.asc())
+        )).scalars().all()
+
+        plans = (await db.execute(
+            select(Note).where(
+                Note.user_id == user_id,
+                Note.note_type == "plan",
+                Note.plan_date == day,
+            ).order_by(
+                Note.plan_start.is_(None).asc(),
+                Note.plan_start.asc(),
+                Note.created_at.asc(),
+            )
+        )).scalars().all()
+
+        fragment_titles = (await db.execute(
+            select(Note.title).where(
+                Note.user_id == user_id,
+                Note.note_type == "fragment",
+                Note.created_at >= start,
+                Note.created_at < end,
+            ).order_by(Note.created_at.asc())
+        )).scalars().all()
+        fragment_count = len(fragment_titles)
+
+        note_lines = [f"- {item.title}" for item in notes]
+        plan_lines = []
+        for plan in plans:
+            clock = plan.plan_start.strftime("%H:%M") if plan.plan_start else ""
+            state = "已完成" if plan.plan_done else "未完成"
+            plan_lines.append(f"- {clock} {plan.title}（{state}）".replace("  ", " "))
+
+        # 碎片只给前 5 条标题：全塞进 prompt 会让总结变成复述，
+        # 而完全不给又会让「只记了碎片」的那天被总结成「什么都没干」。
+        fragment_lines = [f"- {title}" for title in fragment_titles[:5]]
+
+        counts = {
+            "notes": len(notes),
+            "plans": len(plans),
+            "plans_done": sum(1 for item in plans if item.plan_done),
+            "fragments": int(fragment_count or 0),
+        }
+
+        if not note_lines and not plan_lines and not counts["fragments"]:
+            return {
+                "summary": "",
+                "generated": False,
+                "date": day.isoformat(),
+                "counts": counts,
+                "message": "今天没有新写的笔记，也没有排计划，先不用总结。",
+            }
+
+        try:
+            from langchain_core.messages import HumanMessage
+
+            from app.core.background_init import init_manager
+            from app.utils.prompt_loader import load_prompt
+
+            prompt = load_prompt("daily_summary_prompt").format(
+                day=day.isoformat(),
+                notes="\n".join(note_lines) or "（今天没有新笔记）",
+                fragments="\n".join(fragment_lines) or "（今天没有碎片）",
+                plans="\n".join(plan_lines) or "（今天没有计划）",
+            )
+            response = await init_manager.chat_model.ainvoke([HumanMessage(content=prompt)])
+            summary = (response.content or "").strip()
+        except Exception as e:
+            logger.error(f"生成每日总结失败: {e}")
+            return {
+                "summary": "",
+                "generated": False,
+                "date": day.isoformat(),
+                "counts": counts,
+                "message": f"生成失败：{e}",
+            }
+
+        return {
+            "summary": summary,
+            "generated": bool(summary),
+            "date": day.isoformat(),
+            "counts": counts,
+            "message": "" if summary else "模型这次没返回内容，再试一次。",
+        }
 
     async def find_notes(
         self,
@@ -842,6 +1479,41 @@ class NoteService:
                 await session.execute(stmt)
                 await session.commit()
 
+                # 🔴 打完标签才拿得到分类，默认规则必须在这里**重判一次**。
+                # 新建时用户大多不选分类，若只在 create_note 判一次，
+                # 「学习类默认加入」对最常见的创建路径等于没写。
+                # 只重判 rule 来源的，用户手动改过的绝不覆盖。
+                row = (await session.execute(
+                    select(Note.title, Note.review_source, Note.review_enabled)
+                    .where(Note.id == note_id, Note.user_id == user_id)
+                )).first()
+                if row and (row.review_source or "rule") != "manual":
+                    from app.services.review_service import review_service as _rs
+
+                    want = await _rs.default_review_enabled(
+                        session, user_id, row.title or "", category, tags
+                    )
+                    if want != bool(row.review_enabled):
+                        await session.execute(
+                            update(Note)
+                            .where(Note.id == note_id, Note.user_id == user_id)
+                            .values(review_enabled=want)
+                        )
+                        await session.commit()
+                        if want:
+                            await self._ensure_review_record(note_id, user_id)
+                        else:
+                            await session.execute(
+                                delete(ReviewRecord).where(
+                                    ReviewRecord.note_id == note_id,
+                                    ReviewRecord.user_id == user_id,
+                                )
+                            )
+                            await session.commit()
+                        logger.info(
+                            f"【默认规则重判】note_id={note_id} 分类={category} → 复习开关={want}"
+                        )
+
         except json.JSONDecodeError as e:
             logger.error(
                 f"解析 LLM 标签输出失败 note_id={note_id}, "
@@ -874,6 +1546,15 @@ class NoteService:
 
         try:
             async with AsyncSessionLocal() as session:
+                # 🔴 开关判断必须放在「已有记录」检查**之前**：
+                # 反过来的话，用户关掉开关后如果有人触发补建，
+                # 会因为记录已存在而直接 return，看起来像开关没生效。
+                enabled = (await session.execute(
+                    select(Note.review_enabled).where(Note.id == note_id)
+                )).scalar_one_or_none()
+                if enabled is not None and not enabled:
+                    return
+
                 existing = (await session.execute(
                     select(ReviewRecord.id)
                     .where(

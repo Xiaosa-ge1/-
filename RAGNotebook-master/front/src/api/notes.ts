@@ -119,7 +119,14 @@ export const notesApi = {
     return res.data
   },
 
-  create: async (data: { title: string; content: string; category?: string; tags?: string[] }) => {
+  create: async (data: {
+    title: string
+    content: string
+    category?: string
+    tags?: string[]
+    review_enabled?: boolean
+    review_question_count?: number | null
+  }) => {
     const res = await client.post<ApiResponse<Note>>(endpoints.noteCreate, data)
     return res.data
   },

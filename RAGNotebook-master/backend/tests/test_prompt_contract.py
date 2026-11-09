@@ -125,3 +125,26 @@ def test_assist_request_rejects_removed_continue_action():
     with pytest.raises(ValidationError):
         AssistRequest(content="x", action="continue")
 
+
+# ---------- 口述建计划的确认约束（2026-11-06 第三批） ----------
+
+def test_main_prompt_requires_confirmation_before_creating_plan():
+    """口述建计划必须先复述、拿到确认才落库。
+
+    模型看到的内容有两处：系统提示词和工具描述。提示词里漏了这条，
+    它会直接把「下午三点看牙医」建成计划 —— 而 ASR 错字、日期听岔、
+    时段解析失败三层叠加，错一次就污染数据。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "复述" in prompt
+    assert "明确同意后再调 `create_plan_tool`" in prompt
+
+
+def test_create_plan_tool_description_requires_confirmation():
+    """工具描述也要写 —— 模型选工具时主要看这段，不看系统提示词"""
+    from app.agent.agent_tools import create_plan_tool
+
+    description = create_plan_tool.description or ""
+    assert "只在用户确认后才能调用" in description
+    assert "不得调用" in description
+

@@ -1,12 +1,13 @@
 """
 回顾提醒 API 路由 —— 今日回顾列表、标记已回顾、获取回顾选择题。
 """
-from fastapi import Depends
+from fastapi import Depends, Query
 from fastapi.routing import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.success_response import success_response
 from app.db.db_config import get_db
+from app.schemas.models import ReviewSettingsUpdate
 from app.services.review_service import review_service
 from app.utils.auth_utils import get_current_user_id
 
@@ -72,8 +73,48 @@ async def get_review_question(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    根据笔记内容生成一道回顾选择题。
-    返回 {question, choices, answer} 结构。
+    按本篇目标题数生成一组回顾题，每题带原文依据 evidence。
+    返回 {questions, requested, generated, error}；失败时 questions 为空数组，
+    不再给与内容无关的兜底假题。
     """
     question_data = await review_service.get_review_question_for_note(db, note_id, user_id)
     return success_response(data=question_data)
+
+
+@review_router.get("/settings")
+async def get_review_settings(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """取用户的复习默认规则；没配置过时返回内置默认（不落库）。"""
+    return success_response(data=await review_service.get_settings(db, user_id))
+
+
+@review_router.put("/settings")
+async def update_review_settings(
+    payload: ReviewSettingsUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """改规则。**只影响此后新建的笔记**，已有笔记不会被隐式重算。"""
+    return success_response(
+        message="复习默认规则已保存",
+        data=await review_service.update_settings(db, user_id, payload),
+    )
+
+
+@review_router.post("/settings/recompute")
+async def recompute_review_defaults(
+    dry_run: bool = Query(True, description="true=只预览影响篇数，不写库"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """按当前规则补齐已有笔记：默认只预览，显式传 dry_run=false 才执行。
+
+    **只开不关**，且把已逾期的到期日分散到未来 7 天，避免几十篇一天涌出。
+    """
+    result = await review_service.recompute(db, user_id, dry_run=dry_run)
+    return success_response(
+        message="预览完成，未写库" if dry_run else f"已补齐 {result['enabled']} 篇",
+        data=result,
+    )

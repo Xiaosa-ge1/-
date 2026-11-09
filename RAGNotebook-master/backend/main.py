@@ -117,11 +117,22 @@ class SPAStaticFiles(StaticFiles):
 
     async def get_response(self, path, scope):
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
             if exc.status_code == 404 and "." not in path.rsplit("/", 1)[-1]:
-                return await super().get_response("index.html", scope)
-            raise
+                response = await super().get_response("index.html", scope)
+            else:
+                raise
+
+        # 🔴 HTML 必须禁缓存（2026-11-06 实测踩坑）：
+        # 桌面壳走 pywebview/WebView2，它把 index.html 存进磁盘缓存。
+        # 重新 build 后 assets 的 hash 变了，但壳里还拿着旧 index.html，
+        # 于是加载的仍是旧资源 —— 表现就是「代码改了、界面没变」，
+        # 本轮为此白排查一次。
+        # assets 文件名带 hash，撞不了名，不需要禁缓存。
+        if "text/html" in (response.headers.get("content-type") or ""):
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
 
 
 _dist_dir = _resolve_dist_dir()

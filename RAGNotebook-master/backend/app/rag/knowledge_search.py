@@ -181,21 +181,32 @@ def parse_source_id(source_id: str) -> tuple[str, str] | None:
     return prefix, doc_id
 
 
-def format_for_model(items: list[dict]) -> str:
+def format_for_model(items: list[dict], indexes: list[int] | None = None) -> str:
     """
     把结构化条目渲染成模型可读的文本
 
     带 [n] 编号是为了让模型在回答里标注引用（如「索引失效[1]」），
-    编号从 1 开始，与 items 顺序一一对应，便于后端反查来源。
+    编号与 items 顺序一一对应，便于后端反查来源。
+
+    🔴 **编号必须全局唯一，不能每批从 1 重来**（2026-11-06 修）：
+    一轮对话里模型常换关键词检索两次，两批都从 [1] 起号时，回答里的 `[2]`
+    同时指两篇不同的笔记，用户和裁判都无法判断。调用方因此传入 `indexes`，
+    由它在「本轮已用编号」里按 source_id 幂等分配（同一篇永远同一个号）。
 
     :param items: build_source_item 产出的结构化条目
+    :param indexes: 与 items 一一对应的编号；为 None 时从 1 连续编号（旧行为，
+                    单测与离线脚本仍按这个口径断言）
     :return: 带编号的文本；空列表返回空串
     """
     if not items:
         return ""
 
+    if indexes is not None and len(indexes) != len(items):
+        raise ValueError(f"indexes 长度 {len(indexes)} 与 items 数量 {len(items)} 不一致")
+
     blocks = []
-    for index, item in enumerate(items, 1):
+    for position, item in enumerate(items):
+        index = indexes[position] if indexes is not None else position + 1
         label = SOURCE_TYPE_LABELS.get(item.get("source_type", ""), "资料")
         title = item.get("title") or "无标题"
         snippet = item.get("snippet") or ""

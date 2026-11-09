@@ -157,9 +157,30 @@ function SourceCard({ group }: { group: SourceGroup }) {
   const location = useLocation()
   const from = location.pathname.startsWith('/chat') ? location.pathname : undefined
 
+  /**
+   * 引用编号必须显示在卡片上（2026-11-06）。
+   *
+   * 正文里是上标 `[3]`，但卡片此前不显示编号 —— 用户看到引用却无从核对，
+   * 编号等于装饰。同一篇文档的多个块被引用时会有多个编号，最多显示两个。
+   */
+  const indexes = Array.from(new Set(group.items.map((item) => item.index))).sort((a, b) => a - b)
+  const citeLabel = indexes.length === 0
+    ? ''
+    : indexes.length <= 2
+      ? `[${indexes.join(',')}]`
+      : `[${indexes.slice(0, 2).join(',')}…]`
+
   return (
 <div className="max-w-[280px]">
       <div className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+        {citeLabel && (
+          <span
+            className="shrink-0 tabular-nums text-[10px] px-1 rounded bg-[var(--color-hover)] text-[var(--color-text-tertiary)]"
+            title={`引用编号：${indexes.join(', ')}`}
+          >
+            {citeLabel}
+          </span>
+        )}
         {/* 🔴 卡片本体是链接：跳到原文并定位到被引用的那一段（2026-10-21） */}
         <Link
           to={sourceHref(group, from)}
