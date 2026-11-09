@@ -131,6 +131,7 @@ def build_openai_compat_chat_model(
     top_p: float | None = None,
     max_tokens: int | None = None,
     json_mode: bool = False,
+    thinking: bool | None = None,
 ) -> BaseChatModel:
     """
     构造「OpenAI 兼容协议」的聊天模型（新网关 maas.qianwenaiapi.com）。
@@ -169,6 +170,11 @@ def build_openai_compat_chat_model(
     :param max_tokens: 输出上限。裁判必须给足——实测思考占 84% token，
                        给小了会截断成空返回，样本被误记「未判定」，分母悄悄缩水
     :param json_mode: 要求输出 JSON 对象（裁判用，省掉解析兜底）
+    :param thinking: 覆盖 `{prefix}_ENABLE_THINKING`。
+        **None（默认）表示沿用环境变量**，行为与改造前完全一致；
+        传 False 只对本次构造的模型生效，不改全局配置。
+        用途：语音链路按请求关思考（2026-11-09，`voice=true` 时传 False）。
+        ⚠️ 只有本函数（OPENAI_COMPAT）支持，ALIYUN / OLLAMA 分支会忽略该参数。
     """
     from langchain_openai import ChatOpenAI
 
@@ -188,7 +194,8 @@ def build_openai_compat_chat_model(
     if missing:
         raise ValueError(f"OpenAI 兼容模型配置缺失: {', '.join(missing)}")
 
-    thinking = _env_bool(f"{prefix}_ENABLE_THINKING", True)
+    # 显式入参优先，None 才回落到环境变量（保持既有行为不变）
+    thinking = _env_bool(f"{prefix}_ENABLE_THINKING", True) if thinking is None else thinking
 
     # 🔴 采样参数：**必须有默认值**（按 prefix 区分职责），环境变量可覆盖
     default_temperature, default_top_p, default_seed = _default_sampling(prefix)

@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 
 import numpy as np
@@ -22,7 +23,7 @@ from voice.audio import VADSegmenter, pcm_to_wav, pick_input_device
 from voice.backend_client import BackendClient
 from voice.config import VoiceConfig
 from voice.tray import TrayIcon
-from voice.wake_words import is_wake_word, strip_wake_word
+from voice.wake_words import is_single_wake, is_wake_word, mask_for_log, split_wake_word
 
 logger = logging.getLogger("launcher.voice")
 
@@ -49,6 +50,7 @@ class WakeListener:
         self.tray = tray
         self._on_wake = on_wake
         self._on_utterance = on_utterance
+        self._on_retry: Callable[[], None] | None = None
 
         self._segments: queue.Queue[bytes] = queue.Queue(maxsize=2)
         self._stop = threading.Event()
@@ -61,6 +63,12 @@ class WakeListener:
         self._gate = threading.Event()
         self._gate.set()
         self._reset_vad = threading.Event()
+        # 🔴 跨段累计（2026-11-09）：真人喊两遍「小薇」中间常有 >400ms 停顿，
+        # 会被 VAD 切成两段、每段只剩一个「小薇」，单段匹配必然漏。
+        self._recent_text = ""
+        self._recent_at = 0.0
+        # 最近一次 VAD 断句（用户说完）的时刻，用于计算真实延迟
+        self._last_voice_at = 0.0
 
     # ------------------------------------------------------------------
     # 对外
@@ -81,6 +89,10 @@ class WakeListener:
         """会话层需要在 listener 之后构造（循环依赖），所以回调后挂。"""
         self._on_wake = on_wake
         self._on_utterance = on_utterance
+
+    def set_retry_hook(self, hook: Callable[[], None] | None) -> None:
+        """断网音频补传：由 worker 线程每 retry_interval 秒触发一次。"""
+        self._on_retry = hook
 
     @property
     def is_capture_paused(self) -> bool:
@@ -113,14 +125,15 @@ class WakeListener:
         """由结束词 / js_api 调用，退回待唤醒。"""
         # 万一在播报异常中断后结束，也要保证麦是开的
         self.resume_capture()
+        self._recent_text = ""
         self.set_state(IDLE, "云笔迹 · 待唤醒（喊「小薇小薇」）")
 
     def feed_text(self, text: str) -> bool:
         """调试入口：不经过麦克风，直接喂一段转写文本走判定。
 
-        自测和 js_api 用；命中返回 True。
+        自测和 js_api 用；命中返回 True。这里也走累计，行为与真实分段一致。
         """
-        return self._judge(text, b"")
+        return self._judge(self._accumulate(text), b"")
 
     def start(self) -> bool:
         if self._capture_thread is not None:
@@ -143,6 +156,7 @@ class WakeListener:
             if thread is not None:
                 thread.join(2.0)
         self._capture_thread = self._worker_thread = None
+        self.client.close()
         logger.info("语音常驻监听已停止")
 
     # ------------------------------------------------------------------
@@ -163,6 +177,10 @@ class WakeListener:
             min_voice_ms=self.config.min_voice_ms,
             silence_ms=self.config.silence_ms,
             max_segment_ms=self.config.max_segment_ms,
+            adaptive=self.config.rms_adaptive,
+            noise_ratio=self.config.rms_noise_ratio,
+            floor_min=self.config.rms_floor_min,
+            floor_max=self.config.rms_floor_max,
         )
         blocksize = int(self.config.sample_rate * self.config.frame_ms / 1000)
         self._device = pick_input_device(self.config.sample_rate)
@@ -176,6 +194,10 @@ class WakeListener:
                 self._reset_vad.clear()
             if status:
                 logger.warning("音频采集状态：%s", status)
+            # 会话态可以更早断句：用户说完就想听回应；待唤醒时留够两遍「小薇」的停顿
+            vad.silence_ms = (
+                self.config.silence_ms_listening if self.state == LISTENING else self.config.silence_ms
+            )
             pcm = np.frombuffer(indata, dtype="<i2").copy()
             for segment in vad.push(pcm):
                 self._enqueue(segment)
@@ -199,6 +221,9 @@ class WakeListener:
             self.set_state(ERROR, "云笔迹 · 麦克风不可用")
 
     def _enqueue(self, pcm: np.ndarray) -> None:
+        # 记下 VAD 断句时刻：这是「用户说完」的时间点，后续所有延迟都从这里算，
+        # 否则会把整段 ASR 漏在账外，日志比体感快一个量级。
+        self._last_voice_at = time.monotonic()
         wav = pcm_to_wav(pcm, self.config.sample_rate)
         try:
             self._segments.put_nowait(wav)
@@ -215,15 +240,23 @@ class WakeListener:
     # ------------------------------------------------------------------
 
     def _worker_loop(self) -> None:
+        next_retry = time.monotonic() + self.config.retry_interval
         while not self._stop.is_set():
             try:
                 wav = self._segments.get(timeout=0.3)
             except queue.Empty:
-                continue
-            try:
-                self._handle_segment(wav)
-            except Exception:  # noqa: BLE001 —— 单段失败不能打死 worker
-                logger.exception("处理语音段时异常")
+                wav = None
+            if wav is not None:
+                try:
+                    self._handle_segment(wav)
+                except Exception:  # noqa: BLE001 —— 单段失败不能打死 worker
+                    logger.exception("处理语音段时异常")
+            if self._on_retry is not None and time.monotonic() >= next_retry:
+                next_retry = time.monotonic() + self.config.retry_interval
+                try:
+                    self._on_retry()
+                except Exception:  # noqa: BLE001 —— 补传失败不能打死 worker
+                    logger.exception("补传待处理音频时异常")
 
     def _handle_segment(self, wav: bytes) -> None:
         state = self.state
@@ -253,17 +286,37 @@ class WakeListener:
 
         if not text:
             return
-        hit = self._judge(text, wav)
-        # 只记长度与是否命中，不把待唤醒时听到的环境人声写进日志
-        logger.info("【语音】待唤醒片段 %d 字节 → %d 字，%s", len(wav), len(text), "命中" if hit else "未命中")
+        combined = self._accumulate(text)
+        hit = self._judge(combined, wav)
+        # 只记长度与命中依据：非唤醒字一律打码，不把待唤醒时的环境人声写进日志
+        logger.info(
+            "【语音】待唤醒片段 %d 字节 → %d 字，累计 %d 字「%s」，%s",
+            len(wav), len(text), len(combined), mask_for_log(combined), "命中" if hit else "未命中",
+        )
+
+    def _accumulate(self, text: str) -> str:
+        """把窗口内的相邻段转写拼起来再判一次。
+
+        只保留尾部 48 字：足够覆盖「小薇…小薇 + 一句提问」，又不会无限增长。
+        超过窗口就丢掉旧文本，避免把几分钟前的「小薇」和现在这次拼成误命中。
+        """
+        now = time.monotonic()
+        if now - self._recent_at > self.config.wake_window:
+            self._recent_text = ""
+        self._recent_text = (self._recent_text + text)[-48:]
+        self._recent_at = now
+        return self._recent_text
 
     def _judge(self, text: str, wav: bytes) -> bool:
-        if not is_wake_word(text):
+        strict = is_wake_word(text)
+        if not strict and not (self.config.allow_single_wake and is_single_wake(text)):
             return False
         if self.state == LISTENING:
             return False
-        remainder = strip_wake_word(text)
-        logger.info("【语音】唤醒命中，残余文本 %d 字", len(remainder))
+        # 唤醒词之前的内容一律丢弃（可能是上一段的环境音/闲聊）
+        _, remainder = split_wake_word(text)
+        self._recent_text = ""
+        logger.info("【语音】唤醒命中（%s），残余文本 %d 字", "两遍" if strict else "单遍", len(remainder))
         self.set_state(LISTENING, "云笔迹 · 在听")
         if self._on_wake:
             try:

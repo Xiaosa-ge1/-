@@ -140,8 +140,12 @@ class AgentFactory:
         """获取默认系统提示词"""
         return load_prompt('main_prompt')
 
-    def _create_chat_model(self, custom_model: str | None = None):
-        """内部方法：根据LLM_TYPE创建聊天模型实例"""
+    def _create_chat_model(self, custom_model: str | None = None, custom_thinking: bool | None = None):
+        """内部方法：根据LLM_TYPE创建聊天模型实例
+
+        :param custom_thinking: 仅 OPENAI_COMPAT 生效，None 表示读环境变量。
+            语音链路用它按请求关思考，不影响其他链路。
+        """
         llm_type = os.getenv("LLM_TYPE", "ALIYUN").upper()
 
         if llm_type == "OLLAMA":
@@ -192,6 +196,7 @@ class AgentFactory:
                 "CHAT",
                 model_name=custom_model or self.model,
                 streaming=True,
+                thinking=custom_thinking,
                 # 🔴 不传 top_p → 走 `_default_sampling('CHAT')` 的按链路默认值
                 # （temperature=0.3 / top_p=0.9 / seed=42），见 utils/factory.py
             )
@@ -207,6 +212,7 @@ class AgentFactory:
             custom_model: str | None = None,
             custom_system_prompt: str | None = None,
             custom_middleware: list | None = None,
+            custom_thinking: bool | None = None,
     ):
         """
         核心工厂方法：创建全新的 LangGraph Agent 实例
@@ -218,9 +224,11 @@ class AgentFactory:
         :param custom_model: 自定义模型（覆盖默认）
         :param custom_system_prompt: 自定义系统提示词（覆盖默认）
         :param custom_middleware: 自定义中间件列表（覆盖默认）
+        :param custom_thinking: None = 读 `CHAT_ENABLE_THINKING`（默认行为，页面与评测走这条）；
+            传 False 只对本次 Agent 实例关思考，用于语音链路
         :return: 编译后的 LangGraph 图
         """
-        chat_model = self._create_chat_model(custom_model)
+        chat_model = self._create_chat_model(custom_model, custom_thinking)
         tools = custom_tools or self.default_tools
         middleware = custom_middleware if custom_middleware is not None else self.default_middleware
         system_prompt = custom_system_prompt or self.default_system_prompt
@@ -363,11 +371,39 @@ async def get_agent_response(
             "steps": []
         }
 
+# 语音模式追加的系统提示词（2026-11-09）。
+# 只在 QueryRequest.voice=True 时拼接，页面打字与评测仍用原提示词。
+VOICE_STYLE_SUFFIX = """
+
+【语音模式】本轮提问来自语音，回答会被直接朗读。用户多半正在做别的事，
+听你说话是有成本的 —— **少说一句就是帮他省两秒**。默认按下面执行：
+
+1. 只用一句话回答，能一句说清就绝不加第二句；**总长不超过 40 字**。
+   **开头不要带「嗯」「好的」「当然」「让我」「我来」这类语气词/过渡词** ——
+   第一个字就是答案本身（用户已经听过太多「嗯」了）。
+2. 「动作类」请求（记录想法/新建笔记/建计划/标记完成/删除）：**只回结果确认**，
+   例如「记下了」「计划已建好，明天九点」「已删除」。
+   不要复述刚记录的内容、不要点评、不要追问还要不要做别的 —— 用户要的是「办成了」，不是一段文字。
+3. 「查询类」请求：先给结论，最多补一句关键细节；不要列举、不要延伸解读。
+4. 即使问题很开放（「给点建议」「怎么做好」「帮我理一理」），也**只给一条最有用的**，
+   不要铺开成清单，不要分点，不要同时给三个方案让用户选。
+5. 只有用户明确说「详细说」「展开讲讲」时，才允许超出一句话。
+6. 不输出 Markdown 标记、表格、代码块、清单和链接。
+7. 不复述用户的问题，不说「我在查」「请稍等」这类空话。
+   **更不要把内部计划说出来**：「我先查一下」「需要调用 find_notes_tool」「让我确认日期」
+   这类话一个都不许出现在回答里 —— 直接去做，只回结果。
+8. 需要多步查询时用最少的工具调用拿到结果，不要反复换关键词重试。
+
+再强调一次：**一句话，40 字以内，除非用户让你展开。** 用户要的是「事情办成了」，
+不是「一段文字」—— 说多了他不会觉得你专业，只会觉得吵。"""
+
+
 async def get_agent_stream_response(
         query: str,
         session_id: str,
         user_id: str,
         custom_tools: list[BaseTool] | None = None,
+        voice: bool = False,
         **kwargs
 ) -> AsyncGenerator[str, None]:
     """
@@ -380,9 +416,20 @@ async def get_agent_stream_response(
     :param session_id: 会话 ID
     :param user_id: 用户 ID
     :param custom_tools: 自定义工具（可选）
+    :param voice: 语音模式（回答会被朗读：提示词更短更口语。**不关思考** ——
+        关思考会让模型把过渡语当最终回答、不生成工具调用，见下方注释）
     :param kwargs: 其他参数
     :return: 流式响应生成器
     """
+    if voice and "custom_system_prompt" not in kwargs:
+        # 只影响 voice=true 的请求：页面打字与评测仍走原提示词，基线不动
+        kwargs["custom_system_prompt"] = agent_factory.default_system_prompt + VOICE_STYLE_SUFFIX
+        logger.info("【Agent流式响应】语音模式：已附加口语化约束")
+    # 🔴 2026-11-09 回滚：这里曾设 custom_thinking=False（省约 1.7s），真机验证发现
+    # qwen3.8-flash 关闭思考后会把「让我先看看你现在的笔记情况」当成完整回答直接 stop
+    # —— tool_calls 为空、output_tokens 只有 8、output_token_details 无 reasoning，
+    # Agent 图就地结束，用户什么都拿不到。省下的 1.7s 不值这个代价，语音恢复默认思考。
+    # `custom_thinking` 参数保留在工厂里（默认 None，对所有既有调用方无影响）。
 
     thinking_queue = asyncio.Queue()
     agent_result_holder = {"response": None, "error": None, "messages": []}

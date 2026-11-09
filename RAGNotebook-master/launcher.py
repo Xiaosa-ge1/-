@@ -32,6 +32,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import shutil
@@ -331,18 +332,31 @@ def start_voice(port: int) -> tuple[object | None, object | None, object | None]
             logger.info("VOICE_ENABLED=0，跳过常驻语音监听")
             return None, None, None
 
-        tray = TrayIcon()
+        # 托盘左键 = 中止当前这一轮（思考中）或结束会话（在听）。
+        # 思考期间麦克风是关的，喊不停，必须有一个「点一下」的出口。
+        session_ref: dict[str, object] = {}
+
+        def _on_tray_click() -> None:
+            current = session_ref.get("session")
+            if current is not None:
+                current.cancel()  # type: ignore[attr-defined]
+
+        tray = TrayIcon(on_click=_on_tray_click)
         tray.start()
         listener = WakeListener(f"http://127.0.0.1:{port}", config, tray=tray)
         # 会话层后挂（它需要 listener，listener 又要把两个回调交给它）
         session = VoiceSession(listener)
+        session_ref["session"] = session
         listener.set_callbacks(on_wake=session.on_wake, on_utterance=session.handle_utterance)
+        # 断网时留下的提问由 worker 线程定期补传
+        listener.set_retry_hook(session.retry_pending)
         listener.start()
-        # 后台预生成一句「我在查」缓存起来，收到指令时零网络立刻出声
+        # 后台预生成几个极短语气词（「嗯」「好」）缓存起来：
+        # Agent 首字迟迟不到时才播，不再每逢指令都念「我在查，请稍等」
         if config.cue_enabled:
             threading.Thread(
                 target=session.speaker.prepare_cue,
-                args=(config.cue_text,),
+                args=(config.cue_texts,),
                 name="voice-cue-prepare",
                 daemon=True,
             ).start()
@@ -361,9 +375,30 @@ def stop_voice(voice_layer: tuple[object | None, object | None, object | None]) 
         tray.stop()  # type: ignore[attr-defined]
 
 
-def open_window(url: str, prefer_browser: bool, js_api=None) -> str:
+def attach_voice_window(voice_layer: tuple[object | None, object | None, object | None], window) -> None:
+    """把语音回合回推到页面 —— 唤醒发起的对话要直接出现在 AI 对话页。
+
+    原生侧拿不到前端 state，只能用 `evaluate_js` 投递一个事件；页面在
+    `voiceBridge.ts` 里挂了 `window.__ragVoiceEvent` 接住。窗口不在前台、
+    页面被节流都不影响投递（这条通道不依赖定时器）。
+    """
+    bridge = voice_layer[0]
+    session = getattr(bridge, "session", None)
+    if session is None or window is None:
+        return
+
+    def sink(kind: str, payload: dict) -> None:
+        data = json.dumps({"kind": kind, **payload}, ensure_ascii=False)
+        window.evaluate_js(f"window.__ragVoiceEvent && window.__ragVoiceEvent({data})")
+
+    session.set_event_sink(sink)
+    logger.info("语音回合已接通页面回推")
+
+
+def open_window(url: str, prefer_browser: bool, js_api=None, on_window=None) -> str:
     """打开界面，返回实际使用的模式（"webview" / "browser"）
 
+    :param on_window: 窗口创建后、进入消息循环前的回调（用来接语音回推）
     :return: "webview" 表示调用会**阻塞**到窗口关闭；"browser" 立即返回
     """
     if not prefer_browser:
@@ -372,7 +407,7 @@ def open_window(url: str, prefer_browser: bool, js_api=None) -> str:
         except ImportError:
             logger.info("未安装 pywebview，改用系统浏览器。想要独立窗口：pip install pywebview")
         else:
-            webview.create_window(
+            window = webview.create_window(
                 APP_TITLE,
                 url,
                 width=DEFAULT_WIDTH,
@@ -380,6 +415,11 @@ def open_window(url: str, prefer_browser: bool, js_api=None) -> str:
                 min_size=(960, 640),
                 js_api=js_api,
             )
+            if on_window is not None:
+                try:
+                    on_window(window)
+                except Exception:  # noqa: BLE001 —— 回推接不上不影响窗口本身
+                    logger.warning("语音回推接线失败", exc_info=True)
             webview.start()
             return "webview"
 
@@ -462,7 +502,12 @@ def main() -> int:
         if args.no_window:
             logger.info("已按 --no-window 跳过界面。按 Ctrl+C 退出。")
             block_until_interrupted(thread)
-        elif open_window(url, prefer_browser=args.browser, js_api=voice_layer[0]) == "browser":
+        elif open_window(
+            url,
+            prefer_browser=args.browser,
+            js_api=voice_layer[0],
+            on_window=lambda window: attach_voice_window(voice_layer, window),
+        ) == "browser":
             logger.info("已在浏览器打开 %s。关闭本窗口（或 Ctrl+C）即停止服务。", url)
             block_until_interrupted(thread)
     finally:

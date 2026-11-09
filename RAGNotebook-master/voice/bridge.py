@@ -1,13 +1,17 @@
 """pywebview JS API —— 前端与原生语音层之间唯一的桥。
 
-前端只做两件事：登录后把 JWT 推过来、需要时读一下状态显示。
+前端做三件事：登录后把 JWT 推过来、读一下状态显示、点「停止」中止当前这一轮。
 音频、请求、播报都不经过 JS，所以页面被节流也不影响会话。
+
+反向通道（原生 → 页面）不走这里：pywebview 的 js_api 只有 JS 调 Python 一个方向，
+回推由 `launcher.attach_voice_window()` 用 `evaluate_js` 投递，页面在
+`voiceBridge.ts` 里挂 `window.__ragVoiceEvent` 接住。
 """
 from __future__ import annotations
 
 import logging
 
-from voice.wake_listener import WakeListener
+from voice.wake_listener import LISTENING, THINKING, WakeListener
 
 logger = logging.getLogger("launcher.voice")
 
@@ -23,9 +27,12 @@ class VoiceBridge:
         return {"ok": True}
 
     def get_voice_state(self) -> dict:
+        state = self.listener.state
         return {
-            "state": self.listener.state,
+            "state": state,
             "has_token": self.listener.client.has_token,
+            "busy": state == THINKING,
+            "listening": state == LISTENING,
         }
 
     def end_voice_session(self) -> dict:
@@ -35,6 +42,13 @@ class VoiceBridge:
         else:
             self.listener.end_session()
         return {"ok": True, "state": self.listener.state}
+
+    def cancel_voice_turn(self) -> dict:
+        """中止当前这一轮：思考中停止请求，在听时等价于结束会话。"""
+        cancelled = False
+        if self.session is not None:
+            cancelled = bool(self.session.cancel())
+        return {"ok": True, "cancelled": cancelled, "state": self.listener.state}
 
     def voice_debug(self, text: str) -> dict:
         """不经过麦克风，直接喂一段文本走唤醒判定。

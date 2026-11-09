@@ -15,6 +15,14 @@ import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
 import { rehypeCitations } from '../utils/rehypeCitations'
+import {
+  cancelVoiceTurn,
+  endVoiceSession,
+  getVoiceState,
+  hasVoiceBridge,
+  subscribeVoice,
+  type VoiceState,
+} from '../utils/voiceBridge'
 import type { SourceItem, SuggestionData } from '../types/api'
 
 interface Message {
@@ -249,6 +257,15 @@ export default function AIChat() {
   const [toolTrace, setToolTrace] = useState<{ label: string; hint: string }[]>([])
   const [showThinking, setShowThinking] = useState(true)
   const [loadingHistory, setLoadingHistory] = useState(false)
+  // 桌面端常驻语音：原生侧回推状态，这里只负责显示与「停止」
+  const [voiceState, setVoiceState] = useState<VoiceState | null>(null)
+  // 原生侧刚把页面切到语音会话时，跳过这一次历史加载，避免把刚追加的消息洗掉
+  const skipHistoryRef = useRef<string | null>(null)
+  // 订阅只挂一次：用 ref 读当前会话，避免切会话瞬间漏事件
+  const sessionIdRef = useRef<string | undefined>(sessionId)
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef('')
   const rafRef = useRef<number | null>(null)
@@ -277,6 +294,11 @@ export default function AIChat() {
 
   useEffect(() => {
     if (sessionId) {
+      // 语音会话刚被采纳时，本地已经追加了消息，别再拉一次历史覆盖掉
+      if (skipHistoryRef.current === sessionId) {
+        skipHistoryRef.current = null
+        return
+      }
       setLoadingHistory(true)
       sessionsApi.get(sessionId).then((res) => {
         const data = res.data as {
@@ -301,6 +323,74 @@ export default function AIChat() {
       }).catch(() => {}).finally(() => setLoadingHistory(false))
     }
   }, [sessionId])
+
+  /**
+   * 桌面端常驻语音：轮询状态只为显示浮层与「停止」按钮。
+   *
+   * 🔴 语音本身的采集/请求/播报全在原生侧，页面被节流也不影响；
+   * 这里轮询失败（浏览器模式没有 pywebview）就静默不显示。
+   */
+  useEffect(() => {
+    if (!hasVoiceBridge()) return
+    let alive = true
+    const tick = () => {
+      void getVoiceState().then((state) => {
+        if (alive) setVoiceState(state)
+      })
+    }
+    tick()
+    const timer = window.setInterval(tick, 1500)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  /**
+   * 唤醒发起的对话直接落到本页（2026-11-09）。
+   *
+   * 原生侧每轮推两个事件：用户提问（拿到 session_id 立刻显示）与完整回答。
+   * 首次收到时把页面切到那个会话并跳过历史加载，之后照常追加 —— 这样语音
+   * 与打字共用同一条会话记录，建计划/记笔记这类有副作用的指令能当场核对。
+   */
+  useEffect(() => {
+    return subscribeVoice((event) => {
+      if (event.kind === 'user') {
+        sessionStorage.setItem('lastSessionId', event.session_id)
+        // 语音会话和当前页面不是同一条：清空本地消息再切过去，
+        // 否则会把上一场对话和这一场拼在一起
+        const adopting = event.session_id !== sessionIdRef.current
+        sessionIdRef.current = event.session_id
+        if (adopting) {
+          skipHistoryRef.current = event.session_id
+          navigate(`/chat/${event.session_id}`, { replace: true })
+        }
+        setCurrentThinking('')
+        setToolTrace([])
+        setMessages((prev) =>
+          adopting ? [{ role: 'user', content: event.text }] : [...prev, { role: 'user', content: event.text }]
+        )
+        return
+      }
+      // 用户已经切走别的会话时，这条回答不该插到当前对话里
+      if (event.session_id !== sessionIdRef.current) return
+      setMessages((prev) => {
+        const last = prev[prev.length - 1]
+        if (last?.role === 'assistant' && last.content === event.text) return prev
+        return [...prev, { role: 'assistant', content: event.text }]
+      })
+    })
+  }, [navigate])
+
+  const handleVoiceAction = useCallback(async () => {
+    if (voiceState?.state === 'thinking') {
+      await cancelVoiceTurn()
+    } else {
+      await endVoiceSession()
+    }
+    const state = await getVoiceState()
+    setVoiceState(state)
+  }, [voiceState?.state])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -509,6 +599,33 @@ export default function AIChat() {
 
   return (
     <div className="h-full flex flex-col">
+      {/* 桌面端常驻语音状态：只有原生层在跑时才出现，不抢焦点 */}
+      {voiceState && voiceState.state !== 'idle' && (
+        <div className="fixed bottom-28 right-6 z-20 flex items-center gap-2 px-3 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg text-xs">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              voiceState.state === 'error'
+                ? 'bg-red-500'
+                : voiceState.state === 'thinking'
+                  ? 'bg-amber-500 animate-pulse'
+                  : 'bg-emerald-500 animate-pulse'
+            }`}
+          />
+          <span className="text-[var(--color-text-secondary)]">
+            {voiceState.state === 'thinking'
+              ? '语音 · 处理中'
+              : voiceState.state === 'error'
+                ? '语音 · 识别异常'
+                : '语音 · 在听'}
+          </span>
+          <button
+            onClick={() => void handleVoiceAction()}
+            className="px-2 py-0.5 rounded-full border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors"
+          >
+            {voiceState.state === 'thinking' ? '停止' : '结束'}
+          </button>
+        </div>
+      )}
       {messages.length > 0 && (
         <div className="shrink-0 px-6 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)]">
           <div className="max-w-3xl mx-auto flex justify-end">

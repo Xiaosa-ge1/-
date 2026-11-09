@@ -60,7 +60,34 @@ class VoiceConfig:
         self.rms_threshold = int(pick("VOICE_RMS_THRESHOLD", "300"))
         self.min_voice_ms = int(pick("VOICE_MIN_VOICE_MS", "150"))
         self.silence_ms = int(pick("VOICE_SILENCE_MS", "400"))
+        # 会话态（已唤醒）可以更早断句：用户说完就想立刻得到回应，
+        # 而待唤醒时要留够两遍「小薇」之间的停顿，所以两档不同。
+        self.silence_ms_listening = int(pick("VOICE_SILENCE_MS_LISTENING", "300"))
         self.max_segment_ms = int(pick("VOICE_MAX_SEGMENT_MS", "30000"))
+
+        # 🔴 自适应门限（2026-11-09）：固定 300 对远场太严、对风扇太松。
+        # 有效门限 = 底噪 EMA × ratio + 40，再夹在 [floor_min, floor_max]。
+        self.rms_adaptive = pick("VOICE_RMS_ADAPTIVE", "1").lower() not in ("0", "false", "no", "off")
+        self.rms_noise_ratio = float(pick("VOICE_RMS_RATIO", "3.0"))
+        self.rms_floor_min = int(pick("VOICE_RMS_FLOOR_MIN", "120"))
+        self.rms_floor_max = int(pick("VOICE_RMS_FLOOR_MAX", "900"))
+
+        # 🔴 跨段累计窗口（2026-11-09）：真人喊「小薇……小薇」中间停 400ms
+        # 就会被 VAD 切成两段，单段各只有一个「小薇」，严格匹配必然漏。
+        # 窗口内把相邻段的转写拼起来再判一次。
+        # 默认 8s：真机日志里用户两次尝试间隔 5~6 秒，4s 窗口一次都没生效。
+        self.wake_window = float(pick("VOICE_WAKE_WINDOW", "8.0"))
+
+        # 🔴 单遍唤醒（2026-11-09 真机实测倒逼）：只喊一遍、或第二遍被 VAD
+        # 切走时，严格两遍永远等不到。只在「整句就是小薇[语气词]」时生效，
+        # 「小薇是谁」不会误唤醒。VOICE_ALLOW_SINGLE_WAKE=0 可关。
+        self.allow_single_wake = pick("VOICE_ALLOW_SINGLE_WAKE", "1").lower() not in (
+            "0", "false", "no", "off",
+        )
+
+        # 播报语速与分句流式合成
+        self.tts_speed = float(pick("TTS_SPEED", "1.0"))
+        self.tts_sentence_min = int(pick("VOICE_TTS_SENTENCE_MIN", "8"))
 
         self.asr_timeout = float(pick("ASR_TIMEOUT", "20"))
         self.tts_timeout = float(pick("TTS_TIMEOUT", "30"))
@@ -68,5 +95,32 @@ class VoiceConfig:
 
         # 响应体感：收到指令后立刻出声的提示语。启动时后台预生成一次并缓存，
         # 之后播放零网络、不阻塞 Agent 请求。VOICE_CUE_ENABLED=0 可关。
-        self.cue_enabled = pick("VOICE_CUE_ENABLED", "1").lower() not in ("0", "false", "no", "off")
-        self.cue_text = pick("VOICE_CUE_TEXT", "我在查，请稍等。")
+        #
+        # 🔴 2026-11-09 改「延迟门控」：不再每次必播。Agent 首字在
+        # cue_delay_ms 内到达就**一声不吭**直接进回答；超过才给一个
+        # 0.2~0.4 秒的语气词（「嗯」「好」），避免「我在查，请稍等」这种
+        # 每逢指令必念的机械话术，也不再用 2 秒提示音把答案推后。
+        #
+        # 🔴 2026-11-09 二次改：**默认关闭**。用户明确要求「不要嗯、好的这类
+        # 语气词或填充词，直接给回答」。代价是首句合成完成前完全静音
+        # （真机 5~10s），想要即时反馈时用 VOICE_CUE_ENABLED=1 开回来。
+        self.cue_enabled = pick("VOICE_CUE_ENABLED", "0").lower() not in ("0", "false", "no", "off")
+        self.cue_mode = pick("VOICE_CUE_MODE", "short").lower()
+        self.cue_delay_ms = int(pick("VOICE_CUE_DELAY_MS", "900"))
+        self.cue_text = pick("VOICE_CUE_TEXT", "嗯")
+        self.cue_texts = [
+            part.strip()
+            for part in pick("VOICE_CUE_TEXTS", "嗯,好,嗯嗯").split(",")
+            if part.strip()
+        ] or [self.cue_text]
+
+        # 断网留存与重传（批次 3）：只在网络类错误时把音频留在本机临时目录，
+        # 恢复后按顺序补传。VOICE_OFFLINE_RETRY=0 可关。
+        self.offline_enabled = pick("VOICE_OFFLINE_RETRY", "1").lower() not in (
+            "0", "false", "no", "off",
+        )
+        self.retry_interval = float(pick("VOICE_RETRY_INTERVAL", "20"))
+
+        # 唤醒后多久没说话自动退回待唤醒（秒，0 = 关闭）。
+        # 默认关闭：用户的规则是「只有显式说结束才退」，这条要单独点头才开。
+        self.idle_timeout = float(pick("VOICE_IDLE_TIMEOUT", "0"))

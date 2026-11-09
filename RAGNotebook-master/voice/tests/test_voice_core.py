@@ -17,9 +17,19 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from voice.audio import VADSegmenter, pcm_to_wav  # noqa: E402
-from voice.backend_client import BackendClient  # noqa: E402
+from voice.backend_client import AuthError, BackendClient  # noqa: E402
 from voice.config import VoiceConfig  # noqa: E402
-from voice.wake_words import is_end_command, is_wake_word, normalize, strip_wake_word  # noqa: E402
+from voice.wake_listener import WakeListener  # noqa: E402
+from voice.wake_words import (  # noqa: E402
+    is_end_command,
+    is_meaningful_query,
+    is_single_wake,
+    is_wake_word,
+    mask_for_log,
+    normalize,
+    split_wake_word,
+    strip_wake_word,
+)
 
 FRAME = 480  # 30ms @ 16kHz
 
@@ -68,14 +78,63 @@ class WakeWordTests(unittest.TestCase):
         self.assertEqual(strip_wake_word("小薇小薇，帮我查下今天的计划"), "帮我查下今天的计划")
         self.assertEqual(strip_wake_word("小薇小薇"), "")
 
+    def test_filler_between_two_repetitions_still_matches(self):
+        """真人口语会夹「啊/嗯」：小薇啊小薇 也要算喊中。"""
+        for text in ("小薇啊小薇", "小薇嗯小薇", "小微呀小微"):
+            with self.subTest(text=text):
+                self.assertTrue(is_wake_word(text))
+
+    def test_single_wake_only_when_the_whole_utterance_is_the_word(self):
+        """真机日志里三次尝试只有 2~4 个字 —— 只喊一遍时必须能醒。"""
+        for text in ("小薇", "小微。", "小薇啊", "小薇呀！"):
+            with self.subTest(text=text):
+                self.assertTrue(is_single_wake(text))
+        # 整句不是它就不能算，否则问一句「小薇是谁」就被唤醒
+        for text in ("小薇是谁", "小薇说了什么", "今天天气不错", ""):
+            with self.subTest(text=text):
+                self.assertFalse(is_single_wake(text))
+
+    def test_mask_keeps_only_wake_related_chars(self):
+        """日志要能看出「小薇··」这种形状，但不能把环境人声记下来。"""
+        masked = mask_for_log("小薇今天天气不错")
+        self.assertTrue(masked.startswith("小薇"))
+        self.assertNotIn("天气", masked)
+        self.assertEqual(len(masked), 8)
+
+    def test_trailing_particle_is_swallowed(self):
+        """「小薇小薇啊」的「啊」不是提问 —— 这是「说出唤醒词却得到莫名其妙回复」的根因。"""
+        self.assertEqual(split_wake_word("小薇小薇啊"), ("", ""))
+        self.assertEqual(split_wake_word("小薇啊"), ("", ""))
+        self.assertEqual(split_wake_word("小微小微哦"), ("", ""))
+        self.assertEqual(strip_wake_word("小薇小薇嗯帮我查"), "帮我查")
+
+    def test_noise_is_not_a_meaningful_query(self):
+        for text in ("", "啊", "嗯", "哦", "嗯嗯", "哦哦", "哎呀", "呃呃"):
+            with self.subTest(text=text):
+                self.assertFalse(is_meaningful_query(text))
+        for text in ("好", "对", "帮我查计划", "今天有什么安排"):
+            with self.subTest(text=text):
+                self.assertTrue(is_meaningful_query(text))
+
+    def test_prefix_before_wake_word_is_not_a_question(self):
+        """跨段累计后，唤醒词之前的闲聊不能被当成第一轮提问。"""
+        self.assertEqual(strip_wake_word("今天天气不错小薇小薇帮我查"), "帮我查")
+        self.assertEqual(strip_wake_word("今天天气不错小薇小薇"), "")
+
     def test_end_command_needs_a_short_standalone_sentence(self):
         self.assertTrue(is_end_command("结束"))
         self.assertTrue(is_end_command("结束对话吧"))
+        self.assertTrue(is_end_command("关闭语音"))
+        self.assertTrue(is_end_command("先这样吧"))
         self.assertTrue(is_end_command("退下吧"))
         # 子串命中会把会话误关，必须挡住
         self.assertFalse(is_end_command("这个项目的结束时间是什么"))
         self.assertFalse(is_end_command("关于结束条件我们再讨论一下计划安排"))
         self.assertFalse(is_end_command(""))
+        # 🔴 2026-11-09 收紧的三个真实误杀场景
+        self.assertFalse(is_end_command("退出了怎么办"))
+        self.assertFalse(is_end_command("结束了吗"))
+        self.assertFalse(is_end_command("不用了"))
 
 
 class VADTests(unittest.TestCase):
@@ -126,6 +185,95 @@ class VADTests(unittest.TestCase):
             self.assertEqual(f.getnframes(), FRAME)
 
 
+class AdaptiveVADTests(unittest.TestCase):
+    """固定门限 300 的两个反面：安静房间喊不醒、嘈杂房间每帧都当人声。"""
+
+    @staticmethod
+    def noisy_frame(amplitude: float) -> np.ndarray:
+        t = np.arange(FRAME, dtype=np.float64) / 16000
+        return (np.sin(2 * np.pi * 180 * t) * amplitude).astype(np.int16)
+
+    def test_quiet_room_lowers_threshold(self):
+        vad = VADSegmenter(rms_threshold=300, adaptive=True)
+        for _ in range(60):
+            vad.push(self.noisy_frame(10))
+        self.assertLess(vad.effective_threshold(), 300)
+
+    def test_loud_room_raises_threshold(self):
+        vad = VADSegmenter(rms_threshold=300, adaptive=True)
+        for _ in range(120):
+            vad.push(self.noisy_frame(280))
+        self.assertGreater(vad.effective_threshold(), 300)
+
+    def test_far_field_voice_is_caught_in_quiet_room(self):
+        vad = VADSegmenter(rms_threshold=300, adaptive=True, min_voice_ms=150, silence_ms=400)
+        for _ in range(60):
+            vad.push(self.noisy_frame(10))
+        # 远场轻声：RMS 约 200，固定门限 300 会整段丢掉
+        produced = []
+        for _ in range(10):
+            produced.extend(vad.push(self.noisy_frame(200)))
+        for _ in range(20):
+            produced.extend(vad.push(self.noisy_frame(10)))
+        self.assertEqual(len(produced), 1)
+
+    def test_steady_noise_alone_never_opens_a_segment(self):
+        vad = VADSegmenter(rms_threshold=300, adaptive=True, min_voice_ms=150, silence_ms=400)
+        produced = []
+        for _ in range(300):
+            produced.extend(vad.push(self.noisy_frame(280)))
+        self.assertEqual(produced, [])
+
+
+class WakeAccumulationTests(unittest.TestCase):
+    """真人喊两遍中间停 >400ms 会被 VAD 切成两段，必须跨段累计才能命中。"""
+
+    def setUp(self):
+        self.listener = WakeListener("http://127.0.0.1:1", VoiceConfig())
+        self.remainders: list[str] = []
+        self.listener.set_callbacks(lambda text, wav, rem: self.remainders.append(rem), None)
+
+    def test_single_syllable_wakes_immediately(self):
+        """2026-11-09 真机：用户只喊一遍时也要能醒。"""
+        self.assertTrue(self.listener.feed_text("小薇"))
+        self.assertEqual(self.remainders, [""])
+
+    def test_single_wake_can_be_disabled(self):
+        cfg = VoiceConfig()
+        cfg.allow_single_wake = False
+        listener = WakeListener("http://127.0.0.1:1", cfg)
+        listener.set_callbacks(lambda *_: self.remainders.append("hit"), None)
+        self.assertFalse(listener.feed_text("小薇"))
+
+    def test_two_single_syllable_segments_join_into_one_wake(self):
+        # 「嗯小薇」不是整句只有唤醒词，所以第一段不命中；第二段拼起来才中
+        self.assertFalse(self.listener.feed_text("嗯小薇"))
+        self.assertTrue(self.listener.feed_text("小薇"))
+        self.assertEqual(self.remainders, [""])
+
+    def test_question_in_second_segment_becomes_first_turn(self):
+        self.assertFalse(self.listener.feed_text("嗯小薇"))
+        self.assertTrue(self.listener.feed_text("小薇帮我查下计划"))
+        self.assertEqual(self.remainders, ["帮我查下计划"])
+
+    def test_ambient_sentence_before_wake_is_discarded(self):
+        self.assertFalse(self.listener.feed_text("今天天气不错"))
+        self.assertTrue(self.listener.feed_text("小薇小薇"))
+        self.assertEqual(self.remainders, [""])
+
+    def test_window_expiry_drops_old_text(self):
+        cfg = VoiceConfig()
+        cfg.wake_window = 0.01
+        cfg.allow_single_wake = False
+        listener = WakeListener("http://127.0.0.1:1", cfg)
+        listener.set_callbacks(lambda *_: self.remainders.append("hit"), None)
+        listener.feed_text("嗯小薇")
+        import time
+
+        time.sleep(0.05)
+        self.assertFalse(listener.feed_text("小薇"))
+
+
 class BackendClientTests(unittest.TestCase):
     def setUp(self):
         self.client = BackendClient("http://127.0.0.1:9999", VoiceConfig())
@@ -140,7 +288,7 @@ class BackendClientTests(unittest.TestCase):
         response = MagicMock()
         response.json.return_value = {"code": 200, "message": "success", "data": {"text": "今天天气不错"}}
         with patch("voice.backend_client.httpx.Client") as mock_client:
-            mock_client.return_value.__enter__.return_value.post.return_value = response
+            mock_client.return_value.post.return_value = response
             self.assertEqual(self.client.transcribe(b"wav"), "今天天气不错")
 
     def test_business_failure_is_not_silence(self):
@@ -149,8 +297,18 @@ class BackendClientTests(unittest.TestCase):
         response = MagicMock()
         response.json.return_value = {"code": 200, "message": "语音识别服务返回 500", "data": None}
         with patch("voice.backend_client.httpx.Client") as mock_client:
-            mock_client.return_value.__enter__.return_value.post.return_value = response
+            mock_client.return_value.post.return_value = response
             with self.assertRaises(RuntimeError):
+                self.client.transcribe(b"wav")
+
+    def test_expired_token_raises_auth_error(self):
+        """401 不能再被当成「没说话」吞掉 —— 会话要能提示重新登录。"""
+        self.client.set_token("expired")
+        response = MagicMock()
+        response.status_code = 401
+        with patch("voice.backend_client.httpx.Client") as mock_client:
+            mock_client.return_value.post.return_value = response
+            with self.assertRaises(AuthError):
                 self.client.transcribe(b"wav")
 
     def test_wake_detection_uses_dedicated_model_without_jwt(self):
@@ -160,7 +318,7 @@ class BackendClientTests(unittest.TestCase):
         response = MagicMock()
         response.json.return_value = {"text": "小薇小微。", "language": "Chinese"}
         with patch("voice.backend_client.httpx.Client") as mock_client:
-            post = mock_client.return_value.__enter__.return_value.post
+            post = mock_client.return_value.post
             post.return_value = response
             text = self.client.transcribe_wake(b"wav")
 

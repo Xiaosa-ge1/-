@@ -9,6 +9,9 @@ class QueryRequest(BaseModel):
     """查询请求模型"""
     session_id: str | None = None
     query: str
+    # 🔴 语音模式（2026-11-09）：回答会被朗读，所以要更短、更口语。
+    # 默认 False ⇒ 页面打字、评测、其他调用方行为完全不变。
+    voice: bool = False
 
 
 class RAGRequest(BaseModel):

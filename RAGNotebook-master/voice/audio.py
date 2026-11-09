@@ -25,6 +25,10 @@ class VADSegmenter:
         min_voice_ms: int = 150,
         silence_ms: int = 400,
         max_segment_ms: int = 30000,
+        adaptive: bool = False,
+        noise_ratio: float = 3.0,
+        floor_min: int = 120,
+        floor_max: int = 900,
     ) -> None:
         self.sample_rate = sample_rate
         self.rms_threshold = rms_threshold
@@ -32,11 +36,28 @@ class VADSegmenter:
         self.silence_ms = silence_ms
         self.max_segment_ms = max_segment_ms
 
+        # 🔴 自适应门限（2026-11-09）：固定 300 在两种场景都会坏 ——
+        # 安静房间的远场/轻声说话 RMS 可能只有 150~250（永远唤不醒），
+        # 风扇/空调底噪又可能常年在 300 以上（每帧都当人声，疯狂上云）。
+        # 这里跟随底噪 EMA 抬降门限，上下限兜住极端值。
+        self.adaptive = adaptive
+        self.noise_ratio = noise_ratio
+        self.floor_min = floor_min
+        self.floor_max = floor_max
+        # 初始化成「让有效门限等于 rms_threshold」，避免刚启动就跳变
+        self._noise = max(0.0, (rms_threshold - 40.0) / max(noise_ratio, 0.1))
+
         self._blocks: list[np.ndarray] = []
         self._voiced_ms = 0.0
         self._silence_ms = 0.0
         self._total_ms = 0.0
         self._active = False
+
+    def effective_threshold(self) -> float:
+        """当前生效的门限。非自适应时就是构造参数。"""
+        if not self.adaptive:
+            return float(self.rms_threshold)
+        return max(self.floor_min, min(self.floor_max, self._noise * self.noise_ratio + 40.0))
 
     def push(self, pcm: np.ndarray) -> list[np.ndarray]:
         """喂一帧，返回本帧触发产出的完整段（通常是 0 或 1 段）。"""
@@ -45,8 +66,9 @@ class VADSegmenter:
         pcm = np.asarray(pcm, dtype=np.int16)
         rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64)))))
         frame_ms = len(pcm) * 1000.0 / self.sample_rate
+        threshold = self.effective_threshold()
 
-        if rms >= self.rms_threshold:
+        if rms >= threshold:
             if not self._active:
                 self._reset()
                 self._active = True
@@ -59,6 +81,9 @@ class VADSegmenter:
             self._blocks.append(pcm.copy())
             self._total_ms += frame_ms
             self._silence_ms += frame_ms
+        elif self.adaptive:
+            # 只在「确认是静音」时更新底噪：语音段会把 EMA 拉高，反而抬高门限
+            self._noise += 0.05 * (rms - self._noise)
 
         if self._active and (self._silence_ms >= self.silence_ms or self._total_ms >= self.max_segment_ms):
             return self._emit()
