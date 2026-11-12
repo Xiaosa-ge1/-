@@ -327,3 +327,64 @@ Prompt 明确写策略：
 > 应加投票（L4 已是 3 票，L2 仍是单次）或改用固定人工复核集。
 >
 > 逐条核对过程见 [`../notes/citation-audit.md`](../notes/citation-audit.md)。
+
+## 八、笔记维护工具补齐：改 / 删 / 合并（2026-11-09）
+
+**问题**：`NoteService` 里 `update_note`、`delete_note` 早就实现了，但一直没做成 Agent 工具。
+模型手里只有 `create_note_tool` —— **只能建，不能改、不能删**。用户说「把那篇删了」
+「把这篇标题改成 X」「把这两篇合并」，它无工具可用，只能回一句「我做不到」。
+
+**处置**：新增三个工具，全部是对既有 service 的薄包装，不改底层逻辑。
+
+| 工具 | 参数 | 行为 |
+|---|---|---|
+| `update_note_tool` | `note_id` + `title` / `content` / `append`（三选一或组合） | 改标题；`content` 整篇替换；`append` 末尾追加 |
+| `delete_note_tool` | `note_id` | 删一篇；回执带标题 |
+| `merge_notes_tool` | `note_ids`（2–10）+ `title` + `delete_originals=False` | 按顺序拼接成新笔记，默认保留原件 |
+
+### 8.1 设计取舍（用户已拍板）
+
+| 决策 | 选定 | 理由 |
+|---|---|---|
+| 删除要不要二次确认 | **不要**，用户明确说删就直接删 | 与既有 `delete_plan_tool` 一致；语音场景多一轮确认等于多 2–3 秒 |
+| 修改是否支持追加 | **支持** `append` | 语音里「加一句」是高频说法；只给整体替换，模型会重写全文、容易丢内容 |
+| 怎么定位到某一篇 | **只接受 `note_id`** | 与 `delete_plan_tool` 的 `plan_id` 一致；重名时按标题猜会删错 |
+| 合并后原件 | **默认保留** | 硬删除不可恢复；先听回执确认合并结果，再决定删不删 |
+
+### 8.2 三条硬边界
+
+1. **不碰计划**。计划和笔记同表（`note_type='plan'`），三个工具都会先读一次
+   `note_type`，是 `plan` 就直接拒绝并指向对应工具（`update_plan_tool` / `delete_plan_tool`）。
+   反过来，`update_plan` / `delete_plan` 本来就有 `Note.note_type == 'plan'` 过滤 —— 双向都不串。
+2. **删除一次一篇**。`delete_note_tool` 的参数只有 `note_id`，**没有批量入口**
+   （service 里的 `batch_delete_notes` 不暴露）。用户说「删掉那些」时，模型应先列候选让他挑。
+3. **合并先建后删**。建新笔记失败时原件必须还在，不会出现「删了一半、新的没成」。
+
+### 8.3 真实模型选择验证（不是单测，是让模型真选一次）
+
+| 用户说法 | 第 1 轮 | 第 2 轮 |
+|---|---|---|
+| 把《面试复盘模板》的标题改成「面试复盘 2026」 | `find_notes_tool(keyword=…)` | `update_note_tool(note_id, title)` |
+| 把那篇关于面试复盘的笔记删掉 | `find_notes_tool` | `delete_note_tool(note_id)` |
+| 把那两篇 Redis 笔记合并成「Redis 合集」 | `find_notes_tool` | `merge_notes_tool(note_ids, title)` |
+| 把明天九点写周报那条**计划**删掉 | `what_time_is_now` + `list_plans_tool` | `delete_plan_tool(plan_id)` |
+
+四条全部命中预期，且参数格式正确（模型照抄了 find 返回的 `note:` / `plan:` 前缀）。
+**最后一条是关键**：说「删计划」时它没有误选 `delete_note_tool`。
+
+### 8.4 未做（明确留白）
+
+- **批量删**：不暴露。真要做批量，「列候选 → 用户确认 → 逐条删」比给模型一个 `note_ids` 安全；
+- **软删 / 回收站**：当前是硬删除（DB + 向量 + 复习记录一起清），没有恢复入口。
+  要做需要加 `deleted_at` 字段并改所有查询，属于独立议题；
+- **合并时的智能整合**：现在是「按原顺序拼接，每篇加二级标题」，不是让模型重写融合。
+  好处是可预期、不会改写用户原文；坏处是结果像合订本而不是综述。
+  要「真正融合」得把全文喂给模型，长笔记会爆上下文，暂不做。
+
+### 8.5 验证
+
+- 新增 `backend/tests/test_agent_note_tools.py` **20 条**：三个工具的 happy path、
+  参数冲突、缺参、找不到、计划拒绝、合并少于 2 篇 / 超过 10 篇 / 缺标题、
+  **建新失败时不许删原件**、删除工具无批量参数；
+- 注册测试补三个工具名，防止以后被误删；
+- 后端门禁 **916 → 936 passed**，ruff 全绿。

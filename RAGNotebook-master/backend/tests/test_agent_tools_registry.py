@@ -20,6 +20,11 @@ def test_required_tools_registered():
         "get_today_reviews_tool",
         "mark_reviewed_tool",
         "create_note_tool",
+        # 笔记的改 / 删 / 合并（2026-11-09）：只有 create 没有这三个，用户说
+        # 「把那篇删了」「合并这两篇」时模型无能为力
+        "update_note_tool",
+        "delete_note_tool",
+        "merge_notes_tool",
         "save_fragment_tool",
         "get_related_notes_tool",
         "create_plan_tool",

@@ -35,6 +35,23 @@ const TOOL_LABELS: Record<string, { label: string; hint: string }> = {
     label: '新建笔记',
     hint: '把内容沉淀成笔记',
   },
+  // 改 / 删 / 合并都要先 find_notes 定位，四个一起补才不出现「执行操作」
+  find_notes_tool: {
+    label: '查找笔记',
+    hint: '按标题、分类或时间筛选你要动的那几篇',
+  },
+  update_note_tool: {
+    label: '修改笔记',
+    hint: '改标题，或在原文后面补充内容',
+  },
+  delete_note_tool: {
+    label: '删除笔记',
+    hint: '删掉你点名的那一篇',
+  },
+  merge_notes_tool: {
+    label: '合并笔记',
+    hint: '把几篇合成一篇，原笔记默认保留',
+  },
   what_time_is_now: {
     label: '查询时间',
     hint: '获取当前时间',

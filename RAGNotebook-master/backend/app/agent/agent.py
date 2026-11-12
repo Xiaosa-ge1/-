@@ -13,6 +13,7 @@ from app.agent.agent_middleware import get_middleware
 from app.agent.agent_tools import (
     create_note_tool,
     create_plan_tool,
+    delete_note_tool,
     delete_plan_tool,
     find_notes_tool,
     get_document_detail_tool,
@@ -20,9 +21,11 @@ from app.agent.agent_tools import (
     get_today_reviews_tool,
     list_plans_tool,
     mark_reviewed_tool,
+    merge_notes_tool,
     save_fragment_tool,
     search_knowledge_tool,
     set_current_user_id,
+    update_note_tool,
     update_plan_tool,
     what_time_is_now,
 )
@@ -120,6 +123,11 @@ class AgentFactory:
             get_today_reviews_tool,
             mark_reviewed_tool,
             create_note_tool,
+            # 笔记的改 / 删 / 合并：都要 note_id，由 find_notes_tool 提供；
+            # 删一次只允许一篇，合并默认保留原件（见各自 description）
+            update_note_tool,
+            delete_note_tool,
+            merge_notes_tool,
             # 随手记：一句话存成笔记，和 create_note 的区别是「不需要用户给标题」
             save_fragment_tool,
             get_related_notes_tool,

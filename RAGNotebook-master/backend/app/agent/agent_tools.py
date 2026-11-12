@@ -392,6 +392,175 @@ async def create_note_tool(title: str, content: str = "") -> str:
 
 
 @tool(description=(
+    "修改一篇**笔记**的标题或正文。note_id 必填，先用 find_notes_tool 查到确切 ID。"
+    "改正文二选一：① content = 整篇替换（**会覆盖原文**，只在用户说「重写」「改成…」时用）；"
+    "② append = 在原文末尾追加（用户说「加一句」「补充一点」「后面接上」时用这个，不丢原文）。"
+    "只改标题就只传 title。"
+    "⚠️ 改不了计划：计划用 update_plan_tool。"
+))
+async def update_note_tool(
+    note_id: str,
+    title: str | None = None,
+    content: str | None = None,
+    append: str | None = None,
+) -> str:
+    """修改笔记：改标题 / 整篇替换正文 / 末尾追加"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    note_id = (note_id or "").strip()
+    if not note_id:
+        return "参数错误: 需要 note_id，先用 find_notes_tool 查到要改的那一篇"
+    if content is not None and append is not None:
+        return "参数错误: content（整篇替换）和 append（末尾追加）只能传一个"
+    if title is None and content is None and append is None:
+        return "参数错误: 至少要给一项 —— title / content / append"
+
+    from app.schemas.models import NoteUpdate
+
+    async with AsyncSessionLocal() as db:
+        try:
+            existing = await init_manager.note_service.get_note(db, note_id, user_id)
+            if not existing:
+                return f"没找到这篇笔记（note_id={note_id}），先用 find_notes_tool 确认一下。"
+            if existing.note_type == "plan":
+                return f"《{existing.title}》是一条计划，不是笔记。改计划请用 update_plan_tool。"
+
+            fields: dict = {}
+            if title is not None:
+                fields["title"] = title
+            if content is not None:
+                fields["content"] = content
+            elif append is not None:
+                base = (existing.content or "").rstrip()
+                extra = append.strip()
+                fields["content"] = f"{base}\n\n{extra}" if base else extra
+            updated = await init_manager.note_service.update_note(
+                db, note_id, user_id, NoteUpdate(**fields)
+            )
+        except Exception as e:
+            logger.error(f"修改笔记失败: {e}")
+            return f"修改笔记时出错: {e}"
+
+    if not updated:
+        return f"没找到这篇笔记（note_id={note_id}），可能刚被删了。"
+    changed = "、".join(
+        name
+        for name, value in (("标题", title), ("正文", fields.get("content")))
+        if value is not None
+    )
+    return f"✅ 已更新《{updated.title}》的{changed}"
+
+
+@tool(description=(
+    "删除一篇**笔记**。note_id 必填，先用 find_notes_tool 查到确切 ID。"
+    "⚠️ **一次只能删一篇**：用户说「删掉那些」「清理一下」时，先把候选列出来让他挑，不要连着删。"
+    "⚠️ 删了不可恢复（正文、向量、复习记录一起清掉）。"
+    "用户明确说「删掉那篇」就直接删；不确定是哪一篇时先问一句。"
+    "⚠️ 删不了计划：计划用 delete_plan_tool。"
+))
+async def delete_note_tool(note_id: str) -> str:
+    """删除笔记（一次一篇）"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    note_id = (note_id or "").strip()
+    if not note_id:
+        return "参数错误: 需要 note_id，先用 find_notes_tool 查到要删的那一篇"
+
+    async with AsyncSessionLocal() as db:
+        try:
+            existing = await init_manager.note_service.get_note(db, note_id, user_id)
+            if not existing:
+                return f"没找到这篇笔记（note_id={note_id}），可能已经删过了。"
+            if existing.note_type == "plan":
+                return f"《{existing.title}》是一条计划，不是笔记。删计划请用 delete_plan_tool。"
+            title = existing.title
+            deleted = await init_manager.note_service.delete_note(db, note_id, user_id)
+        except Exception as e:
+            logger.error(f"删除笔记失败: {e}")
+            return f"删除笔记时出错: {e}"
+
+    if not deleted:
+        return f"没找到这篇笔记（note_id={note_id}），可能已经删过了。"
+    return f"✅ 已删除《{title}》"
+
+
+@tool(description=(
+    "把多篇**笔记**合并成一篇新笔记。"
+    "note_ids 必填（2~10 个，先用 find_notes_tool 查到），title 是新笔记的标题。"
+    "按传入顺序拼接，每篇正文前加上它原来的标题作为小标题。"
+    "⚠️ 默认**保留原笔记**；只有用户明确说「合并完把原来的删掉」才传 delete_originals=true。"
+    "合并后的新笔记会重新生成向量索引，原笔记不动。"
+))
+async def merge_notes_tool(note_ids: list[str], title: str, delete_originals: bool = False) -> str:
+    """合并多篇笔记（默认保留原件，先建后删）"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    ids = [str(item).strip() for item in (note_ids or []) if str(item).strip()]
+    if len(ids) < 2:
+        return "参数错误: 至少要两篇才能合并，先用 find_notes_tool 确认 note_id"
+    if len(ids) > 10:
+        return f"参数错误: 一次最多合并 10 篇（收到 {len(ids)} 篇），先筛掉不要的"
+
+    title = (title or "").strip()
+    if not title:
+        return "参数错误: 需要给合并后的笔记一个标题"
+
+    from app.schemas.models import NoteCreate
+
+    async with AsyncSessionLocal() as db:
+        try:
+            found, missing, skipped = [], [], []
+            for note_id in ids:
+                note = await init_manager.note_service.get_note(db, note_id, user_id)
+                if not note:
+                    missing.append(note_id)
+                elif note.note_type == "plan":
+                    skipped.append(note.title)
+                else:
+                    found.append(note)
+            if len(found) < 2:
+                return (
+                    f"只找到 {len(found)} 篇可合并的笔记，至少要两篇。"
+                    f"没找到: {', '.join(missing) or '无'}；计划跳过: {', '.join(skipped) or '无'}"
+                )
+
+            sections = []
+            for note in found:
+                body = (note.content or "").strip()
+                sections.append(f"## {note.title}\n\n{body}" if body else f"## {note.title}")
+            merged = "\n\n".join(sections)
+            # 🔴 先建后删：建失败时原件还在，不会出现「删了一半、新的没成」
+            created = await init_manager.note_service.create_note(
+                db, user_id, NoteCreate(title=title, content=merged)
+            )
+            deleted = 0
+            if delete_originals:
+                for note in found:
+                    if await init_manager.note_service.delete_note(db, note.id, user_id):
+                        deleted += 1
+        except Exception as e:
+            logger.error(f"合并笔记失败: {e}")
+            return f"合并笔记时出错: {e}"
+
+    lines = [f"✅ 已合并 {len(found)} 篇为《{created.title}》（{len(merged)} 字，ID: {created.id}）"]
+    if missing:
+        lines.append(f"⚠️ {len(missing)} 个 ID 没找到，已跳过：{', '.join(missing)}")
+    if skipped:
+        lines.append(f"⚠️ 跳过了 {len(skipped)} 条计划：{', '.join(skipped)}")
+    if delete_originals:
+        lines.append(f"原笔记已删除 {deleted} 篇。")
+    else:
+        lines.append("原笔记**保留**未删，需要删掉再说一声。")
+    return "\n".join(lines)
+
+
+@tool(description=(
     "把用户随口说的一句话记成**今日碎片**（灵感、想法、待验证的点、临时要记住的事）。"
     "用户说「记一下：X」「记录个灵感」「帮我存一句」「随手记」时用本工具。"
     "只需要传 text —— **原话照录，不要改写、不要总结、不要替他起标题**。"
