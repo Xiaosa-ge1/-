@@ -82,12 +82,17 @@ class DatabaseSessionManager:
         user_message: str,
         assistant_message: str,
         sources: list | None = None,
+        tool_calls: list[dict] | None = None,
     ):
         """
         添加消息并保存到数据库
 
         :param sources: 本次回答参考到的结构化来源，写入助手消息的 metadata，
                         供刷新页面后仍能展示来源卡片
+        :param tool_calls: 本轮调用了哪些工具、传了什么、返回了什么（已截断）。
+                           🔴 2026-11-12 新增：没有它，事后无法回答「这个结论当初是怎么得来的」——
+                           会话里只有最终回答，工具轨迹只存在于日志文件里，翻起来靠时间戳猜。
+                           写入 metadata 而非新表：查询路径不变，历史接口按需裁剪字段即可。
         """
         async with AsyncSessionLocal() as db:
             # 检查会话id是否存在
@@ -133,12 +138,18 @@ class DatabaseSessionManager:
             )
             db.add(user_msg)
 
-            # 添加助手消息（来源存 metadata_，复用已有 JSON 字段，无需改表）
+            # 来源与工具轨迹都存 metadata_，复用已有 JSON 字段，无需改表
+            meta: dict = {}
+            if sources:
+                meta["sources"] = sources
+            if tool_calls:
+                meta["tool_calls"] = tool_calls
+
             assistant_msg = ChatMessage(
                 session_id=session.id,
                 role="assistant",
                 content=assistant_message,
-                metadata_={"sources": sources} if sources else None,
+                metadata_=meta or None,
             )
             db.add(assistant_msg)
 

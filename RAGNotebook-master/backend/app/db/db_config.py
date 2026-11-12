@@ -258,6 +258,7 @@ async def init_db():
         review_log,
         review_record,
         review_settings,
+        user_memory,
         user_model,
     )
 

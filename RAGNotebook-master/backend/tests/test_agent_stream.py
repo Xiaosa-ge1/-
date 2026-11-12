@@ -14,12 +14,15 @@ class _FakeSessionManager:
 
     def __init__(self):
         self.saved: list[tuple] = []
+        self.tool_calls: list = []
 
     async def get_history(self, session_id, user_id):
         return []
 
-    async def add_message(self, session_id, user_id, user_message, assistant_message, sources=None):
+    async def add_message(self, session_id, user_id, user_message, assistant_message,
+                          sources=None, tool_calls=None):
         self.saved.append((session_id, user_message, assistant_message, sources))
+        self.tool_calls.append(tool_calls)
 
 
 class _FakeAgentWithSources:

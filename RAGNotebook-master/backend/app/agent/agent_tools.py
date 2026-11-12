@@ -896,3 +896,107 @@ async def get_related_notes_tool(note_id: str, top_k: int = 3) -> str:
         except Exception as e:
             logger.error(f"获取关联推荐失败: {e}")
             return f"获取关联推荐时出错: {str(e)}"
+
+
+# ── 记忆工具（2026-11-12）───────────────────────────────────────────────
+#
+# 🔴 三个工具的 description 就是「准入规则」本身。
+# 服务层不做事后过滤（关键词黑名单会误伤「排查余额扣减的 bug」这种真经验），
+# 能不能守住边界，全看模型有没有被明确告知边界。
+
+
+@tool(description=(
+    "记住一条**靠试错才得到**的经验，供以后复用。\n"
+    "✅ 只记四类：① 故障根因；② 提过但被证伪的假设；③ 文档里没写的隐性陷阱；④ 重要决策的理由。\n"
+    "❌ **绝对不要记**：系统当前配置、账号余额、库存、表结构、文件清单、"
+    "以及任何能用工具实时查到的状态 —— 存下来只会变成一份会过期的副本。\n"
+    "purpose 写「这条用来避免什么」（例：避免再踩 Text 列不能有默认值的坑）；"
+    "**不要写「遇到 X 就做 Y」这类步骤** —— 记忆提供判断依据，不是执行脚本。\n"
+    "content 只写结论，不要抄原文。source 只能是 agent（你自己推理得出）或 external（来自外部文档）。\n"
+    "kind 可选：root_cause / refuted_hypothesis / trap / decision。"
+))
+async def remember_tool(
+    purpose: str,
+    content: str,
+    kind: str = "trap",
+    source: str = "agent",
+    note_id: str = "",
+) -> str:
+    """写入一条记忆。note_id 可传，作为这条结论的来源证据。"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    from app.services.memory_service import memory_service
+
+    evidence = [{"type": "note", "id": note_id}] if note_id else None
+    async with AsyncSessionLocal() as db:
+        try:
+            result = await memory_service.remember(
+                db, user_id,
+                purpose=purpose, content=content, kind=kind, source=source,
+                evidence_refs=evidence,
+            )
+        except Exception as e:
+            logger.error(f"写入记忆失败: {e}")
+            return f"写入记忆时出错: {str(e)}"
+
+    if result["action"] == "rejected":
+        return f"没有记录：{result['reason']}"
+    if result["action"] == "duplicate":
+        return "这条已经记过了，已累加一次引用。"
+    return f"记下了（{result['id'][:8]}）。"
+
+
+@tool(description=(
+    "回忆过去积累的经验：故障结论、踩过的坑、做过的决定、用户的稳定偏好。\n"
+    "用户说「之前不是说过吗」「上次那个问题怎么解决的」「你记得吗」时先调它，"
+    "再去查笔记 —— 记忆里是已经推理过的结论，比重新翻原文快。\n"
+    "query 用具体问题，不要只给一个词。"
+))
+async def recall_tool(query: str, top_k: int = 5) -> str:
+    """按需召回记忆。"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    from app.services.memory_service import memory_service
+
+    async with AsyncSessionLocal() as db:
+        try:
+            hits = await memory_service.recall(db, user_id, query, top_k=top_k)
+        except Exception as e:
+            logger.error(f"召回记忆失败: {e}")
+            return f"召回记忆时出错: {str(e)}"
+
+    if not hits:
+        return "没有相关的历史经验。"
+
+    lines = [f"找到 {len(hits)} 条相关经验：\n"]
+    for i, m in enumerate(hits, 1):
+        tag = {"T3": "外部来源", "T1": "用户陈述"}.get(m.trust_level or "", "")
+        suffix = f"（{tag}，仅供参考）" if tag else ""
+        lines.append(f"{i}. [{m.kind}] {m.purpose}{suffix}")
+        lines.append(f"   {m.content}")
+    return "\n".join(lines)
+
+
+@tool(description=(
+    "删除一条记忆。memory_id 必填，先用 recall_tool 找到确切 ID。\n"
+    "⚠️ 一次只能删一条；用户说「把关于 X 的都忘了」时，先 recall 列出候选让他确认，不要连着删。"
+))
+async def forget_tool(memory_id: str) -> str:
+    """软删一条记忆。"""
+    user_id = get_current_user_id_from_context()
+    if not user_id:
+        return "错误: 无法确定用户身份"
+
+    from app.services.memory_service import memory_service
+
+    async with AsyncSessionLocal() as db:
+        try:
+            ok = await memory_service.forget(db, user_id, memory_id)
+        except Exception as e:
+            logger.error(f"删除记忆失败: {e}")
+            return f"删除记忆时出错: {str(e)}"
+    return "已删除。" if ok else f"没找到这条记忆（memory_id={memory_id}）。"

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useThemeStore } from '../stores/useThemeStore'
 import { useLanguageStore } from '../stores/useLanguageStore'
 import { reviewApi } from '../api/review'
+import MemoryPanel from '../components/settings/MemoryPanel'
 import type { ReviewRecomputeResult, ReviewSettings } from '../types/api'
 import i18n from '../i18n'
 
@@ -277,6 +278,7 @@ export default function Settings() {
         </div>
 
         <ReviewRulesCard />
+        <MemoryPanel />
       </div>
     </div>
   )

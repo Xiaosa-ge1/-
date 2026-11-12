@@ -528,9 +528,28 @@ class NoteService:
         await db.commit()
 
         await self._drop_note_vectors(note_id)
+        await self._purge_memory_of_note(db, user_id, note_id)
         # 删除动作也是清理时机：别让回收站无限增长
         await self.purge_expired(db, user_id)
         return True
+
+    async def _purge_memory_of_note(self, db: AsyncSession, user_id: str, note_id: str) -> None:
+        """血缘清理：这篇笔记没了，引用它作证据的记忆也要失效。
+
+        🔴 为什么要在这里做，而不是等审计发现：
+        审计是**事后**的（高易变优先、按批抽样），一条记忆可能带着失效证据
+        再被反复召回很多天。删除时顺手处理才是当场止损。
+
+        🔴 失败只记日志，绝不影响删除本身 —— 笔记删除是主操作，
+        记忆清理是附带动作，不能因为它报错让用户删不掉笔记。
+        """
+        try:
+            from app.services.memory_service import memory_service
+            hit = await memory_service.purge_by_source(db, user_id, "note", note_id)
+            if hit:
+                logger.info(f"【记忆血缘】note_id={note_id[:8]} 关联记忆 {hit} 条已标记失效")
+        except Exception as e:
+            logger.error(f"记忆血缘清理失败（不影响删除） note_id={note_id}: {e}")
 
     # ------------------------------------------------------------------
     # 回收站（2026-11-12）
@@ -589,7 +608,20 @@ class NoteService:
         # 只有真正的笔记有向量；碎片本来就没写过
         if (note.note_type or "note") == "note" and (note.content or "").strip():
             _spawn(self._vectorize_note(note.id, user_id, note.title, note.content))
+
+        # 反向激活：删它时被连带标失效的记忆，现在跟着回来
+        await self._reactivate_memory_of_note(db, user_id, note_id)
         return True
+
+    async def _reactivate_memory_of_note(self, db: AsyncSession, user_id: str, note_id: str) -> None:
+        """恢复笔记时把因它失效的记忆拉回 active。失败不影响恢复。"""
+        try:
+            from app.services.memory_service import memory_service
+            hit = await memory_service.reactivate_by_source(db, user_id, "note", [note_id])
+            if hit:
+                logger.info(f"【记忆血缘】note_id={note_id[:8]} 恢复 → {hit} 条记忆回到 active")
+        except Exception as e:
+            logger.error(f"记忆反向激活失败（不影响恢复） note_id={note_id}: {e}")
 
     async def purge_note(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
         """彻底删除一篇（只允许对回收站里的执行，物理删除不可恢复）"""
@@ -1888,6 +1920,7 @@ class NoteService:
         for nid in note_ids:
             await self._drop_note_vectors(nid)
 
+        await self._purge_memory_of_notes(db, user_id, note_ids)
         return len(note_ids)
 
     async def export_note_markdown(self, db: AsyncSession, note_id: str, user_id: str) -> str | None:
@@ -1945,7 +1978,20 @@ class NoteService:
         for nid in existing_ids:
             await self._drop_note_vectors(nid)
 
+        await self._purge_memory_of_notes(db, user_id, existing_ids)
         return len(existing_ids)
+
+    async def _purge_memory_of_notes(self, db: AsyncSession, user_id: str, note_ids: list[str]) -> None:
+        """批量血缘清理：一次查表，处理所有来源。失败不影响删除。"""
+        if not note_ids:
+            return
+        try:
+            from app.services.memory_service import memory_service
+            hit = await memory_service.purge_by_sources(db, user_id, "note", note_ids)
+            if hit:
+                logger.info(f"【记忆血缘】{len(note_ids)} 篇笔记 → {hit} 条记忆标记失效")
+        except Exception as e:
+            logger.error(f"记忆血缘批量清理失败（不影响删除）: {e}")
 
     async def batch_update_category(
         self, db: AsyncSession, user_id: str, note_ids: list[str], category: str

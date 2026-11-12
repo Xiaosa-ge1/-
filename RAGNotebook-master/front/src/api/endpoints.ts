@@ -78,9 +78,15 @@ export const endpoints = {
   noteBatchPin: '/note/batch/pin',
   noteCategoryDelete: (category: string) => `/note/category/${encodeURIComponent(category)}`,
 
+  // Memory（Agent 记忆：列表 / 晋升 / 删除 / 审计）
+  memoryList: '/memory/list',
+  memoryStatus: '/memory/status',
+  memoryAudit: '/memory/audit',
+  memoryPromote: (id: string) => `/memory/${id}/promote`,
+  memoryItem: (id: string) => `/memory/${id}`,
+
   // Review
-  reviewToday: '/review/today',
-  reviewDone: (id: string) => `/review/done/${id}`,
+  reviewToday: '/review/today',  reviewDone: (id: string) => `/review/done/${id}`,
   reviewQuestion: (id: string) => `/review/question/${id}`,
   reviewSettings: '/review/settings',
   reviewRecompute: (dryRun: boolean) => `/review/settings/recompute?dry_run=${dryRun}`,

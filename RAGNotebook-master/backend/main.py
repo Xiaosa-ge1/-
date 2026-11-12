@@ -11,6 +11,7 @@ from starlette.staticfiles import StaticFiles
 from app.core.background_init import init_manager
 from app.core.failed_response_register import register_exception_handlers
 from app.core.logger_handler import logger
+from app.core.memory_audit import memory_audit_scheduler
 from app.db.db_config import init_db, seed_test_user
 from app.db.redis_config import close_redis, connect_redis
 from app.router.chat import chat_router
@@ -19,6 +20,7 @@ from app.router.knowledge_router import knowledge_router
 from app.router.note_router import note_router
 from app.router.note_template_router import note_template_router
 from app.router.review_router import review_router
+from app.router.memory_router import memory_router
 from app.router.user import file_router, user_router
 from app.services.database_session_manager import init_database_session_manager
 
@@ -55,6 +57,7 @@ app.include_router(file_router)
 app.include_router(note_router)
 app.include_router(note_template_router)
 app.include_router(review_router)
+app.include_router(memory_router)
 
 
 
@@ -177,9 +180,16 @@ async def startup_event():
     await init_manager.start()
     logger.info("部分资源正在初始化（模型加载、ChromaDB初始化等将在后台继续加载）")
 
+    # 记忆审计：启动时一次 + 之后按 MEMORY_AUDIT_INTERVAL_HOURS 周期触发。
+    # 放在 init_db 之后，否则表还没建；start() 内部是后台任务，不阻塞启动。
+    await memory_audit_scheduler.start()
+
 @app.on_event("shutdown")
 async def shutdown_event():
     """应用关闭时清理资源"""
+    # 停掉审计循环（进程内任务，不取消会在引擎 dispose 后再碰数据库）
+    await memory_audit_scheduler.stop()
+
     # 关闭 Redis 连接
     await close_redis()
     logger.info("Redis连接已关闭")

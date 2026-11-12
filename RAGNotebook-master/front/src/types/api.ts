@@ -408,3 +408,41 @@ export interface KnowledgeSSEMessage {
   failed_count?: number
   success_count?: number
 }
+
+/** Agent 记忆条目（user_memories）。见 docs/decision-tracking/memory-system-plan.md */
+export interface MemoryItem {
+  id: string
+  /** l1 = 常驻（拼进提示词），l2 = 经验库（按需召回） */
+  scope: 'l1' | 'l2'
+  kind: string
+  /** 这条用来避免什么 —— 面板上作主标题 */
+  purpose: string
+  content: string
+  /** T0 系统事实 / T1 你说过 / T2 推理结论 / T3 外部来源 */
+  trust_level: string
+  /** high / medium / low */
+  volatility: string
+  status: string
+  read_count: number
+  system_version?: string | null
+  evidence_refs?: Array<{ type: string; id: string }>
+  valid_to?: string | null
+  recorded_at?: string | null
+  last_used_at?: string | null
+  last_verified_at?: string | null
+}
+
+export interface MemoryAuditReport {
+  scanned: number
+  degraded: number
+  promoted: number
+  demoted: number
+  reasons: Record<string, number>
+  /** 只在 deep=true 时出现；skipped=disabled 表示后端没开语义核验 */
+  deep?: {
+    skipped?: string
+    checked: number
+    contradicted: number
+    unknown: number
+  }
+}

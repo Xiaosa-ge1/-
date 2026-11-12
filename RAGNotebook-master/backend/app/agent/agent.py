@@ -16,12 +16,15 @@ from app.agent.agent_tools import (
     delete_note_tool,
     delete_plan_tool,
     find_notes_tool,
+    forget_tool,
     get_document_detail_tool,
     get_related_notes_tool,
     get_today_reviews_tool,
     list_plans_tool,
     mark_reviewed_tool,
     merge_notes_tool,
+    recall_tool,
+    remember_tool,
     save_fragment_tool,
     search_knowledge_tool,
     set_current_user_id,
@@ -30,8 +33,10 @@ from app.agent.agent_tools import (
     what_time_is_now,
 )
 from app.core.logger_handler import logger
+from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
+from app.services.memory_service import memory_service
 from app.utils.factory import build_openai_compat_chat_model
 from app.utils.prompt_loader import load_prompt
 
@@ -137,6 +142,11 @@ class AgentFactory:
             # 改/删都要 plan_id，由 list_plans_tool 提供 —— 只给序号会改错行
             update_plan_tool,
             delete_plan_tool,
+            # 记忆：只存「付出过试错成本才得到的知识」，能工具查到的状态一律不记
+            # （边界写在各自 description 里，服务层不做关键词拦截）
+            remember_tool,
+            recall_tool,
+            forget_tool,
         ]
 
     def _get_default_middleware(self) -> list:
@@ -406,6 +416,69 @@ VOICE_STYLE_SUFFIX = """
 不是「一段文字」—— 说多了他不会觉得你专业，只会觉得吵。"""
 
 
+# ── 工具轨迹留痕（2026-11-12）────────────────────────────────────────
+#
+# 🔴 为什么必须存：会话表原来只有「最终回答」，工具调过什么、拿到什么，
+# 只存在于日志文件里。事后要回答「这个结论当初怎么来的」只能靠时间戳猜。
+# 记忆审计的 `evidence_refs` 也因此只能指向笔记，指不回那一轮对话。
+
+_TOOL_ARG_LIMIT = 120       # 参数可能包含整篇笔记正文，压得比结果更狠
+_TOOL_RESULT_LIMIT = 500    # 结果保留前 500 字，够定位问题
+_TOOL_MAX_CALLS = 20        # 单轮最多留 20 次，防止长链路把消息撑爆
+
+
+def _clip_tool_value(value, limit: int, depth: int = 0):
+    """把工具参数/结果压到可存的体积：保留结构，只切长字符串。"""
+    if depth > 3:
+        return "…"
+    if isinstance(value, str):
+        if len(value) <= limit:
+            return value
+        return value[:limit] + f"…(+{len(value) - limit})"
+    if isinstance(value, dict):
+        return {str(k): _clip_tool_value(v, limit, depth + 1) for k, v in list(value.items())[:20]}
+    if isinstance(value, (list, tuple)):
+        return [_clip_tool_value(v, limit, depth + 1) for v in list(value)[:20]]
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return _clip_tool_value(str(value), limit, depth + 1)
+
+
+def extract_tool_calls(messages: list, max_calls: int = _TOOL_MAX_CALLS) -> list[dict]:
+    """从最终消息序列里提取本轮工具调用（名字 + 参数 + 结果）。
+
+    🔴 从 `stream_mode="values"` 的完整消息取，不从流式帧取：
+    流式 `tool_call_chunks` 的 arguments 是**分片字符串**，多工具并发时拼起来容易错位；
+    `values` 里的 `AIMessage.tool_calls` 已解析好，`ToolMessage.tool_call_id` 又能直接对上结果。
+    """
+    calls: list[dict] = []
+    by_id: dict[str, dict] = {}
+
+    for message in messages:
+        for tc in (getattr(message, "tool_calls", None) or []):
+            name = tc.get("name") or ""
+            if not name:
+                continue
+            call_id = tc.get("id") or tc.get("tool_call_id") or ""
+            item = {
+                "name": name,
+                "args": _clip_tool_value(tc.get("args") or {}, _TOOL_ARG_LIMIT),
+            }
+            calls.append(item)
+            if call_id:
+                by_id[call_id] = item
+
+        call_id = getattr(message, "tool_call_id", None)
+        if call_id and call_id in by_id:
+            content = getattr(message, "content", "")
+            by_id[call_id]["result"] = _clip_tool_value(
+                content if isinstance(content, str) else str(content),
+                _TOOL_RESULT_LIMIT,
+            )
+
+    return calls[-max_calls:]
+
+
 async def get_agent_stream_response(
         query: str,
         session_id: str,
@@ -429,10 +502,24 @@ async def get_agent_stream_response(
     :param kwargs: 其他参数
     :return: 流式响应生成器
     """
-    if voice and "custom_system_prompt" not in kwargs:
-        # 只影响 voice=true 的请求：页面打字与评测仍走原提示词，基线不动
-        kwargs["custom_system_prompt"] = agent_factory.default_system_prompt + VOICE_STYLE_SUFFIX
-        logger.info("【Agent流式响应】语音模式：已附加口语化约束")
+    # 提示词装配：基础提示词 → 记忆块 → 语音约束（顺序不能反）。
+    # 🔴 只在调用方**没有**显式传 custom_system_prompt 时才装配：
+    # 评测链路走的是显式传入，天然隔离，99 条基线不会因为记忆而漂移。
+    if "custom_system_prompt" not in kwargs:
+        parts = [agent_factory.default_system_prompt]
+        try:
+            async with AsyncSessionLocal() as db:
+                block = await memory_service.build_l1_block(db, user_id)
+            if block:
+                parts.append(block)
+                logger.info(f"【Agent流式响应】已注入常驻记忆 {block.count(chr(10) + '- ')} 条")
+        except Exception as e:
+            # 记忆坏了不能拖垮对话：降级为无记忆
+            logger.error(f"【Agent流式响应】记忆注入失败，已忽略: {e}")
+        if voice:
+            parts.append(VOICE_STYLE_SUFFIX)
+        if len(parts) > 1:
+            kwargs["custom_system_prompt"] = "".join(parts)
     # 🔴 2026-11-09 回滚：这里曾设 custom_thinking=False（省约 1.7s），真机验证发现
     # qwen3.8-flash 关闭思考后会把「让我先看看你现在的笔记情况」当成完整回答直接 stop
     # —— tool_calls 为空、output_tokens 只有 8、output_token_details 无 reasoning，
@@ -561,15 +648,20 @@ async def get_agent_stream_response(
         if suggestion_event:
             yield f"data: {json.dumps(suggestion_event, ensure_ascii=False)}\n\n"
 
-        # 添加到会话历史（连同来源一起持久化，刷新页面后不丢）
+        # 添加到会话历史（连同来源与工具轨迹一起持久化，刷新页面后不丢）
+        tool_calls = extract_tool_calls(agent_result_holder["messages"])
         await sm.session_manager.add_message(
             session_id,
             user_id,
             query,
             response,
             sources=sources_event["items"] if sources_event else None,
+            tool_calls=tool_calls or None,
         )
-        logger.info("【Agent流式响应】添加到会话历史成功")
+        logger.info(
+            "【Agent流式响应】添加到会话历史成功"
+            + (f"，本轮工具调用 {len(tool_calls)} 次: {[c['name'] for c in tool_calls]}" if tool_calls else "")
+        )
 
         # 正文已在生成过程中实时推送，这里只发结束标记
         yield f"data: {json.dumps({'type': 'done', 'session_id': session_id}, ensure_ascii=False)}\n\n"
