@@ -569,9 +569,13 @@ export default function AIChat() {
   }, [loading, sessionId, start, navigate, flushContent])
 
   // 把某条助手回答沉淀成笔记；失败静默，不能因为存不了就打断对话
+  // 🔴 按钮要等 await 回来才变成「已保存」，这期间还能连点 —— 不挡住会存出好几份
+  const savingNoteRef = useRef<Set<number>>(new Set())
   const handleSaveNote = useCallback(async (index: number) => {
     const msg = messages[index]
     if (!msg?.suggestion) return
+    if (savingNoteRef.current.has(index)) return
+    savingNoteRef.current.add(index)
     try {
       await notesApi.create({
         title: msg.suggestion.title,
@@ -584,6 +588,8 @@ export default function AIChat() {
       })
     } catch {
       // 静默失败
+    } finally {
+      savingNoteRef.current.delete(index)
     }
   }, [messages])
 

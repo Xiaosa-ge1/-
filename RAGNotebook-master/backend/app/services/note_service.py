@@ -18,7 +18,8 @@ from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
-from app.models.note import Note, is_note_row
+from app.db.db_config import AsyncSessionLocal
+from app.models.note import Note, is_note_row, not_deleted
 from app.models.plan_rule import PlanRule
 from app.models.review_record import ReviewRecord
 from app.rag.embed_text import build_embed_text, should_embed_title
@@ -58,6 +59,10 @@ def _parse_clock(value: str | None) -> time | None:
 
 
 NOTES_COLLECTION_NAME = "notes_collection"
+
+#: 回收站保留天数。超过这个天数的笔记在「打开回收站 / 再次删除」时被顺手清掉
+#: （惰性清理，不引入定时任务）。
+TRASH_RETENTION_DAYS = 30
 
 #: 没设时长时，排程按多少分钟铺。**只用于拼时间，不写回数据** ——
 #: 用户没说要做多久，不该替他记一个「30 分钟」当事实。
@@ -247,6 +252,8 @@ class NoteService:
             # 再把 NULL 当 True 会出现「列表说没开、回顾页却在推」的自相矛盾。
             review_enabled=bool(note.review_enabled) if note.review_enabled is not None else False,
             review_question_count=note.review_question_count,
+            # 回收站页面靠它算「删了多久、还剩几天」，正常笔记一律为 None
+            deleted_at=note.deleted_at.isoformat() if note.deleted_at else None,
             created_at=str(note.created_at) if note.created_at else None,
             updated_at=str(note.updated_at) if note.updated_at else None,
         )
@@ -312,7 +319,11 @@ class NoteService:
         """批量向量化，供切分内核算相邻块相似度。
 
         🔴 内核要求签名 ``(list[str]) -> list[list[float]]``（批量），
-        而笔记侧持有的是 DashScope 模型，其原生接口是单条 `embed_query`。
+        所以这里必须走 `embed_documents` 的批量口，**不能逐条 `embed_query`**：
+        语义合并阶段每对相邻块都要回调一次，一篇 2000 字笔记能触发几十次，
+        逐条就是几十次 HTTP 往返 —— 实测一次保存要 30~75 秒（2026-11-12 修）。
+        `DashScopeEmbeddingsWrapper.embed_documents` 内部已按 10 条一批合并请求，
+        且与 `embed_query` 对同一文本输出完全一致（余弦 1.00000000，已实测）。
 
         ⚠️ 用 `getattr` 而非直接访问：拿不到模型时**返回 None**，
         让调用方退回「纯细切」这条退路，而不是抛异常把整个建笔记请求打断
@@ -321,7 +332,42 @@ class NoteService:
         model = getattr(self, "_embed_model", None)
         if model is None:
             return None
-        return [model.embed_query(text) for text in texts]
+        return model.embed_documents(texts)
+
+    async def _vectorize_note(self, note_id: str, user_id: str, title: str, content: str) -> None:
+        """后台向量化一篇笔记（不阻塞建/改笔记的响应）。
+
+        🔴 为什么必须放到后台（2026-11-12）：切块要对相邻块逐对算相似度，
+        走的是远程 embedding，一篇 2000 字笔记实测 30~75 秒。此前 `create_note`
+        用 `await` 等它，而前端 axios 超时是 30 秒 —— 后端已经 commit、前端收到
+        超时报「保存失败」；用户重试就又多一条，同一篇笔记能堆出四五条重复。
+
+        🔴 为什么写之前要回查正文：后台任务天然乱序，连续保存两次时先发的可能
+        后完成，把旧正文的向量盖在新正文上；笔记被删掉后到达，还会留下检索得到、
+        正文却不存在的孤儿块。用「库里当前的正文」做最终判据，不一致就直接让位。
+        """
+        try:
+            async with AsyncSessionLocal() as session:
+                current = await session.scalar(select(Note.content).where(Note.id == note_id))
+                trashed = await session.scalar(
+                    select(Note.deleted_at).where(Note.id == note_id)
+                )
+            if current is None:
+                logger.info(f"【笔记向量化】note_id={note_id} 已删除，跳过")
+                return
+            if trashed is not None:
+                # 软删后到达的任务：不能把向量写回去，否则已删笔记还能被检索到
+                logger.info(f"【笔记向量化】note_id={note_id} 在回收站里，跳过")
+                return
+            if current != content:
+                logger.info(f"【笔记向量化】note_id={note_id} 正文已更新，跳过过期任务")
+                return
+            chunk_count = await asyncio.to_thread(
+                self._write_note_vectors, user_id, note_id, title, content
+            )
+            logger.info(f"【笔记向量化】note_id={note_id} 写入 {chunk_count} 块")
+        except Exception as e:
+            logger.error(f"笔记向量化失败 note_id={note_id}: {e}")
 
     async def create_note(self, db: AsyncSession, user_id: str, payload: NoteCreate) -> NoteResponse:
         """
@@ -364,13 +410,8 @@ class NoteService:
 
         # 向量化写入 ChromaDB：按段/句切块，让每个子主题各自拥有向量
         # （为什么要切块、参数怎么定的，见 app/rag/note_chunker.py 与 docs/archive/note-chunking-plan.md）
-        try:
-            chunk_count = await asyncio.to_thread(
-                self._write_note_vectors, user_id, note_id, payload.title, payload.content
-            )
-            logger.info(f"【笔记向量化】note_id={note_id} 写入 {chunk_count} 块")
-        except Exception as e:
-            logger.error(f"笔记向量化失败 note_id={note_id}: {e}")
+        # 🔴 放后台：正文此刻已 commit，向量化慢不该拖住响应（见 _vectorize_note）
+        _spawn(self._vectorize_note(note_id, user_id, payload.title, payload.content))
 
         # 🔴 打标签与排复习是两件无关的事，必须分别调起（2026-11-05）。
         # 此前两者捆在 `_auto_tag_and_review` 一个任务里，且还有一道
@@ -393,7 +434,7 @@ class NoteService:
         1. 更新 MySQL 中的 title/content/category/tags
         2. 如果 content 变更，删除旧向量并写入新向量（**计划除外**）
         """
-        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
+        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id, not_deleted())
         result = await db.execute(stmt)
         note = result.scalar_one_or_none()
         if not note:
@@ -448,34 +489,16 @@ class NoteService:
             _spawn(self._ensure_review_record(note_id, user_id, note.created_at))
             logger.info(f"【复习开关】打开 note_id={note_id}，已排队补建回顾记录")
 
-        # content 变更时同步更新向量（清除旧块 + 重新切块写入，清除已内含在
+        # content 变更时更新向量（清除旧块 + 重新切块写入，清除已内含在
         # _write_note_vectors 里，这样块数变少时不会留下孤儿向量）
+        # 🔴 同样放后台：保存一篇长笔记不该卡住 30 秒以上（见 _vectorize_note）
         if content_changed and not is_plan:
-            try:
-                await asyncio.to_thread(
-                    self._write_note_vectors, user_id, note_id, note.title, note.content
-                )
-            except Exception as e:
-                logger.error(f"更新笔记向量失败 note_id={note_id}: {e}")
+            _spawn(self._vectorize_note(note_id, user_id, note.title, note.content))
 
         return self._doc_to_response(note)
 
-    async def delete_note(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
-        """
-        删除笔记：
-        1. 删除 MySQL 中的笔记（review_records 通过 FK CASCADE 自动删除）
-        2. 删除 ChromaDB 中的向量
-        """
-        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
-        result = await db.execute(stmt)
-        note = result.scalar_one_or_none()
-        if not note:
-            return False
-
-        await db.execute(delete(Note).where(Note.id == note_id, Note.user_id == user_id))
-        await db.commit()
-
-        # 清理向量
+    async def _drop_note_vectors(self, note_id: str) -> None:
+        """删掉一篇笔记在 ChromaDB 里的所有块（软删、物理删、清空回收站共用）"""
         try:
             await asyncio.to_thread(
                 lambda: self._notes_store.delete(where={"note_id": note_id})
@@ -483,13 +506,161 @@ class NoteService:
         except Exception as e:
             logger.error(f"删除笔记向量失败 note_id={note_id}: {e}")
 
+    async def delete_note(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
+        """把一篇笔记**移入回收站**（软删，2026-11-12）。
+
+        🔴 不再物理删除：删错了找不回来，是最伤的一类误操作。
+        真正抹掉数据只发生在回收站的「彻底删除 / 清空」里，由用户明确点。
+
+        🔴 向量必须当场删：软删只改 MySQL，Chroma 里还留着块的话，
+        语义搜索会继续把它检索出来 —— 用户会看到一篇"已经删了"的笔记。
+
+        🔴 `review_records` **保留**：恢复后原来的复习进度还在。
+        代价是回顾侧必须排掉 `deleted_at` 非空的行，否则会给已删笔记出题。
+        """
+        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id, not_deleted())
+        result = await db.execute(stmt)
+        note = result.scalar_one_or_none()
+        if not note:
+            return False
+
+        note.deleted_at = datetime.now()
+        await db.commit()
+
+        await self._drop_note_vectors(note_id)
+        # 删除动作也是清理时机：别让回收站无限增长
+        await self.purge_expired(db, user_id)
         return True
+
+    # ------------------------------------------------------------------
+    # 回收站（2026-11-12）
+    # ------------------------------------------------------------------
+
+    async def list_trash(
+        self, db: AsyncSession, user_id: str, page: int = 1, page_size: int = 20
+    ) -> tuple[list[NoteResponse], int]:
+        """回收站列表（笔记 + 碎片，按删除时间倒序）。
+
+        🔴 顺手清掉超过保留期的笔记：不引入定时任务，打开回收站就是清理时机。
+        """
+        await self.purge_expired(db, user_id)
+
+        conditions = [Note.user_id == user_id, Note.deleted_at.is_not(None)]
+        total = (await db.execute(
+            select(func.count(Note.id)).where(*conditions)
+        )).scalar() or 0
+
+        rows = (await db.execute(
+            select(Note)
+            .where(*conditions)
+            .order_by(Note.deleted_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )).scalars().all()
+
+        return [self._doc_to_response(n) for n in rows], total
+
+    async def get_trashed_note(
+        self, db: AsyncSession, note_id: str, user_id: str
+    ) -> NoteResponse | None:
+        """取回收站里的单篇（恢复前预览用；正常入口看不到它）"""
+        stmt = select(Note).where(
+            Note.id == note_id, Note.user_id == user_id, Note.deleted_at.is_not(None)
+        )
+        note = (await db.execute(stmt)).scalar_one_or_none()
+        return self._doc_to_response(note) if note else None
+
+    async def restore_note(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
+        """从回收站恢复一篇笔记。
+
+        🔴 必须重写向量：软删时已经把它从 Chroma 删掉了，不补回来这篇
+        恢复后永远搜不到（列表里有、语义检索没有，很难排查）。
+        """
+        stmt = select(Note).where(
+            Note.id == note_id, Note.user_id == user_id, Note.deleted_at.is_not(None)
+        )
+        note = (await db.execute(stmt)).scalar_one_or_none()
+        if not note:
+            return False
+
+        note.deleted_at = None
+        await db.commit()
+
+        # 只有真正的笔记有向量；碎片本来就没写过
+        if (note.note_type or "note") == "note" and (note.content or "").strip():
+            _spawn(self._vectorize_note(note.id, user_id, note.title, note.content))
+        return True
+
+    async def purge_note(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
+        """彻底删除一篇（只允许对回收站里的执行，物理删除不可恢复）"""
+        stmt = select(Note).where(
+            Note.id == note_id, Note.user_id == user_id, Note.deleted_at.is_not(None)
+        )
+        note = (await db.execute(stmt)).scalar_one_or_none()
+        if not note:
+            return False
+
+        # review_records 走 FK CASCADE 一起清掉
+        await db.execute(delete(Note).where(Note.id == note_id, Note.user_id == user_id))
+        await db.commit()
+
+        await self._drop_note_vectors(note_id)
+        return True
+
+    async def purge_all(self, db: AsyncSession, user_id: str) -> int:
+        """清空回收站，返回真正删掉的数量"""
+        ids = [
+            row[0] for row in (await db.execute(
+                select(Note.id).where(
+                    Note.user_id == user_id, Note.deleted_at.is_not(None)
+                )
+            )).all()
+        ]
+        if not ids:
+            return 0
+
+        await db.execute(delete(Note).where(Note.id.in_(ids), Note.user_id == user_id))
+        await db.commit()
+
+        for nid in ids:
+            await self._drop_note_vectors(nid)
+        return len(ids)
+
+    async def purge_expired(
+        self, db: AsyncSession, user_id: str | None = None, days: int | None = None
+    ) -> int:
+        """清掉超过保留期的回收站笔记（惰性，由 list_trash / 删除动作触发）。"""
+        keep_days = days or TRASH_RETENTION_DAYS
+        cutoff = datetime.now() - timedelta(days=keep_days)
+
+        conditions = [Note.deleted_at.is_not(None), Note.deleted_at < cutoff]
+        if user_id:
+            conditions.append(Note.user_id == user_id)
+
+        ids = [
+            row[0] for row in (await db.execute(select(Note.id).where(*conditions))).all()
+        ]
+        if not ids:
+            return 0
+
+        await db.execute(delete(Note).where(Note.id.in_(ids)))
+        await db.commit()
+
+        # 向量清理丢后台：打开回收站不该因为顺手清几十篇而卡住
+        for nid in ids:
+            _spawn(self._drop_note_vectors(nid))
+
+        logger.info(f"【回收站】清理超过 {keep_days} 天的笔记 {len(ids)} 篇")
+        return len(ids)
 
     async def get_note(self, db: AsyncSession, note_id: str, user_id: str) -> NoteResponse | None:
         """
         根据笔记 ID 和用户 ID 获取笔记详情。
+
+        ⚠️ 回收站里的笔记取不到：直接访问 `/notes/<id>` 会 404，
+        要看得走 `get_trashed_note`（回收站自己的入口）。
         """
-        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
+        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id, not_deleted())
         result = await db.execute(stmt)
         note = result.scalar_one_or_none()
         if not note:
@@ -509,7 +680,7 @@ class NoteService:
         """
         分页查询笔记列表，支持按分类筛选和排序。tag 筛选为内存过滤。
         """
-        conditions = [Note.user_id == user_id, is_note_row()]
+        conditions = [Note.user_id == user_id, is_note_row(), not_deleted()]
         if category:
             conditions.append(Note.category == category)
 
@@ -1028,6 +1199,7 @@ class NoteService:
             .where(
                 Note.user_id == user_id,
                 Note.note_type == "fragment",
+                not_deleted(),
                 Note.created_at >= start,
                 Note.created_at < end,
             )
@@ -1050,6 +1222,7 @@ class NoteService:
             Note.id == note_id,
             Note.user_id == user_id,
             Note.note_type == "fragment",
+            not_deleted(),
         )
         fragment = (await db.execute(stmt)).scalar_one_or_none()
         if fragment is None:
@@ -1095,6 +1268,7 @@ class NoteService:
             select(Note).where(
                 Note.user_id == user_id,
                 Note.note_type == "note",
+                not_deleted(),
                 Note.created_at >= start,
                 Note.created_at < end,
             ).order_by(Note.created_at.asc())
@@ -1116,6 +1290,7 @@ class NoteService:
             select(Note.title).where(
                 Note.user_id == user_id,
                 Note.note_type == "fragment",
+                not_deleted(),
                 Note.created_at >= start,
                 Note.created_at < end,
             ).order_by(Note.created_at.asc())
@@ -1219,7 +1394,7 @@ class NoteService:
                  ⚠️ `distribution` 是**并集**（标题∪正文）口径，
                  `title_distribution` 是**仅标题命中**口径，二者不可混用。
         """
-        base = [Note.user_id == user_id, is_note_row()]
+        base = [Note.user_id == user_id, is_note_row(), not_deleted()]
         if since is not None:
             base.append(Note.created_at >= since)
         if until is not None:
@@ -1325,7 +1500,11 @@ class NoteService:
             return []
 
         # 从 MySQL 获取完整笔记信息并保持向量检索的顺序
-        stmt = select(Note).where(Note.id.in_(note_ids), Note.user_id == user_id)
+        # 🔴 带上 not_deleted()：软删时虽然会删向量，但删失败（或删除前就发出的检索）
+        #    仍可能把已删笔记的 id 带回来，回表这一步是最后一道闸
+        stmt = select(Note).where(
+            Note.id.in_(note_ids), Note.user_id == user_id, not_deleted()
+        )
         result = await db.execute(stmt)
         notes_map = {n.id: n for n in result.scalars().all()}
 
@@ -1374,7 +1553,25 @@ class NoteService:
                 if meta_note_id not in best or score < best[meta_note_id][0]:
                     best[meta_note_id] = (score, doc)
 
+            # 🔴 这里直接拿 Chroma 的 metadata 构造结果、不回表，
+            #    所以必须单独确认这些笔记还在（不在回收站里）——
+            #    否则向量删除失败时，回收站里的笔记会出现在「关联片段」里。
+            alive: set[str] = set()
+            if best:
+                alive = {
+                    row[0]
+                    for row in (await db.execute(
+                        select(Note.id).where(
+                            Note.id.in_(list(best.keys())),
+                            Note.user_id == user_id,
+                            not_deleted(),
+                        )
+                    )).all()
+                }
+
             for meta_note_id, (score, doc) in best.items():
+                if meta_note_id not in alive:
+                    continue
                 related_items.append({
                     "id": meta_note_id,
                     "title": doc.metadata.get("title", "无标题"),
@@ -1634,6 +1831,7 @@ class NoteService:
             Note.user_id == user_id,
             Note.category.isnot(None),
             is_note_row(),
+            not_deleted(),
         ).group_by(Note.category)
         result = await db.execute(stmt)
         categories = [{"category": cat, "count": count} for cat, count in result]
@@ -1642,6 +1840,7 @@ class NoteService:
             Note.user_id == user_id,
             Note.category.is_(None),
             is_note_row(),
+            not_deleted(),
         )
         result = await db.execute(count_stmt)
         uncategorized = result.scalar() or 0
@@ -1649,6 +1848,7 @@ class NoteService:
         total_stmt = select(func.count(Note.id)).where(
             Note.user_id == user_id,
             is_note_row(),
+            not_deleted(),
         )
         result = await db.execute(total_stmt)
         total = result.scalar() or 0
@@ -1662,30 +1862,31 @@ class NoteService:
     async def delete_category(self, db: AsyncSession, user_id: str, category: str) -> int:
         """
         删除某个分类及其下所有笔记。
-        返回被删除的笔记数量。
+
+        🔴 2026-11-12 起改成**移入回收站**，与单条删除保持一致：
+        删一个分类曾经是不可逆的批量物理删除，误点一下整个分类就没了。
+        返回移入回收站的笔记数量。
         """
         stmt = select(Note).where(
             Note.user_id == user_id,
             Note.category == category,
+            is_note_row(),
+            not_deleted(),
         )
         result = await db.execute(stmt)
-        notes = result.scalars().all()
-        note_ids = [n.id for n in notes]
+        note_ids = [n.id for n in result.scalars().all()]
         if not note_ids:
             return 0
 
         await db.execute(
-            delete(Note).where(Note.user_id == user_id, Note.category == category)
+            update(Note)
+            .where(Note.id.in_(note_ids), Note.user_id == user_id)
+            .values(deleted_at=datetime.now())
         )
         await db.commit()
 
         for nid in note_ids:
-            try:
-                await asyncio.to_thread(
-                    lambda id=nid: self._notes_store.delete(where={"note_id": id})
-                )
-            except Exception as e:
-                logger.error(f"删除分类笔记向量失败 note_id={nid}: {e}")
+            await self._drop_note_vectors(nid)
 
         return len(note_ids)
 
@@ -1717,32 +1918,32 @@ class NoteService:
 
     async def batch_delete_notes(self, db: AsyncSession, user_id: str, note_ids: list[str]) -> int:
         """
-        批量删除笔记：
-        1. MySQL 批量删除（级联 review_records）
-        2. ChromaDB 逐个清理向量
-        返回实际删除数量。
+        批量把笔记移入回收站（软删，2026-11-12）。
+
+        语义与单条删除完全一致：MySQL 只写 `deleted_at`，向量当场清掉，
+        `review_records` 保留。返回实际移入回收站的数量。
         """
         if not note_ids:
             return 0
 
-        stmt = select(Note).where(Note.id.in_(note_ids), Note.user_id == user_id)
+        stmt = select(Note).where(
+            Note.id.in_(note_ids), Note.user_id == user_id, not_deleted()
+        )
         result = await db.execute(stmt)
-        existing = result.scalars().all()
-        existing_ids = [n.id for n in existing]
+        existing_ids = [n.id for n in result.scalars().all()]
 
         if not existing_ids:
             return 0
 
-        await db.execute(delete(Note).where(Note.id.in_(existing_ids), Note.user_id == user_id))
+        await db.execute(
+            update(Note)
+            .where(Note.id.in_(existing_ids), Note.user_id == user_id)
+            .values(deleted_at=datetime.now())
+        )
         await db.commit()
 
         for nid in existing_ids:
-            try:
-                await asyncio.to_thread(
-                    lambda id=nid: self._notes_store.delete(where={"note_id": id})
-                )
-            except Exception as e:
-                logger.error(f"批量删除向量失败 note_id={nid}: {e}")
+            await self._drop_note_vectors(nid)
 
         return len(existing_ids)
 
@@ -1758,7 +1959,7 @@ class NoteService:
 
         stmt = (
             update(Note)
-            .where(Note.id.in_(note_ids), Note.user_id == user_id)
+            .where(Note.id.in_(note_ids), Note.user_id == user_id, not_deleted())
             .values(category=category)
         )
         result = await db.execute(stmt)
@@ -1795,7 +1996,7 @@ class NoteService:
 
         stmt = (
             update(Note)
-            .where(Note.id.in_(note_ids), Note.user_id == user_id)
+            .where(Note.id.in_(note_ids), Note.user_id == user_id, not_deleted())
             .values(is_pinned=is_pinned)
         )
         result = await db.execute(stmt)

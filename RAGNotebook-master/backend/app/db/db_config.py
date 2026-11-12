@@ -250,9 +250,12 @@ async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
     from app.models import (  # noqa: F401
         chat_history,
+        day_note,
+        day_summary,
         note,
         note_template,
         plan_rule,
+        review_log,
         review_record,
         review_settings,
         user_model,

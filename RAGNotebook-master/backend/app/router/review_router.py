@@ -1,14 +1,18 @@
 """
 回顾提醒 API 路由 —— 今日回顾列表、标记已回顾、获取回顾选择题。
 """
+from datetime import date
+
 from fastapi import Depends, Query
 from fastapi.routing import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.success_response import success_response
 from app.db.db_config import get_db
-from app.schemas.models import ReviewSettingsUpdate
+from app.schemas.models import DayNoteUpdate, ReviewSettingsUpdate
+from app.services.day_service import day_service
 from app.services.review_service import review_service
+from app.services.stats_service import stats_service
 from app.utils.auth_utils import get_current_user_id
 
 review_router = APIRouter(prefix="/review", tags=["review"])
@@ -52,6 +56,9 @@ async def backfill_reviews(
 @review_router.post("/done/{note_id}")
 async def mark_reviewed(
     note_id: str,
+    correct: int = Query(0, ge=0, description="本次答对几题"),
+    total: int = Query(0, ge=0, description="本次共几题；0 表示只标记不做题"),
+    source: str = Query("manual", description="manual / quiz / agent"),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -61,8 +68,14 @@ async def mark_reviewed(
     成功与失败都返回 200，但 `data.success` 明确区分 —— 前端据此决定
     是否提示用户。此前失败时 data 为 None，前端 `.catch()` 又吞掉异常，
     结果标记失败也显示「已完成」，下次进来还是同一批（2026-11-05 修）。
+
+    `correct` / `total` 会写进 `review_logs` 流水（2026-11-12）。不传也对：
+    直接点「标记」时按 0/0 记，日历只统计篇数，不影响。
     """
-    result = await review_service.mark_reviewed(db, note_id, user_id)
+    result = await review_service.mark_reviewed(
+        db, note_id, user_id,
+        question_count=total, correct_count=correct, source=source,
+    )
     return success_response(message=result["message"], data=result)
 
 
@@ -117,4 +130,66 @@ async def recompute_review_defaults(
     return success_response(
         message="预览完成，未写库" if dry_run else f"已补齐 {result['enabled']} 篇",
         data=result,
+    )
+
+
+@review_router.get("/overview")
+async def review_overview(
+    month: str | None = Query(None, description="YYYY-MM，不传就是本月"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """月度总览：复习日历 + 计划完成度。
+
+    一次请求同时给两个维度，前端那张卡片切换 tab 时不用再打一次网络。
+    口径见 `stats_service` 模块头：复习只认流水；被拖走的计划计入当天分母。
+    """
+    today = date.today()
+    if month:
+        try:
+            year, mon = (int(part) for part in month.split("-", 1))
+            if not 1 <= mon <= 12:
+                raise ValueError
+        except (ValueError, TypeError):
+            return success_response(message="month 需要 YYYY-MM 格式", data=None)
+    else:
+        year, mon = today.year, today.month
+
+    return success_response(data=await stats_service.month_overview(db, user_id, year, mon))
+
+
+@review_router.get("/day-note")
+async def get_day_note(
+    day: date | None = Query(None, alias="date", description="哪一天，默认今天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """取某天手写的「我的想法」。"""
+    return success_response(data=await day_service.get_note(db, user_id, day or date.today()))
+
+
+@review_router.put("/day-note")
+async def save_day_note(
+    payload: DayNoteUpdate,
+    day: date | None = Query(None, alias="date", description="哪一天，默认今天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """覆盖写某天的「我的想法」。空内容会清空原文，不留空行。"""
+    return success_response(
+        message="已保存",
+        data=await day_service.save_note(db, user_id, day or date.today(), payload.content),
+    )
+
+
+@review_router.get("/day-summary")
+async def get_day_summary(
+    day: date | None = Query(None, alias="date", description="哪一天，默认今天"),
+    refresh: bool = Query(False, description="true=忽略缓存，重新生成"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """取 AI 写的「今日小结」；有缓存不计费，`refresh=true` 才重新生成。"""
+    return success_response(
+        data=await day_service.get_summary(db, user_id, day or date.today(), refresh=refresh)
     )

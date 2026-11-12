@@ -541,3 +541,63 @@ body {
 .markdown-body sup.cite-sup:hover {
   color: var(--color-accent);
 }
+
+/*
+ * 复习/计划热力图的四档色。
+ *
+ * 🔴 为什么不用 tailwind 的任意值：暗色模式下 `#C2DCEE` 这类浅蓝必须整体换掉，
+ * 用 `.dark .xxx` 覆写最省事，也不会在组件里堆一堆三元表达式。
+ * 色相一律跟着 --color-accent（#1F6C9F）走，避免和 green/success 语义打架 ——
+ * 绿色在本项目里已经表示「答对 / 已完成」。
+ */
+.review-heat-0 {
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text-tertiary);
+}
+.review-heat-1 {
+  background-color: #E8F2F9;
+  color: #14496B;
+}
+.review-heat-2 {
+  background-color: #C2DCEE;
+  color: #14496B;
+}
+.review-heat-3 {
+  background-color: #7FAFCF;
+  color: #0B2C40;
+}
+.review-heat-4 {
+  background-color: var(--color-accent);
+  color: #FFFFFF;
+}
+/* 有安排但一条没动：空心 + 细边，跟「没安排」区分开 */
+.review-heat-outline {
+  background-color: transparent;
+  border: 1px solid #C2DCEE;
+  color: var(--color-text-tertiary);
+}
+/* 还没到的日子：无底色，只有浅灰数字 */
+.review-heat-none {
+  background-color: transparent;
+  color: var(--color-text-placeholder);
+}
+
+.dark .review-heat-1 {
+  background-color: #1B2A34;
+  color: #BBD8EC;
+}
+.dark .review-heat-2 {
+  background-color: #22455C;
+  color: #D6E8F5;
+}
+.dark .review-heat-3 {
+  background-color: #2B6285;
+  color: #E8F2F9;
+}
+.dark .review-heat-4 {
+  background-color: var(--color-accent);
+  color: #0E2230;
+}
+.dark .review-heat-outline {
+  border-color: #2B6285;
+}

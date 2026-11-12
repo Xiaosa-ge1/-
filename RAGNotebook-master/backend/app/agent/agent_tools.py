@@ -454,9 +454,10 @@ async def update_note_tool(
 
 
 @tool(description=(
-    "删除一篇**笔记**。note_id 必填，先用 find_notes_tool 查到确切 ID。"
+    "把一篇**笔记**移入回收站。note_id 必填，先用 find_notes_tool 查到确切 ID。"
     "⚠️ **一次只能删一篇**：用户说「删掉那些」「清理一下」时，先把候选列出来让他挑，不要连着删。"
-    "⚠️ 删了不可恢复（正文、向量、复习记录一起清掉）。"
+    "⚠️ 删除是**移入回收站**，30 天内可以在「回收站」里恢复 —— 回执要这么说，"
+    "不要讲成永久删除把用户吓一跳。"
     "用户明确说「删掉那篇」就直接删；不确定是哪一篇时先问一句。"
     "⚠️ 删不了计划：计划用 delete_plan_tool。"
 ))
@@ -485,7 +486,7 @@ async def delete_note_tool(note_id: str) -> str:
 
     if not deleted:
         return f"没找到这篇笔记（note_id={note_id}），可能已经删过了。"
-    return f"✅ 已删除《{title}》"
+    return f"✅ 已把《{title}》移入回收站，30 天内可以在回收站里恢复"
 
 
 @tool(description=(
@@ -554,7 +555,7 @@ async def merge_notes_tool(note_ids: list[str], title: str, delete_originals: bo
     if skipped:
         lines.append(f"⚠️ 跳过了 {len(skipped)} 条计划：{', '.join(skipped)}")
     if delete_originals:
-        lines.append(f"原笔记已删除 {deleted} 篇。")
+        lines.append(f"原笔记已移入回收站 {deleted} 篇（30 天内可恢复）。")
     else:
         lines.append("原笔记**保留**未删，需要删掉再说一声。")
     return "\n".join(lines)

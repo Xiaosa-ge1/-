@@ -89,6 +89,17 @@ class Note(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), comment="创建时间")
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), comment="更新时间")
 
+    # ---- 回收站（2026-11-12）----
+    # NULL = 正常；非空 = 在回收站，等于删除时刻。
+    # 🔴 为什么用时间戳而不是布尔：回收站要显示「什么时候删的、还剩几天」，
+    #    布尔还得再加一列时间，两列一定会不一致。
+    # 🔴 软删时**不删 review_records**：恢复后原来的复习进度还在。
+    #    代价是回顾查询必须显式排掉已删笔记，否则会给删掉的笔记出题。
+    deleted_at = Column(
+        DateTime(timezone=True), nullable=True, index=True,
+        comment="移入回收站的时间；NULL 表示未删除",
+    )
+
 
 def is_note_row():
     """SQL 条件：这一行是**笔记**，不是计划。
@@ -101,3 +112,15 @@ def is_note_row():
     漏一处的后果是计划混进笔记的统计或复习队列。
     """
     return or_(Note.note_type.is_(None), Note.note_type == "note")
+
+
+def not_deleted():
+    """SQL 条件：这一行**不在回收站**里。
+
+    🔴 和 `is_note_row()` 一样，每一条面向笔记的查询都要带上它 ——
+    列表、搜索、分类统计、复习队列、关联片段、导出、Agent 查找。
+    漏一处的后果：已经删掉的笔记仍然出现在结果里，用户会以为删除没生效。
+
+    ⚠️ 回收站自己的查询（list_trash）**故意不带**，它要的正是 `deleted_at` 非空的行。
+    """
+    return Note.deleted_at.is_(None)

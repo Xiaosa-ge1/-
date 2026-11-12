@@ -126,6 +126,10 @@ class _FakeEmbedder:
         norm = sum(v * v for v in vec) ** 0.5 or 1.0
         return [v / norm for v in vec]
 
+    # 写入侧走批量口，这里逐条转给 embed_query，`seen` 的记录口径保持不变
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
+
 
 def _write_with_switch(service, user_id, note_id, title, content, embed_title: bool):
     """在**写入的那一刻**设定开关再写。

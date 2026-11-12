@@ -173,10 +173,12 @@ def test_改不了计划(service):
 
 
 def test_删除成功且回执带标题(service):
-    """删完就拿不到标题了，回执必须当场说清删的是哪篇。"""
+    """删完列表里就看不到了，回执必须说清两件事：删的是哪篇、还能不能找回。"""
     service.add("n1", "面试复盘模板", "内容")
     result = _call(delete_note_tool, {"note_id": "n1"})
-    assert "已删除" in result and "面试复盘模板" in result
+    assert "面试复盘模板" in result
+    # 2026-11-12 起删除是软删，回执必须提回收站，不能让用户以为永久没了
+    assert "回收站" in result
     assert service.deleted == ["n1"]
 
 
@@ -222,7 +224,7 @@ def test_合并显式要求才删原件(service):
         merge_notes_tool,
         {"note_ids": ["n1", "n2"], "title": "合集", "delete_originals": True},
     )
-    assert "已删除 2 篇" in result
+    assert "回收站 2 篇" in result
     assert sorted(service.deleted) == ["n1", "n2"]
 
 

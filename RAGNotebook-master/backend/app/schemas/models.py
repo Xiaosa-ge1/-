@@ -19,6 +19,15 @@ class RAGRequest(BaseModel):
     query: str
 
 
+class DayNoteUpdate(BaseModel):
+    """每天的「我的想法」：一天一段，PUT 覆盖写。
+
+    与 AI 生成的「今日小结」是两件事：小结是事实（今天写了什么、复习了几篇），
+    想法是判断（为什么没做完、思路要不要改）。两者不共用一个字段。
+    """
+    content: str = Field(default="", description="用户手写的想法，超长会被截到 2000 字")
+
+
 class SessionResponse(BaseModel):
     """会话响应模型"""
     session_id: str
@@ -186,6 +195,8 @@ class NoteResponse(BaseModel):
     review_enabled: bool = False
     # 本篇目标题数；NULL 表示用全局默认，响应里保持 NULL 让前端显示「跟随默认」
     review_question_count: int | None = None
+    # 回收站：NULL = 正常笔记；非空 = 移入回收站的时间（ISO 字符串）
+    deleted_at: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
 

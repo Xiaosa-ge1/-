@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin } from 'lucide-react'
+import { toast } from 'sonner'
+import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin, Trash2 } from 'lucide-react'
 import { notesApi } from '../api/notes'
 import type { Note, NoteListResponse } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
@@ -316,7 +317,9 @@ export default function NoteList() {
 
   const handleBatchDelete = async () => {
     try {
+      const count = selectedIds.size
       await notesApi.batchDelete(Array.from(selectedIds))
+      toast.success(`已把 ${count} 篇移入回收站`)
       exitSelectMode()
       setPage(1)
       refreshCategories()
@@ -364,13 +367,22 @@ export default function NoteList() {
           {selectMode ? t('note.batch.selected', { count: selectedIds.size }) : t('note.title')}
         </h1>
         {!selectMode && (
-          <button
-            onClick={() => navigate('/notes/new')}
-            className="flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--color-accent)] text-white text-sm hover:bg-blue-700 transition-colors"
-          >
-            <Plus size={16} />
-            {t('note.newNote')}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => navigate('/notes/trash')}
+              title="回收站"
+              className="flex items-center justify-center w-9 h-9 rounded-md border border-[var(--color-border)] text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+            >
+              <Trash2 size={16} />
+            </button>
+            <button
+              onClick={() => navigate('/notes/new')}
+              className="flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--color-accent)] text-white text-sm hover:bg-blue-700 transition-colors"
+            >
+              <Plus size={16} />
+              {t('note.newNote')}
+            </button>
+          </div>
         )}
         {selectMode && (
           <button

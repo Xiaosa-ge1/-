@@ -52,6 +52,8 @@ export interface Note {
   review_enabled?: boolean
   /** 本篇目标题数；null = 跟随设置页的全局默认 */
   review_question_count?: number | null
+  /** 回收站：null/缺省 = 正常；非空 = 移入回收站的时间 */
+  deleted_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -69,6 +71,57 @@ export interface DailySummary {
   }
   /** 无素材或生成失败时的提示语，成功时为 "" */
   message: string
+  /** true = 直接读的缓存，本次没调模型 */
+  cached?: boolean
+}
+
+/** 某天复习了几篇、几题、对几题 */
+export interface ReviewDayStat {
+  date: string
+  notes: number
+  questions: number
+  correct: number
+}
+
+/** 某天计划总数与完成数。total 已包含「当天被拖走」的计划 */
+export interface PlanDayStat {
+  date: string
+  total: number
+  done: number
+}
+
+/**
+ * 月度总览。复习只认 `review_logs` 流水；计划完成度的分母包含
+ * 被拖到别的日子的计划（用户 2026-11-12 定：拖走也算当天没完成）。
+ */
+export interface ReviewOverview {
+  month: string
+  /** 最早一条复习流水的日期；null 表示还没有任何记录 */
+  since: string | null
+  review: {
+    days: ReviewDayStat[]
+    active_days: number
+    total_notes: number
+    avg_per_day: number
+    streak: number
+    longest_streak: number
+  }
+  plan: {
+    days: PlanDayStat[]
+    today_total: number
+    today_done: number
+    month_total: number
+    month_done: number
+    month_rate: number | null
+    full_days: number
+  }
+}
+
+/** 某天手写的想法 */
+export interface DayNotePayload {
+  date: string
+  content: string
+  updated_at?: string | null
 }
 
 export interface PlanListResponse {

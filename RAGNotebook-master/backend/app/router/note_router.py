@@ -99,10 +99,10 @@ async def batch_delete_notes(
     _: None = Depends(rate_limit(limit=10, window=60)),
 ):
     """
-    批量删除笔记：按 ID 列表删除笔记及其向量。
+    批量删除笔记：按 ID 列表移入回收站（软删）。
     """
     deleted = await init_manager.note_service.batch_delete_notes(db, user_id, payload.ids)
-    return success_response(message=f"成功删除 {deleted} 篇笔记")
+    return success_response(message=f"已把 {deleted} 篇笔记移入回收站")
 
 
 @note_router.post("/batch/download")
@@ -171,6 +171,62 @@ async def get_stats(
     return success_response(data=stats)
 
 
+# ---------------------------------------------------------------------------
+# 回收站（2026-11-12）
+# ⚠️ 必须定义在 `/{note_id}` 之前，否则 `/note/trash` 会被当成 note_id="trash"
+# ---------------------------------------------------------------------------
+
+
+@note_router.get("/trash")
+async def list_trash(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    """回收站列表：按删除时间倒序，顺带清理超过 30 天的。"""
+    notes, total = await init_manager.note_service.list_trash(db, user_id, page, page_size)
+    return success_response(data=NoteListResponse(notes=notes, total_count=total))
+
+
+@note_router.post("/trash/{note_id}/restore")
+async def restore_note(
+    note_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """从回收站恢复一篇笔记（向量会在后台重写）。"""
+    ok = await init_manager.note_service.restore_note(db, note_id, user_id)
+    if not ok:
+        return success_response(message="回收站里没有这篇笔记")
+    return success_response(message="已恢复到笔记列表")
+
+
+@note_router.delete("/trash/{note_id}")
+async def purge_note(
+    note_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit(limit=10, window=60)),
+):
+    """彻底删除回收站里的一篇（物理删除，不可恢复）。"""
+    ok = await init_manager.note_service.purge_note(db, note_id, user_id)
+    if not ok:
+        return success_response(message="回收站里没有这篇笔记")
+    return success_response(message="已彻底删除")
+
+
+@note_router.delete("/trash")
+async def purge_all_trash(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(rate_limit(limit=5, window=60)),
+):
+    """清空回收站（物理删除，不可恢复）。"""
+    count = await init_manager.note_service.purge_all(db, user_id)
+    return success_response(message=f"已彻底删除 {count} 篇")
+
+
 @note_router.delete("/category/{category}")
 async def delete_category(
     category: str,
@@ -179,11 +235,14 @@ async def delete_category(
     _: None = Depends(rate_limit(limit=5, window=60)),
 ):
     """
-    删除某个分类及其下所有笔记。
-    返回被删除的笔记数量。
+    删除某个分类及其下所有笔记（移入回收站）。
+    返回移入回收站的笔记数量。
     """
     deleted = await init_manager.note_service.delete_category(db, user_id, category)
-    return success_response(data={"deleted_count": deleted}, message=f"成功删除分类「{category}」及其 {deleted} 篇笔记")
+    return success_response(
+        data={"deleted_count": deleted},
+        message=f"已删除分类「{category}」，{deleted} 篇笔记移入回收站（30 天内可恢复）",
+    )
 
 
 class AssistRequest(BaseModel):
@@ -498,12 +557,13 @@ async def delete_note(
     _: None = Depends(rate_limit(limit=10, window=60)),
 ):
     """
-    删除笔记：联删 MySQL 记录、ChromaDB 向量、以及级联的 review_records。
+    删除笔记：**移入回收站**（2026-11-12 起为软删）。
+    向量当场清掉，正文与复习记录保留，30 天内可在回收站恢复。
     """
     deleted = await init_manager.note_service.delete_note(db, note_id, user_id)
     if not deleted:
         return success_response(message="笔记不存在")
-    return success_response(message="笔记删除成功")
+    return success_response(message="已移入回收站，30 天内可以恢复")
 
 
 @note_router.get("/{note_id}")

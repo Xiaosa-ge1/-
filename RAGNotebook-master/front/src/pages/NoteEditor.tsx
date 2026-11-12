@@ -37,14 +37,23 @@ interface Draft {
   category?: string
 }
 
-function draftField<T>(id: string | undefined, key: keyof Draft, fallback: T): T {
-  if (id && id !== 'new') return fallback
+/**
+ * 新建页的本地草稿。
+ *
+ * 🔴 只在「用户明确选择继续编辑」时才回填（2026-11-12 修）：
+ * 此前进入 /notes/new 会无条件把这份草稿灌进编辑框，于是刚点「新建笔记」就看到
+ * 上一篇的内容，用户以为新建失败或者内容串了。现在改成在模板页给一张提示卡，
+ * 由用户决定「继续编辑」还是「丢弃」。
+ */
+function readDraft(): Draft | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY)
-    if (!raw) return fallback
-    return (JSON.parse(raw)?.[key] ?? fallback) as T
+    if (!raw) return null
+    const draft = JSON.parse(raw) as Draft
+    if (!(draft.title || '').trim() && !(draft.content || '').trim()) return null
+    return draft
   } catch {
-    return fallback
+    return null
   }
 }
 
@@ -59,10 +68,12 @@ export default function NoteEditor() {
    */
   const [searchParams] = useSearchParams()
   const backTo = safeBackTo(searchParams.get('from'), '/notes')
-  const [title, setTitle] = useState(() => draftField<string>(id, 'title', ''))
-  const [content, setContent] = useState(() => draftField<string>(id, 'content', ''))
-  const [category, setCategory] = useState(() => draftField<string>(id, 'category', ''))
-  const [tags, setTags] = useState<string[]>(() => draftField<string[]>(id, 'tags', []))
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [category, setCategory] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  /** 上次没保存的草稿，只在新建页提示，不自动回填 */
+  const [pendingDraft, setPendingDraft] = useState<Draft | null>(null)
   /**
    * 是否参与每日复习。
    *
@@ -94,7 +105,25 @@ export default function NoteEditor() {
   const templateApplied = useRef(false)
   const editorRef = useRef<TiptapEditorHandle>(null)
   const dragItem = useRef<number | null>(null)
+  /**
+   * 同步提交锁。
+   *
+   * 🔴 `saving` 是 state，只够把按钮置灰 —— 同一帧里连着触发的 Ctrl+S（含长按产生的
+   * 系统重复事件）跑在 React 重渲染之前，会同时通过 `saving === false` 这道检查，
+   * 一次按出好几条 create。ref 是同步写，才能真挡住。
+   */
+  const submittingRef = useRef(false)
+  /**
+   * 已创建成功、但路由还没切到 `/notes/:id` 时的 id。
+   * 这段窗口里再点保存必须走更新，否则又是一个 create。
+   */
+  const createdIdRef = useRef<string | null>(null)
   const isNew = !id || id === 'new'
+
+  // 切到另一篇笔记时清掉，避免拿上一篇的新建 id 去更新
+  useEffect(() => {
+    createdIdRef.current = null
+  }, [id])
 
   const loadTemplateOrder = (): string[] => {
     try {
@@ -111,6 +140,8 @@ export default function NoteEditor() {
   useEffect(() => {
     if (isNew) {
       setShowTemplatePicker(true)
+      // 有上次没保存完的内容就摆在模板页上让用户选，不偷偷灌进编辑框
+      setPendingDraft(readDraft())
       return
     }
     setLoading(true)
@@ -129,11 +160,15 @@ export default function NoteEditor() {
   }, [id, isNew])
 
   const autoSave = useCallback(() => {
-    if (isNew) {
-      const draft: Draft = { title, content, tags, category }
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
-      setSaveStatus('saved')
+    if (!isNew) return
+    // 空内容不留草稿：否则下次新建会弹出一张「无标题」的空草稿提示
+    if (!title.trim() && !content.trim()) {
+      localStorage.removeItem(DRAFT_KEY)
+      return
     }
+    const draft: Draft = { title, content, tags, category }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    setSaveStatus('saved')
   }, [title, content, tags, category, isNew])
 
   useEffect(() => {
@@ -141,11 +176,37 @@ export default function NoteEditor() {
     return () => clearTimeout(timer)
   }, [autoSave])
 
+  /** 继续编辑上次的草稿：跳过模板，直接把内容带进编辑框 */
+  const resumeDraft = () => {
+    if (!pendingDraft) return
+    setTitle(pendingDraft.title || '')
+    setContent(pendingDraft.content || '')
+    setCategory(pendingDraft.category || '')
+    setTags(pendingDraft.tags || [])
+    setPendingDraft(null)
+    setShowTemplatePicker(false)
+  }
+
+  const discardDraft = () => {
+    localStorage.removeItem(DRAFT_KEY)
+    setPendingDraft(null)
+  }
+
   const handleSave = async () => {
-    if (!title.trim() && !content.trim()) return
+    // 🔴 第一道闸：同步锁。Ctrl+S 长按会在同一帧连发多次，state 拦不住
+    if (submittingRef.current) return
+
+    // 已经建过（哪怕路由还没切过去）就只更新，不再 create
+    const targetId = createdIdRef.current ?? (isNew ? null : id)
+    if (!targetId && !title.trim() && !content.trim()) {
+      toast.error('标题和正文都是空的，写点什么再保存')
+      return
+    }
+
+    submittingRef.current = true
     setSaving(true)
     try {
-      if (isNew) {
+      if (!targetId) {
         const res = await notesApi.create({
           title, content, category: category || undefined, tags,
           // 没动过开关就不传，让后端按「分类默认规则」判定；
@@ -153,10 +214,14 @@ export default function NoteEditor() {
           ...(reviewTouched ? { review_enabled: reviewEnabled } : {}),
           ...(questionCount ? { review_question_count: Number(questionCount) } : {}),
         })
+        const newId = (res.data as Note).id
+        // 先记下 id 再跳转：跳转生效前的任何一次保存都走更新
+        createdIdRef.current = newId
+        setPendingDraft(null)
         localStorage.removeItem(DRAFT_KEY)
-        navigate(`/notes/${(res.data as Note).id}`, { replace: true })
-      } else if (id) {
-        await notesApi.update(id, {
+        navigate(`/notes/${newId}`, { replace: true })
+      } else {
+        await notesApi.update(targetId, {
           title, content, category, tags,
           review_enabled: reviewEnabled,
           // 留空 = 跟随全局默认，后端靠 model_fields_set 识别这是「清空」而不是「不修改」
@@ -164,9 +229,15 @@ export default function NoteEditor() {
         })
         toast.success('保存成功')
       }
-    } catch {
-      toast.error('保存失败')
+    } catch (err) {
+      // 超时 ≠ 失败：请求可能已经在后端落库了，只是向量化太久。提示用户去列表确认，
+      // 不要让他以为没存上又按一次（那正是重复笔记的来源）
+      const timedOut = (err as { code?: string } | undefined)?.code === 'ECONNABORTED'
+      toast.error(timedOut
+        ? '保存超时，可能已经存上了，请返回列表确认，不要重复提交'
+        : '保存失败')
     } finally {
+      submittingRef.current = false
       setSaving(false)
     }
   }
@@ -175,6 +246,8 @@ export default function NoteEditor() {
     if (!id) return
     try {
       await notesApi.delete(id)
+      // 2026-11-12 起删除是软删，别再提示「已删除」让用户以为找不回来了
+      toast.success('已移入回收站，30 天内可以恢复')
       navigate('/notes')
     } catch {
       toast.error('删除失败')
@@ -339,6 +412,9 @@ export default function NoteEditor() {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault()
+        // 长按 Ctrl+S 会按系统重复率持续触发 keydown（e.repeat=true），
+        // 以前每一下都发一次 create —— 同一秒能建出好几篇同内容笔记
+        if (e.repeat || submittingRef.current) return
         handleSaveRef.current()
       }
     }
@@ -374,6 +450,32 @@ export default function NoteEditor() {
           </button>
         </header>
         <div className="flex-1 overflow-auto p-8">
+          {pendingDraft && (
+            <div className="max-w-2xl mx-auto mb-4 p-4 rounded-xl border border-[var(--color-accent)] bg-[var(--color-accent-bg)] flex items-start gap-3">
+              <FileText size={16} className="mt-0.5 shrink-0 text-[var(--color-accent)]" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-[var(--color-text)]">上次有一篇没保存的草稿</p>
+                <p className="text-xs mt-1 truncate text-[var(--color-text-secondary)]">
+                  {pendingDraft.title?.trim() || '无标题'}
+                  {pendingDraft.content?.trim() ? ` · ${pendingDraft.content.trim().slice(0, 60)}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={resumeDraft}
+                  className="px-3 py-1 text-xs rounded-md bg-[var(--color-accent)] text-white hover:opacity-90"
+                >
+                  继续编辑
+                </button>
+                <button
+                  onClick={discardDraft}
+                  className="px-3 py-1 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]"
+                >
+                  丢弃
+                </button>
+              </div>
+            </div>
+          )}
           <div className="max-w-2xl mx-auto grid grid-cols-2 gap-4">
             {templates?.map((tpl) => {
               const Icon = ICON_MAP[tpl.icon] || FileText

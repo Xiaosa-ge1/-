@@ -190,4 +190,28 @@ export const notesApi = {
     const res = await client.put<ApiResponse<Note>>(endpoints.notePin(id))
     return res.data
   },
+
+  // ---- 回收站 ----
+  // 删除接口本身没变（POST/DELETE /note/:id），语义已经改成「移入回收站」，
+  // 所以这里的注释和提示文案要跟着改，不然用户以为删了就没了。
+
+  trashList: async (params: { page?: number; page_size?: number }) => {
+    const res = await client.get<ApiResponse<NoteListResponse>>(endpoints.noteTrashList, { params })
+    return res.data
+  },
+
+  restore: async (id: string) => {
+    const res = await client.post<ApiResponse<null>>(endpoints.noteTrashRestore(id))
+    return res.data
+  },
+
+  purge: async (id: string) => {
+    const res = await client.delete<ApiResponse<null>>(endpoints.noteTrashPurge(id))
+    return res.data
+  },
+
+  purgeAll: async () => {
+    const res = await client.delete<ApiResponse<null>>(endpoints.noteTrashPurgeAll)
+    return res.data
+  },
 }

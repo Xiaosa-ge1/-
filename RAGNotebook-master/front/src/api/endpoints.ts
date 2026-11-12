@@ -50,6 +50,11 @@ export const endpoints = {
   noteStats: '/note/stats',
   noteAssistStream: '/note/assist/stream',
   noteAsrTranscribe: '/note/asr/transcribe',
+  // 回收站（2026-11-12）：删除只移入回收站，彻底删除走 trash 下的接口
+  noteTrashList: '/note/trash',
+  noteTrashRestore: (id: string) => `/note/trash/${id}/restore`,
+  noteTrashPurge: (id: string) => `/note/trash/${id}`,
+  noteTrashPurgeAll: '/note/trash',
   // 计划（与笔记共用 notes 表，独立页面）
   planList: '/note/plans',
   planCreate: '/note/plans',
@@ -65,8 +70,6 @@ export const endpoints = {
   fragmentList: '/note/fragments',
   fragmentCreate: '/note/fragments',
   fragmentPromote: (id: string) => `/note/fragments/${id}/promote`,
-  // 每日总结（AI 写一段「今天干了什么」，与做题复习是两回事）
-  dailySummary: '/note/summary/daily',
 
   // Batch operations
   noteBatchDelete: '/note/batch/delete',
@@ -81,6 +84,18 @@ export const endpoints = {
   reviewQuestion: (id: string) => `/review/question/${id}`,
   reviewSettings: '/review/settings',
   reviewRecompute: (dryRun: boolean) => `/review/settings/recompute?dry_run=${dryRun}`,
+  // 月度总览（复习日历 + 计划完成度，一次请求给两个维度）
+  reviewOverview: (month?: string) => `/review/overview${month ? `?month=${month}` : ''}`,
+  // 每天手写的「我的想法」——与 AI 的「今日小结」是两件事
+  reviewDayNote: (date?: string) => `/review/day-note${date ? `?date=${date}` : ''}`,
+  // AI 今日小结；不传 refresh 时命中缓存，不计费
+  reviewDaySummary: (date?: string, refresh = false) => {
+    const params = new URLSearchParams()
+    if (date) params.set('date', date)
+    if (refresh) params.set('refresh', 'true')
+    const qs = params.toString()
+    return `/review/day-summary${qs ? `?${qs}` : ''}`
+  },
 
   // Note Templates
   noteTemplateList: '/note-template/list',

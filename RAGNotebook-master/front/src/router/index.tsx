@@ -12,6 +12,7 @@ const Login = lazy(() => import('../pages/Login'))
 const Register = lazy(() => import('../pages/Register'))
 const NoteList = lazy(() => import('../pages/NoteList'))
 const NoteEditor = lazy(() => import('../pages/NoteEditor'))
+const NoteTrash = lazy(() => import('../pages/NoteTrash'))
 const AIChat = lazy(() => import('../pages/AIChat'))
 const Sessions = lazy(() => import('../pages/Sessions'))
 const KnowledgeBase = lazy(() => import('../pages/KnowledgeBase'))
@@ -42,6 +43,8 @@ const routes: RouteObject[] = [
     children: [
       { index: true, element: <LazyLoad><NoteList /></LazyLoad> },
       { path: 'notes', element: <LazyLoad><NoteList /></LazyLoad> },
+      // 必须排在 notes/:id 之前：否则 trash 会被当成笔记 ID
+      { path: 'notes/trash', element: <LazyLoad><NoteTrash /></LazyLoad> },
       { path: 'notes/:id', element: <LazyLoad><NoteEditor /></LazyLoad> },
       { path: 'notes/new', element: <LazyLoad><NoteEditor /></LazyLoad> },
       { path: 'plan', element: <LazyLoad><Plan /></LazyLoad> },

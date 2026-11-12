@@ -187,7 +187,7 @@ export default function CategoryManageDialog({
         open={deleteTarget !== null}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
         title="删除分类"
-        message={`确定要删除分类「${deleteTarget ? getLabel(deleteTarget.category) : ''}」吗？这将同步删除该分类下的 ${deleteTarget?.count ?? 0} 篇笔记。`}
+        message={`确定要删除分类「${deleteTarget ? getLabel(deleteTarget.category) : ''}」吗？该分类下的 ${deleteTarget?.count ?? 0} 篇笔记会移入回收站，30 天内可以恢复。`}
         variant="danger"
         confirmText="删除"
         onConfirm={handleDelete}

@@ -122,11 +122,27 @@ def test_merge_short_chunks_keeps_single_chunk():
 
 # ---------------- 2. 写入侧 ----------------
 
+class _RecordingCollection:
+    """带标题口径时 `_write_note_vectors` 走 Chroma 底层 `_collection.upsert`，这里接住参数"""
+
+    def __init__(self):
+        self.upserted = None
+
+    def upsert(self, ids=None, embeddings=None, metadatas=None, documents=None):
+        self.upserted = {
+            "ids": ids,
+            "embeddings": embeddings,
+            "metadatas": metadatas,
+            "documents": documents,
+        }
+
+
 class _RecordingStore:
     def __init__(self):
         self.deleted = None
         self.docs = None
         self.ids = None
+        self._collection = _RecordingCollection()
 
     def delete(self, where=None):
         self.deleted = where
@@ -154,6 +170,10 @@ class _AlwaysSameEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         return [1.0, 0.0, 0.0]
+
+    # 写入侧走的是批量口（`_embed_batch`），真实 Embeddings 实现都有这个方法
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(t) for t in texts]
 
 
 def test_write_note_vectors_传了模型就一定走语义合并():

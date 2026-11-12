@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { GraduationCap, CheckCircle2, XCircle, ChevronRight, FilePlus, RefreshCw, Sparkles } from 'lucide-react'
+import { GraduationCap, CheckCircle2, XCircle, ChevronRight, FilePlus, RefreshCw } from 'lucide-react'
 import { reviewApi } from '../api/review'
 import { fragmentApi } from '../api/fragments'
-import { summaryApi } from '../api/summary'
-import type { DailySummary, Note, ReviewItem, ReviewMarkResult, ReviewQuestionSet } from '../types/api'
+import type { Note, ReviewItem, ReviewMarkResult, ReviewQuestionSet } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
+import ReviewCalendar from '../components/review/ReviewCalendar'
+import DayJournal from '../components/review/DayJournal'
 
 /** 一篇笔记的本轮成果。按用户要求只在本次会话里累计，不落库、刷新即丢。 */
 interface NoteResult {
@@ -41,13 +42,10 @@ export default function DailyReview() {
   const [fragments, setFragments] = useState<Note[]>([])
   const [promotingId, setPromotingId] = useState<string | null>(null)
 
-  // ── 今日总结 ──
-  // 与复习、碎片都不同：它不产生新的记录，只是把今天已有的东西串成一段话。
-  // 手动触发生成 —— 自动生成会在每次进页面时白跑一次模型。
-  const [summary, setSummary] = useState('')
-  const [summaryCounts, setSummaryCounts] = useState<DailySummary['counts'] | null>(null)
-  const [summaryMessage, setSummaryMessage] = useState('')
-  const [summaryLoading, setSummaryLoading] = useState(false)
+  // ── 今日小结 / 我的想法 ──
+  // 两块文本由 <DayJournal /> 自己管：小结走缓存（当天第一次才调模型），
+  // 想法是用户手写、失焦自动保存。这里只留一个刷新计数给日历用。
+  const [calendarKey, setCalendarKey] = useState(0)
 
   useEffect(() => {
     reviewApi.today().then((data) => {
@@ -73,20 +71,6 @@ export default function DailyReview() {
       })
       .catch(() => toast.error('转为笔记失败，请重试'))
       .finally(() => setPromotingId(null))
-  }
-
-  const generateSummary = () => {
-    setSummaryLoading(true)
-    setSummaryMessage('')
-    summaryApi
-      .daily()
-      .then((data) => {
-        setSummary(data?.summary || '')
-        setSummaryCounts(data?.counts || null)
-        if (data?.message) setSummaryMessage(data.message)
-      })
-      .catch(() => toast.error('生成总结失败，请重试'))
-      .finally(() => setSummaryLoading(false))
   }
 
   const current = items[currentIndex]
@@ -138,7 +122,12 @@ export default function DailyReview() {
     let mark: ReviewMarkResult | null = null
     if (!skipped) {
       try {
-        const res = await reviewApi.markDone(current.note_id)
+        // 把本轮的题数与对错一起送过去：日历靠 review_logs 聚合「那天做了几题」，
+        // 只传 note_id 的话流水里永远是 0/0，月历和成果卡就对不上了。
+        const res = await reviewApi.markDone(current.note_id, {
+          total: questions.length,
+          correct: currentStats.correct,
+        })
         if (res?.data?.success === false) {
           toast.error(res.data.message || '标记失败：找不到该笔记的回顾记录')
         } else {
@@ -147,6 +136,8 @@ export default function DailyReview() {
       } catch {
         toast.error('标记回顾失败，请检查网络后重试')
       }
+      // 今天那一格多了一篇，让日历重新拉一次
+      setCalendarKey((key) => key + 1)
     }
     const record: NoteResult = {
       noteId: current.note_id,
@@ -208,6 +199,12 @@ export default function DailyReview() {
             {showQuiz && questions.length > 0 && ` · 第 ${questionIndex + 1}/${questions.length} 题`}
           </span>
         )}
+      </div>
+
+      {/* 月度记录：复习量与计划完成度共用一张卡，切 tab 换维度。
+          放在复习流之上 —— 它回答「这个月我做得怎么样」，比单篇队列更先需要看到。 */}
+      <div className="mb-4">
+        <ReviewCalendar refreshKey={calendarKey} />
       </div>
 
       {loading ? (
@@ -462,56 +459,11 @@ export default function DailyReview() {
         )}
       </div>
 
-      {/* ── 今日总结 ──
-          不产生新记录，只把「今天写了什么、做完了什么」串成一段话。
-          与上方复习的区别：复习问「记没记住」，这里问「今天干了什么」。 */}
+      {/* ── 今日小结 / 我的想法 ──
+          两块并列，刻意分开：左边是 AI 从今天的记录里读出来的事实，
+          右边是只有你能写的判断。合成一个框会同时毁掉两边。 */}
       <div className="mt-8 pt-6 border-t border-[var(--color-divider)]">
-        <div className="flex items-center justify-between mb-2 gap-3">
-          <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">今日总结</h2>
-          <div className="flex items-center gap-3">
-            {summaryCounts && (
-              <span className="text-[10px] text-[var(--color-text-placeholder)]">
-                {summaryCounts.notes} 篇笔记 · {summaryCounts.plans_done}/{summaryCounts.plans} 条计划
-                {summaryCounts.fragments > 0 && ` · ${summaryCounts.fragments} 条碎片`}
-              </span>
-            )}
-            {(summary || summaryMessage) && !summaryLoading && (
-              <button
-                type="button"
-                onClick={generateSummary}
-                className="flex items-center gap-1 text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
-              >
-                <RefreshCw size={11} />
-                重新生成
-              </button>
-            )}
-          </div>
-        </div>
-
-        {summaryLoading ? (
-          <div className="space-y-2 py-2">
-            <div className="h-3 w-11/12 rounded bg-[var(--color-bg-tertiary)] animate-pulse" />
-            <div className="h-3 w-4/5 rounded bg-[var(--color-bg-tertiary)] animate-pulse" />
-          </div>
-        ) : summary ? (
-          <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] whitespace-pre-wrap">
-            {summary}
-          </p>
-        ) : (
-          <div className="py-1">
-            <p className="text-[11px] text-[var(--color-text-placeholder)] mb-2">
-              {summaryMessage || '一天结束后，让 AI 用一段话把今天串起来。'}
-            </p>
-            <button
-              type="button"
-              onClick={generateSummary}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] transition-colors"
-            >
-              <Sparkles size={12} />
-              生成今日总结
-            </button>
-          </div>
-        )}
+        <DayJournal />
       </div>
 
     </div>

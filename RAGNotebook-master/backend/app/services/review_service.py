@@ -9,7 +9,8 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
-from app.models.note import Note, is_note_row
+from app.models.note import Note, is_note_row, not_deleted
+from app.models.review_log import ReviewLog
 from app.models.review_record import ReviewRecord
 from app.models.review_settings import ReviewSettings
 from app.schemas.models import ReviewSettingsUpdate
@@ -188,6 +189,7 @@ class ReviewService:
             .where(
                 Note.user_id == user_id,
                 is_note_row(),
+                not_deleted(),
                 Note.content.isnot(None),
                 func.trim(Note.content) != "",
                 # 用户手动关掉的笔记不补齐 —— 那条是明确表达，不该被规则覆盖。
@@ -270,6 +272,9 @@ class ReviewService:
                 ReviewRecord.next_review_at <= now,
                 # 计划不进复习队列：复习是记忆巩固，计划和它是两套节奏
                 is_note_row(),
+                # 🔴 回收站里的笔记不出题。软删**保留** review_records（恢复后进度还在），
+                # 所以这里必须显式排掉，否则删掉的笔记每天照样推到回顾里。
+                not_deleted(),
                 # 🔴 只取开关打开的笔记。关掉开关时删记录、打开时补建记录，
                 # 但「批量把已有笔记全关掉」这类迁移只改字段、不动记录 ——
                 # 少了这一条，开关明明是关的，题目还是会照推（实测 42 条）。
@@ -329,6 +334,8 @@ class ReviewService:
                 sa_func.trim(Note.content) != "",
                 # 计划不建回顾记录 —— 否则每天的计划都会变成「待复习」
                 is_note_row(),
+                # 回收站里的笔记不补建记录：恢复时会重新跑补建
+                not_deleted(),
             )
             .order_by(Note.created_at.asc())
         )).all()
@@ -373,10 +380,24 @@ class ReviewService:
             total_created += result["created"]
         return {"users": len(user_ids), "created": total_created}
 
-    async def mark_reviewed(self, db: AsyncSession, note_id: str, user_id: str) -> dict:
+    async def mark_reviewed(
+        self,
+        db: AsyncSession,
+        note_id: str,
+        user_id: str,
+        question_count: int = 0,
+        correct_count: int = 0,
+        source: str = "manual",
+    ) -> dict:
         """
         标记笔记已回顾，更新 review_count 和 next_review_at。
-        返回最新的间隔信息。
+
+        🔴 同时写一条 `review_logs` 流水（2026-11-12）。`review_records` 是排程表，
+        每次覆盖 `last_reviewed_at`，只留最后一次 —— 日历热力图、连续天数、
+        本周趋势都要「哪天做过」，不落流水就永远只有「每篇最后一次」。
+
+        :param question_count: 这次做了几题（0 = 直接标记未做题）
+        :param correct_count: 答对几题
         """
         # 查记录时一并取标题：工具回执要能说清「标的是哪一篇」，
         # 而不是只报「第 3 次回顾」让用户自己猜
@@ -412,9 +433,24 @@ class ReviewService:
             )
         )
         await db.execute(stmt)
+
+        # 流水：只增不改，供日历/连击/趋势聚合。与上面的排程更新同一次 commit，
+        # 避免「排程改了、流水没写」导致复习记录和统计对不上。
+        db.add(ReviewLog(
+            id=str(uuid.uuid4()),
+            note_id=note_id,
+            user_id=user_id,
+            reviewed_at=now,
+            question_count=max(0, int(question_count or 0)),
+            correct_count=max(0, int(correct_count or 0)),
+            source=(source or "manual")[:16],
+        ))
         await db.commit()
 
-        logger.info(f"标记回顾完成 note_id={note_id}, 第{new_count}次回顾, 下次间隔{next_interval}天")
+        logger.info(
+            f"标记回顾完成 note_id={note_id}, 第{new_count}次回顾, "
+            f"下次间隔{next_interval}天, 本次 {correct_count}/{question_count} 题"
+        )
 
         return {
             "success": True,
@@ -457,7 +493,7 @@ class ReviewService:
         self, db: AsyncSession, note_id: str, user_id: str
     ) -> dict:
         """按本篇题数（或全局默认）生成一组题，同时校验笔记归属。"""
-        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id)
+        stmt = select(Note).where(Note.id == note_id, Note.user_id == user_id, not_deleted())
         result = await db.execute(stmt)
         note = result.scalar_one_or_none()
         if not note:

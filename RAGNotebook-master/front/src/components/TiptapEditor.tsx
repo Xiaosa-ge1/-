@@ -16,6 +16,7 @@ import { common, createLowlight } from 'lowlight'
 import rehypeHighlight from 'rehype-highlight'
 import { marked } from 'marked'
 import TurndownService from 'turndown'
+import { gfm } from 'turndown-plugin-gfm'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
@@ -28,6 +29,32 @@ const turndown = new TurndownService({
   bulletListMarker: '-',
   emDelimiter: '*',
   strongDelimiter: '**',
+})
+
+/**
+ * 🔴 必须装 gfm 插件（2026-11-12）。
+ *
+ * Turndown 默认**不认识 table**：`<table>/<tr>/<td>` 全被当成普通块级容器，
+ * 转换结果是每个单元格各成一段纯文本。编辑器里看着表格还在（那是 ProseMirror
+ * 的 table 节点），一点保存就只剩文字，再打开永远回不来。
+ * 插件补上 table / strikethrough / taskListItems 三组规则。
+ */
+turndown.use(gfm)
+
+/**
+ * 覆盖插件的 `tableCell` 规则。
+ *
+ * 插件的实现只是把单元格内容拼成 `| xxx |`，但 Tiptap 的每个单元格里都包着 `<p>`，
+ * 段落规则会往内容里插换行 —— GFM 表格要求整行在同一行里，不压平就会散成好几行，
+ * 回读时表格直接失效（实测过）。这里把单元格内的换行统一压成空格。
+ */
+turndown.addRule('tableCell', {
+  filter: ['th', 'td'],
+  replacement: (content, node) => {
+    const index = Array.prototype.indexOf.call(node.parentNode?.childNodes ?? [], node)
+    const clean = content.replace(/\s*\n+\s*/g, ' ').trim()
+    return `${index === 0 ? '| ' : ' '}${clean} |`
+  },
 })
 
 // Custom rule: Tiptap task list items → GFM checklist syntax
