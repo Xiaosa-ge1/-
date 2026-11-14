@@ -601,6 +601,11 @@ async def get_agent_stream_response(
         # 先发送初始响应
         yield f"data: {json.dumps({'type': 'response', 'content': '', 'session_id': session_id}, ensure_ascii=False)}\n\n"
 
+        # 首字之前有一段纯空白：模型思考 + 工具往返通常 3~8 秒。
+        # 先推一个 stage 帧，「思考过程」区块立刻可见 —— 用户知道请求已经进来了，
+        # 而不是盯着一个没有任何反馈的输入框。
+        yield f"data: {json.dumps({'type': 'thinking', 'stage': '理解问题', 'content': '正在理解你的问题…'}, ensure_ascii=False)}\n\n"
+
         # 持续监听队列并实时推送思考事件，同时等待 Agent 完成
         while not agent_done.is_set():
             try:

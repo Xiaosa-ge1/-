@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from app.core.logger_handler import logger
 from app.db.db_config import AsyncSessionLocal
@@ -156,10 +157,30 @@ class DatabaseSessionManager:
             await db.commit()
             logger.info(f"【数据库会话管理】添加消息到会话: {session_id} 属于用户: {user_id}")
 
-    async def get_history(self, session_id: str, user_id: str) -> list[tuple[str, str]]:
-        """获取会话历史"""
+    async def get_history(
+        self, session_id: str, user_id: str, max_turns: int | None = None
+    ) -> list[tuple[str, str]]:
+        """获取会话历史。
+
+        🔴 默认**只带最近若干轮**（`CHAT_HISTORY_TURNS`，默认 8）：
+        此前是把整个会话全量重放进 prompt，会话越长 prefill 越慢，
+        第 50 轮时每问一句都要把前面几千字重新算一遍。
+        更早的内容不是丢了 —— 需要时让模型用 `recall_tool` / `find_notes_tool` 去查。
+
+        :param max_turns: 覆盖默认值；传 0 表示不限（评测/调试用）
+        """
         session_data = await self.get_session(session_id, user_id)
-        return session_data.get("history", [])
+        history = session_data.get("history", [])
+
+        if max_turns is None:
+            try:
+                max_turns = int(os.getenv("CHAT_HISTORY_TURNS", "8"))
+            except ValueError:
+                max_turns = 8
+
+        if max_turns and len(history) > max_turns:
+            return history[-max_turns:]
+        return history
 
     async def clear_session(self, session_id: str, user_id: str):
         """清除会话"""
