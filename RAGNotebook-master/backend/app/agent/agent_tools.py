@@ -73,6 +73,100 @@ def _assign_source_indexes(items: list[dict], config: RunnableConfig | None) -> 
     return indexes
 
 
+# ── 语义检索为空时的字面兜底（2026-11-14）────────────────────────────
+#
+# 🔴 解决的具体故障：用户刚把一份 PDF 解析进笔记，正文已落库，但向量化是
+# 后台异步的（一篇 2000 字 30~75 秒）。这期间问「我刚上传的 PDF 讲了什么」，
+# 语义检索返回空，模型据此答「资料库里没有」—— 而正文一直躺在 MySQL 里。
+# 这里不碰向量库，直接按标题/正文做 LIKE；命中就说明「有，只是还没索引好」。
+
+# 问句里的高频虚词：拿它们做 LIKE 只会命中一堆无关笔记，把兜底变成噪音
+_LITERAL_STOPWORDS = {
+    "什么", "怎么", "如何", "为什么", "哪些", "哪个", "主要", "讲了", "说了",
+    "一下", "帮我", "请", "可以", "能否", "我们", "你们", "这个", "那个",
+    "笔记", "内容", "文章", "资料", "关于", "有没有", "没有", "是不是",
+    "上面", "上述", "刚刚", "刚才", "是什么", "有什么", "怎么样", "多少",
+}
+
+# 「我刚上传/刚记的」这类指代：这时候不该按词面找，直接看最近改动的笔记更可靠
+_RECENT_HINTS = ("刚上传", "刚传", "刚记", "刚存", "刚写", "刚才上传", "刚才记", "附件")
+
+
+def _literal_terms(query: str) -> list[str]:
+    """把一句自然语言切成可做 LIKE 的实词，长词优先（更具体）。"""
+    parts = re.split(r"[\s，。？！、；：,.?!;:\"'“”‘’（）()《》【】\[\]/\\]+", query or "")
+    terms: list[str] = []
+    for part in parts:
+        token = part.strip()
+        if not (2 <= len(token) <= 30):
+            continue
+        if token in _LITERAL_STOPWORDS:
+            continue
+        if re.fullmatch(r"[0-9]+", token):
+            continue
+        terms.append(token)
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for token in sorted(terms, key=len, reverse=True):
+        if token not in seen:
+            seen.add(token)
+            ordered.append(token)
+    return ordered[:3]
+
+
+async def _literal_note_fallback(user_id: str, query: str) -> list[dict]:
+    """语义检索为空时的字面兜底，只查 MySQL。
+
+    返回结构与 `search_unified` 一致（build_source_item 产物），
+    因此来源卡片、引用编号、`get_document_detail_tool` 二级取全文都能照常工作。
+    """
+    from sqlalchemy import or_, select
+
+    from app.core.background_init import init_manager
+    from app.models.note import Note, is_note_row, not_deleted
+    from app.rag.source_formatter import build_source_item
+    from app.services.database_session_manager import AsyncSessionLocal
+
+    if init_manager.note_service is None:
+        return []
+
+    wants_recent = any(hint in (query or "") for hint in _RECENT_HINTS)
+    stmt = select(Note.id, Note.title, Note.content).where(
+        Note.user_id == user_id, is_note_row(), not_deleted()
+    )
+
+    if wants_recent:
+        # 指代型提问（「刚上传的那份」）：按最近改动取，不按词面
+        stmt = stmt.order_by(Note.updated_at.desc()).limit(3)
+    else:
+        terms = _literal_terms(query)
+        if not terms:
+            return []
+        patterns = []
+        for term in terms:
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            patterns.append(Note.title.like(pattern, escape="\\"))
+            patterns.append(Note.content.like(pattern, escape="\\"))
+        stmt = stmt.where(or_(*patterns)).order_by(Note.updated_at.desc()).limit(3)
+
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(stmt)).all()
+    except Exception as e:
+        # 兜底本身失败不能影响主流程：调用方会退回「未找到相关内容」
+        logger.error(f"字面回退查询失败: {e}")
+        return []
+
+    return [
+        build_source_item(
+            row.content or "",
+            {"note_id": row.id, "title": row.title, "source_type": "note"},
+        )
+        for row in rows
+    ]
+
+
 @tool(description=(
     "在用户的「全部知识」中做语义检索，同时覆盖笔记与知识库文档，返回最相关的资料片段。"
     "当用户的问题需要依据其个人资料回答时使用（如「我之前记过什么」「帮我查一下」）。"
@@ -100,6 +194,15 @@ async def search_knowledge_tool(
         return f"检索时出错: {str(e)}"
 
     if not items:
+        # 语义为空 ≠ 没有：刚保存的笔记要 30~75 秒才建好向量，这段时间只能靠字面查
+        fallback = await _literal_note_fallback(user_id, query)
+        if fallback:
+            logger.info(f"【统一检索】语义为空，字面回退命中 {len(fallback)} 篇: {query}")
+            return (
+                format_for_model(fallback, _assign_source_indexes(fallback, config))
+                + "\n\n（以上来自标题/正文的字面匹配。这篇资料可能刚保存、向量索引还在后台生成，"
+                "稍等再检索一次会更准确。）"
+            )
         return "未找到相关内容"
 
     # 返回文本内嵌 source_id，供调用方解析回结构化来源（ContextVar 跨不过 LangGraph 子任务边界）

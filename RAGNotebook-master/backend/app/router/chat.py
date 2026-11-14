@@ -59,6 +59,7 @@ async def get_session(session_id: str, user_id: str = Depends(get_current_user_i
         session_id=session_id,
         history=session_data.get("history", []),
         assistant_sources=session_data.get("assistant_sources", []),
+        assistant_tool_calls=session_data.get("assistant_tool_calls", []),
     ))
 
 

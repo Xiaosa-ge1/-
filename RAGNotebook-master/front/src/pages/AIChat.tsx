@@ -30,6 +30,11 @@ interface Message {
   content: string
   thinking?: string
   steps?: string[]
+  /**
+   * 历史消息的工具轨迹（刷新后从后端 `assistant_tool_calls` 回放）。
+   * 🔴 此前只存不读：刷新一次，「它自己查了什么」整段消失，只剩一个光秃秃的答案。
+   */
+  trace?: { label: string; hint: string }[]
   sources?: SourceItem[]
   suggestion?: SuggestionData
   savedAt?: number
@@ -131,6 +136,23 @@ function AgentTrace({
       )}
     </div>
   )
+}
+
+/**
+ * 把后端持久化的 tool_calls 还原成轨迹条目。
+ *
+ * 去重口径与实时流一致：同一工具连续调用（换关键词重试检索）只占一行，
+ * 否则「检索 → 再检索 → 再检索」会把轨迹刷成一长串重复项。
+ */
+function toTrace(toolCalls: { name?: string }[] | null | undefined) {
+  if (!toolCalls?.length) return []
+  const steps: { label: string; hint: string }[] = []
+  for (const call of toolCalls) {
+    const d = describeTool(call?.name || '')
+    if (steps.length && steps[steps.length - 1].label === d.label) continue
+    steps.push(d)
+  }
+  return steps
 }
 
 /**
@@ -256,6 +278,8 @@ export default function AIChat() {
   const [asrTip, setAsrTip] = useState('')
   const recordingRef = useRef<Recording | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  /** 历史消息的轨迹卡是逐条展开的：不能用当前轮那个全局 showThinking 控制 */
+  const [expandedHistory, setExpandedHistory] = useState<Set<number>>(new Set())
   const [currentThinking, setCurrentThinking] = useState('')
   const [currentSteps, setCurrentSteps] = useState<string[]>([])
   /** 本轮轨迹是否已收尾：done 之后不能再挂着「正在理解你的问题…」 */
@@ -317,9 +341,11 @@ export default function AIChat() {
         const data = res.data as {
           history?: [string, string][]
           assistant_sources?: (SourceItem[] | null)[]
+          assistant_tool_calls?: ({ name?: string }[] | null)[]
         } | undefined
         if (data?.history) {
           const sources = data.assistant_sources || []
+          const toolCalls = data.assistant_tool_calls || []
           let assistantIndex = -1
           setMessages(data.history.flatMap(([query, response]) => {
             assistantIndex += 1
@@ -329,6 +355,7 @@ export default function AIChat() {
                 role: 'assistant' as const,
                 content: response,
                 sources: sources[assistantIndex] || undefined,
+                trace: toTrace(toolCalls[assistantIndex]),
               },
             ]
           }))
@@ -716,6 +743,23 @@ export default function AIChat() {
                   </div>
                 ) : (
                   <>
+                    {/* 历史轮次的轨迹：刷新页面后仍能看到「它自己查了什么」 */}
+                    {msg.trace && msg.trace.length > 0 && (
+                      <div className="mb-3">
+                        <AgentTrace
+                          trace={msg.trace}
+                          thinking=""
+                          done
+                          expanded={expandedHistory.has(i)}
+                          onToggle={() => setExpandedHistory((prev) => {
+                            const next = new Set(prev)
+                            if (next.has(i)) next.delete(i)
+                            else next.add(i)
+                            return next
+                          })}
+                        />
+                      </div>
+                    )}
                     {/* 没有任何工具调用时，结束后不再留一张空轨迹卡；等待中仍显示「正在理解」 */}
                     {i === messages.length - 1 && (toolTrace.length > 0 || (!traceDone && currentSteps.length > 0)) && (
                       <div className="mb-3">

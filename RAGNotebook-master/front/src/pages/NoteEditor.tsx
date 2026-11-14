@@ -279,14 +279,19 @@ export default function NoteEditor() {
         localStorage.removeItem(DRAFT_KEY)
         navigate(`/notes/${newId}`, { replace: true })
       } else {
-        await notesApi.update(targetId, {
+        const res = await notesApi.update(targetId, {
           title, content, category, tags,
           review_enabled: reviewEnabled,
           // 留空 = 跟随全局默认，后端靠 model_fields_set 识别这是「清空」而不是「不修改」
           review_question_count: questionCount ? Number(questionCount) : null,
         })
         savedRef.current = true
-        toast.success('保存成功')
+        // 向量化在后台跑（2000 字约 30~75 秒），这期间语义检索搜不到这篇。
+        // 说清楚「已保存 + 还要等一会」，比只说「保存成功」再答「资料里没有」强得多。
+        const updated = res.data as Note
+        toast.success(updated.indexing
+          ? '已保存，正在建立索引，稍等半分钟才能被检索到'
+          : '保存成功')
       }
     } catch (err) {
       const detail = err as { code?: string; response?: unknown } | undefined
@@ -497,7 +502,7 @@ export default function NoteEditor() {
       insertSaveTimerRef.current = null
       handleSaveRef.current()
     }, 800)
-  }, [])
+  }, [setTitle])
 
   useEffect(() => () => {
     if (insertSaveTimerRef.current !== null) {

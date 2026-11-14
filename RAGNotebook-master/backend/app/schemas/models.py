@@ -34,6 +34,9 @@ class SessionResponse(BaseModel):
     history: list[tuple[str, str]]
     # 与 history 中的助手回复一一对应，null 表示该轮没有检索到资料
     assistant_sources: list[list[dict] | None] = []
+    # 与 history 一一对应：该轮 Agent 的工具调用（name / args / result，已截断）。
+    # 刷新页面后据此回放「它自己查了什么」，不必依赖前端内存态。
+    assistant_tool_calls: list[list[dict] | None] = []
 
 
 class AgentStep(BaseModel):
@@ -197,6 +200,10 @@ class NoteResponse(BaseModel):
     review_question_count: int | None = None
     # 回收站：NULL = 正常笔记；非空 = 移入回收站的时间（ISO 字符串）
     deleted_at: str | None = None
+    # 🔴 只出不进：正文已落库，但向量还在后台生成（一篇 2000 字约 30~75 秒）。
+    #    这段时间里语义检索必然搜不到这篇 —— 前端据此提示「稍后才能搜到」，
+    #    而不是让用户以为保存失败。进程重启会清空该状态。
+    indexing: bool = False
     created_at: str | None = None
     updated_at: str | None = None
 

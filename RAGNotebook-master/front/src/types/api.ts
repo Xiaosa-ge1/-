@@ -54,6 +54,11 @@ export interface Note {
   review_question_count?: number | null
   /** 回收站：null/缺省 = 正常；非空 = 移入回收站的时间 */
   deleted_at?: string | null
+  /**
+   * 正文已落库、但向量还在后台生成（一篇 2000 字约 30~75 秒）。
+   * 这段时间里语义检索搜不到这篇 —— 提示用户「稍后才能搜到」，别以为没存上。
+   */
+  indexing?: boolean
   created_at: string
   updated_at: string
 }

@@ -36,19 +36,28 @@ class DatabaseSessionManager:
                 messages = await db.run_sync(
                     lambda session: session.query(ChatMessage).filter(ChatMessage.session_id == result.id).order_by(ChatMessage.created_at).all()
                 )
-                # 转换为 (user_message, assistant_message) 格式，并带上助手回复引用的来源
+                # 转换为 (user_message, assistant_message) 格式，并带上助手回复引用的来源与工具轨迹
                 history = []
                 assistant_sources = []
+                # 与 history 一一对应：该轮 Agent 调了哪些工具。
+                # 此前只存不读 —— 刷新页面后「它自己查了什么」整段消失，
+                # 用户只能看到一个光秃秃的答案。
+                assistant_tool_calls = []
                 i = 0
                 while i < len(messages):
                     if messages[i].role == "user" and i + 1 < len(messages) and messages[i+1].role == "assistant":
                         history.append((messages[i].content, messages[i+1].content))
                         metadata = messages[i+1].metadata_ or {}
                         assistant_sources.append(metadata.get("sources"))
+                        assistant_tool_calls.append(metadata.get("tool_calls"))
                         i += 2
                     else:
                         i += 1
-                return {"history": history, "assistant_sources": assistant_sources}
+                return {
+                    "history": history,
+                    "assistant_sources": assistant_sources,
+                    "assistant_tool_calls": assistant_tool_calls,
+                }
             else:
                 # 检查会话id是否存在
                 existing_session = await db.run_sync(
@@ -74,7 +83,7 @@ class DatabaseSessionManager:
                     await db.commit()
                     await db.refresh(new_session)
                     logger.info(f"【数据库会话管理】创建新会话: {session_id} 属于用户: {user_id}")
-                    return {"history": [], "assistant_sources": []}
+                    return {"history": [], "assistant_sources": [], "assistant_tool_calls": []}
 
     async def add_message(
         self,

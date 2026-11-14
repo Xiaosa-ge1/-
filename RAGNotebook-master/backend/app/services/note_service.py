@@ -160,6 +160,35 @@ def _spawn(coro) -> asyncio.Task:
     return task
 
 
+# ── 索引状态（2026-11-14）──────────────────────────────────────────────
+# 正在后台建索引的 note_id。只用于给前端/Agent 一个「刚存、还要等一会才能搜到」
+# 的准信号，不参与任何业务判断；进程重启即清空 —— 重启后本来也没人知道进度，
+# 而重启前没写完的向量任务已经丢了，报「索引中」反而是错的。
+#
+# 🔴 为什么必须有这个信号：向量化是后台异步的（一篇 2000 字要 30~75 秒），
+#    在此之前检索必然为空。用户不知道这件事，就会得到「资料库里没有」的结论，
+#    而正文其实好端端地躺在 MySQL 里。
+#
+# 用**计数**而不是集合：同一篇连续保存两次会起两个后台任务，前一个可能因为
+# 「正文已更新」提前让位；用集合的话它一退出就把标记清了，后一个还在跑，
+# 前端却已经显示「索引完成」。
+_INDEXING_NOTES: dict[str, int] = {}
+
+
+def is_note_indexing(note_id: str) -> bool:
+    """这篇笔记的向量是否还在后台生成中。"""
+    return _INDEXING_NOTES.get(note_id, 0) > 0
+
+
+def _release_indexing(note_id: str) -> None:
+    """一个向量任务结束（成功/失败/让位），把计数减一。"""
+    remaining = _INDEXING_NOTES.get(note_id, 0) - 1
+    if remaining > 0:
+        _INDEXING_NOTES[note_id] = remaining
+    else:
+        _INDEXING_NOTES.pop(note_id, None)
+
+
 
 def _get_next_interval(review_count: int) -> int:
     """
@@ -254,6 +283,7 @@ class NoteService:
             review_question_count=note.review_question_count,
             # 回收站页面靠它算「删了多久、还剩几天」，正常笔记一律为 None
             deleted_at=note.deleted_at.isoformat() if note.deleted_at else None,
+            indexing=is_note_indexing(note.id),
             created_at=str(note.created_at) if note.created_at else None,
             updated_at=str(note.updated_at) if note.updated_at else None,
         )
@@ -333,6 +363,21 @@ class NoteService:
         if model is None:
             return None
         return model.embed_documents(texts)
+
+    def _spawn_vectorize(self, note_id: str, user_id: str, title: str, content: str) -> None:
+        """启动后台向量化，并登记「索引中」状态。
+
+        登记必须在 `_spawn` **之前**同步完成：`create_task` 只是把协程排进队列，
+        等这一轮事件循环跑到时 `create_note` 早就 return 了，晚一步登记就等于没登记。
+
+        ⚠️ 不因 `_embed_model` 为空就跳过：`_write_note_vectors` 在拿不到模型时
+        会退回纯字符切分，向量照样写库 —— 早退会让这些环境彻底没有索引。
+        """
+        _INDEXING_NOTES[note_id] = _INDEXING_NOTES.get(note_id, 0) + 1
+        task = _spawn(self._vectorize_note(note_id, user_id, title, content))
+        # fake _spawn（测试桩）可能返回 None —— 不能因为拿不到回调就抛异常
+        if task is not None and hasattr(task, "add_done_callback"):
+            task.add_done_callback(lambda _t: _release_indexing(note_id))
 
     async def _vectorize_note(self, note_id: str, user_id: str, title: str, content: str) -> None:
         """后台向量化一篇笔记（不阻塞建/改笔记的响应）。
@@ -428,7 +473,7 @@ class NoteService:
         # 向量化写入 ChromaDB：按段/句切块，让每个子主题各自拥有向量
         # （为什么要切块、参数怎么定的，见 app/rag/note_chunker.py 与 docs/archive/note-chunking-plan.md）
         # 🔴 放后台：正文此刻已 commit，向量化慢不该拖住响应（见 _vectorize_note）
-        _spawn(self._vectorize_note(note_id, user_id, payload.title, payload.content))
+        self._spawn_vectorize(note_id, user_id, payload.title, payload.content)
 
         # 🔴 打标签与排复习是两件无关的事，必须分别调起（2026-11-05）。
         # 此前两者捆在 `_auto_tag_and_review` 一个任务里，且还有一道
@@ -518,7 +563,7 @@ class NoteService:
         # _write_note_vectors 里，这样块数变少时不会留下孤儿向量）
         # 🔴 同样放后台：保存一篇长笔记不该卡住 30 秒以上（见 _vectorize_note）
         if content_changed and not is_plan:
-            _spawn(self._vectorize_note(note_id, user_id, note.title, note.content))
+            self._spawn_vectorize(note_id, user_id, note.title, note.content)
 
         return self._doc_to_response(note)
 
@@ -633,7 +678,7 @@ class NoteService:
 
         # 只有真正的笔记有向量；碎片本来就没写过
         if (note.note_type or "note") == "note" and (note.content or "").strip():
-            _spawn(self._vectorize_note(note.id, user_id, note.title, note.content))
+            self._spawn_vectorize(note.id, user_id, note.title, note.content)
 
         # 反向激活：删它时被连带标失效的记忆，现在跟着回来
         await self._reactivate_memory_of_note(db, user_id, note_id)
