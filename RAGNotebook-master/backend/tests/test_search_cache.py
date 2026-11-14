@@ -213,3 +213,78 @@ def test_缓存结果不被格式化污染(monkeypatch):
     assert again[0]["score"] == 0.9
 
     ks.search_cache.clear()
+
+
+# ── 语义命中（2026-11-14）────────────────────────────────────────────
+
+from types import SimpleNamespace  # noqa: E402
+
+from app.core.background_init import init_manager  # noqa: E402
+
+
+def test_同义改写按向量命中(cache):
+    """同一需求换个说法：字面 key 对不上，但向量足够近就该复用。"""
+    cache.set("u1", "下单超时与库存MQ合并", 5, ITEMS, embedding=[1.0, 0.0])
+    hit = cache.get_semantic("u1", [0.98, 0.2], 5)
+    assert hit is not None
+    items, score = hit
+    assert items == ITEMS
+    assert score > 0.9
+
+
+def test_不相关向量不命中(cache):
+    cache.set("u1", "下单超时", 5, ITEMS, embedding=[1.0, 0.0])
+    assert cache.get_semantic("u1", [0.0, 1.0], 5) is None
+
+
+def test_语义命中不跨用户也不跨top_k(cache):
+    cache.set("u1", "下单超时", 5, ITEMS, embedding=[1.0, 0.0])
+    assert cache.get_semantic("u2", [1.0, 0.0], 5) is None
+    assert cache.get_semantic("u1", [1.0, 0.0], 10) is None
+
+
+def test_过期条目不参与语义命中(cache):
+    cache.set("u1", "下单超时", 5, ITEMS, embedding=[1.0, 0.0])
+    cache._clock_ref["t"] += 301
+    assert cache.get_semantic("u1", [1.0, 0.0], 5) is None
+
+
+def test_没有向量的条目不参与语义命中(cache):
+    """向量是后台补算的：还没算好之前，只允许字面命中。"""
+    cache.set("u1", "下单超时", 5, ITEMS)
+    assert cache.get_semantic("u1", [1.0, 0.0], 5) is None
+    assert cache.has_semantic_candidate("u1", "下单超时", 5) is False
+
+
+def test_预筛只放行字面相近的(cache):
+    """不相关的问题不该为缓存多付一次 embedding（~0.4s）。"""
+    cache.set("u1", "下单超时与库存MQ合并", 5, ITEMS, embedding=[1.0, 0.0])
+    assert cache.has_semantic_candidate("u1", "下单超时 库存 MQ 合并笔记", 5)
+    assert not cache.has_semantic_candidate("u1", "今天天气怎么样", 5)
+
+
+def test_关闭语义开关后不命中(cache, monkeypatch):
+    monkeypatch.setenv("SEARCH_SEMANTIC_CACHE", "0")
+    cache.set("u1", "下单超时", 5, ITEMS, embedding=[1.0, 0.0])
+    assert cache.get_semantic("u1", [1.0, 0.0], 5) is None
+    assert cache.has_semantic_candidate("u1", "下单超时", 5) is False
+
+
+def test_换种说法不再重新检索(monkeypatch):
+    """端到端：第一条写入缓存并带向量，第二条换个说法应直接复用。"""
+    monkeypatch.setenv("SEARCH_CACHE_TTL", "300")
+    monkeypatch.setenv("SEARCH_SEMANTIC_CACHE", "1")
+    calls = _patch_search(monkeypatch, ITEMS)
+
+    ks.search_cache.set(
+        "u1", "下单超时与库存MQ合并", 5, ITEMS, embedding=[1.0, 0.0]
+    )
+    fake = SimpleNamespace(embed_query=lambda text: [0.99, 0.05])
+    monkeypatch.setattr(init_manager, "embed_model", fake, raising=False)
+
+    got = asyncio.run(ks.search_unified("u1", "下单超时 库存 MQ 合并笔记", 5))
+
+    assert got == ITEMS
+    assert calls["notes"] == 0, "语义命中后不应再走向量检索"
+
+    ks.search_cache.clear()

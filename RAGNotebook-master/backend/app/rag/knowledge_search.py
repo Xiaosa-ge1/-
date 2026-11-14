@@ -18,7 +18,7 @@ from langchain_core.messages import ToolMessage
 
 from app.core.logger_handler import logger
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION
-from app.rag.search_cache import search_cache
+from app.rag.search_cache import search_cache, semantic_cache_enabled
 from app.rag.source_formatter import (
     RELEVANCE_DISTANCE_CEILING,
     build_source_item,
@@ -809,6 +809,40 @@ async def _bm25_note_hits(
     }
 
 
+_warm_tasks: set[asyncio.Task] = set()
+
+
+async def _embed_query_for_cache(query: str) -> list[float] | None:
+    """给语义缓存算查询向量。失败只降级，不影响检索本身。"""
+    try:
+        from app.core.background_init import init_manager
+
+        model = init_manager.embed_model
+        if model is None:
+            return None
+        return await asyncio.to_thread(model.embed_query, query)
+    except Exception as e:
+        logger.error(f"【统一检索】语义缓存向量计算失败，退化为普通检索: {e}")
+        return None
+
+
+def _warm_cache_embedding(user_id: str, query: str, top_k: int) -> None:
+    """后台补算向量：不阻塞本次回答，等用户换个说法再问时已经就绪。"""
+
+    async def run() -> None:
+        vector = await _embed_query_for_cache(query)
+        if vector:
+            search_cache.attach_embedding(user_id, query, top_k, vector)
+
+    try:
+        task = asyncio.create_task(run())
+        _warm_tasks.add(task)
+        task.add_done_callback(_warm_tasks.discard)
+    except RuntimeError:
+        # 没有运行中的事件循环（脚本/测试直接调用）—— 放弃补算即可
+        pass
+
+
 async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]:
     """
     统一检索笔记与知识库
@@ -830,7 +864,26 @@ async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]
     cached = search_cache.get(user_id, query, top_k)
     if cached is not None:
         logger.info(f"【统一检索】缓存命中 query=「{query}」 top_k={top_k} 条数={len(cached)}")
+        # 老条目可能还没向量（语义缓存开启前写入的）：顺手补上，下次换说法才能命中
+        if semantic_cache_enabled() and search_cache.needs_embedding(user_id, query, top_k):
+            _warm_cache_embedding(user_id, query, top_k)
         return cached
+
+    # ── 语义命中（2026-11-14）────────────────────────────────────────
+    # 模型每轮都会改写检索词，字面 key 对不上；先用零成本 bigram 预筛，
+    # 只有「确实像」才付一次 embedding，再按余弦阈值判断是不是同一需求。
+    semantic_vector: list[float] | None = None
+    if search_cache.has_semantic_candidate(user_id, query, top_k):
+        semantic_vector = await _embed_query_for_cache(query)
+        if semantic_vector:
+            semantic_hit = search_cache.get_semantic(user_id, semantic_vector, top_k)
+            if semantic_hit is not None:
+                items, similarity = semantic_hit
+                logger.info(
+                    f"【统一检索】语义缓存命中 similarity={similarity:.3f} "
+                    f"query=「{query}」 top_k={top_k} 条数={len(items)}"
+                )
+                return items
 
     # 重排需要更大的候选池：先放大召回，再由 merge_sources 按距离阈值过滤，最后重排后截断
     rerank_on = _rerank_enabled()
@@ -866,5 +919,8 @@ async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]
     )
     result = merged[:top_k]
     # 空结果不缓存：可能是某个库检索异常被吞掉了，缓存它等于把一次抖动放大成 5 分钟
-    search_cache.set(user_id, query, top_k, result)
+    search_cache.set(user_id, query, top_k, result, embedding=semantic_vector)
+    # 本次没算向量（缓存是空的/字面不像）就后台补一个，供下一次同义提问命中
+    if semantic_cache_enabled() and semantic_vector is None:
+        _warm_cache_embedding(user_id, query, top_k)
     return result
