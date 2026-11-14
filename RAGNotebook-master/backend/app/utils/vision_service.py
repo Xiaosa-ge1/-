@@ -35,6 +35,8 @@ class VisionService:
 
     def __init__(self, model=None):
         self._model = model
+        # 插图描述专用（OpenAI 兼容网关），与 PDF 解析用的 _model 分开
+        self._note_model = None
 
     def _get_model(self):
         if self._model is not None:
@@ -147,10 +149,10 @@ class VisionService:
         return result
 
     def _build_message_from_b64(
-        self, img_b64: str, mime: str, existing_text: str
+        self, img_b64: str, mime: str, existing_text: str, prompt: str | None = None
     ) -> HumanMessage:
         """构造 LangChain HumanMessage（单图），包含文字 prompt 和图片 data URL"""
-        prompt = self._build_prompt(existing_text)
+        prompt = prompt or self._build_prompt(existing_text)
         return HumanMessage(content=[
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{img_b64}"}}
@@ -179,7 +181,9 @@ class VisionService:
             })
         return HumanMessage(content=content)
 
-    def _dashscope_describe(self, img_b64: str, mime: str, existing_text: str) -> str:
+    def _dashscope_describe(
+        self, img_b64: str, mime: str, existing_text: str, prompt: str | None = None
+    ) -> str:
         import dashscope
 
         api_key = getattr(self._get_model(), 'api_key', None) or os.getenv("ALIYUN_ACCESS_KEY_SECRET")
@@ -189,7 +193,7 @@ class VisionService:
             "role": "user",
             "content": [
                 {"image": f"data:{mime};base64,{img_b64}"},
-                {"text": self._build_prompt(existing_text)}
+                {"text": prompt or self._build_prompt(existing_text)}
             ]
         }]
 
@@ -298,6 +302,77 @@ class VisionService:
                 )
         except Exception as e:
             logger.error(f"【视觉服务】视觉模型调用失败: {e}")
+            return ""
+
+    # 笔记插图只要一句 alt，不要文档页那种分点长描述：
+    # alt 会被写进 Markdown 的图片语法里，长了会把正文撑乱，
+    # 也会在语义检索时压过真正的正文内容。
+    NOTE_IMAGE_PROMPT = (
+        "用一句话说明这张图是什么、有什么关键信息，不超过 60 字。"
+        "如果是界面截图或表格，优先写出其中的标题、数字、报错等关键文字。"
+        "只输出这一句话：不要分点、不要换行、不要以「这张图」开头。"
+    )
+
+    def _note_vision_model(self):
+        """笔记插图用的视觉模型（OpenAI 兼容网关）。
+
+        🔴 为什么不复用 `init_manager.vision_model`：
+        那是给 PDF 解析用的 DashScope `ChatTongyi`，本机实测
+        `qwen-vl-max` 在这个 key 上直接返回 `404 Model not exist`
+        （`dashscope.MultiModalConversation` 原生通道与网关的模型清单不一致）。
+        网关侧 `qwen3-vl-plus` 实测可用，所以插图描述单独走一条 OpenAI 兼容通道。
+        """
+        if getattr(self, "_note_model", None) is not None:
+            return self._note_model
+
+        base_url = os.getenv("NOTE_VISION_BASE_URL") or os.getenv("CHAT_BASE_URL")
+        api_key = os.getenv("NOTE_VISION_API_KEY") or os.getenv("CHAT_API_KEY")
+        if not base_url or not api_key:
+            return None
+
+        from langchain_openai import ChatOpenAI
+
+        self._note_model = ChatOpenAI(
+            model=os.getenv("NOTE_VISION_MODEL", "qwen3-vl-plus"),
+            api_key=api_key,
+            base_url=base_url,
+            streaming=False,
+            temperature=0.2,
+            max_tokens=160,
+        )
+        return self._note_model
+
+    async def describe_image(self, image_path: str) -> str:
+        """给笔记里的插图生成一句 alt 描述（用于检索与无障碍）。"""
+        if not os.path.exists(image_path):
+            logger.error(f"【视觉服务】图片文件不存在: {image_path}")
+            return ""
+
+        try:
+            img_b64, mime = self._encode_image(image_path)
+
+            model = self._note_vision_model()
+            if model is not None:
+                message = HumanMessage(content=[
+                    {"type": "text", "text": self.NOTE_IMAGE_PROMPT},
+                    {"type": "image_url", "image_url": {
+                        "url": f"data:{mime};base64,{img_b64}"}},
+                ])
+                response = await model.ainvoke([message])
+                text = str(response.content)
+            elif self._is_ollama():
+                message = self._build_message_from_b64(
+                    img_b64, mime, "", prompt=self.NOTE_IMAGE_PROMPT
+                )
+                response = await self._get_model().ainvoke([message])
+                text = str(response.content)
+            else:
+                text = await asyncio.to_thread(
+                    self._dashscope_describe, img_b64, mime, "", self.NOTE_IMAGE_PROMPT
+                )
+            return " ".join((text or "").split())[:120]
+        except Exception as e:
+            logger.error(f"【视觉服务】插图描述失败: {e}")
             return ""
 
     def describe_page_sync(self, image_path: str, existing_text: str = "") -> str:

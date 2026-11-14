@@ -20,6 +20,8 @@ import { gfm } from 'turndown-plugin-gfm'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
+import { uploadApi } from '../api/upload'
+import { toast } from 'sonner'
 
 // ── Turndown: HTML → Markdown ──
 
@@ -84,6 +86,19 @@ interface TiptapEditorProps {
   placeholder?: string
 }
 
+/**
+ * 附件插入方式。
+ * - `link`：只挂一个下载链接，原文件进 media 目录
+ * - `text`：把 PDF/Word/PPT 的文字提取出来插进正文（可被检索到）
+ */
+export type FileInsertMode = 'link' | 'text'
+
+/** axios 的错误体里 `detail` 才是后端给的真正原因，`message` 只有 "Request failed" */
+function uploadErrorText(e: unknown, fallback: string): string {
+  const err = e as { response?: { data?: { detail?: string; message?: string } } }
+  return err?.response?.data?.detail || err?.response?.data?.message || fallback
+}
+
 // ── Toolbar sub-components ──
 
 function ToolbarBtn({ onClick, active, label, title }: {
@@ -104,7 +119,19 @@ function ToolbarBtn({ onClick, active, label, title }: {
   )
 }
 
-function EditorToolbar({ editor }: { editor: Editor | null }) {
+function EditorToolbar({ editor, onPickImage, onPickFile, busy }: {
+  editor: Editor | null
+  onPickImage: () => void
+  onPickFile: (mode: FileInsertMode) => void
+  busy: boolean
+}) {
+  // 附件按钮的二级菜单：插入链接 / 解析成正文
+  const [fileMenu, setFileMenu] = useState(false)
+  const [showTableGrid, setShowTableGrid] = useState(false)
+  const [tableGridHover, setTableGridHover] = useState({ rows: 0, cols: 0 })
+
+  // 🔴 所有 hook 必须在提前 return 之前 —— 否则编辑器实例从 null 变成对象时，
+  // hook 数量会从 0 跳到 3，React 直接抛 "Rendered more hooks than during the previous render"
   if (!editor) return null
 
   const headingLevels = [1, 2, 3, 4, 5, 6] as const
@@ -112,8 +139,6 @@ function EditorToolbar({ editor }: { editor: Editor | null }) {
     editor.isActive('heading', { level: l })
   )
   const inTable = editor.isActive('table')
-  const [showTableGrid, setShowTableGrid] = useState(false)
-  const [tableGridHover, setTableGridHover] = useState({ rows: 0, cols: 0 })
 
   return (
     <div className="tiptap-toolbar">
@@ -310,6 +335,42 @@ function EditorToolbar({ editor }: { editor: Editor | null }) {
         />
         <span className="toolbar-divider" />
 
+        {/* 图片与附件：粘贴/拖拽也能触发，这两个按钮是给不知道快捷键的人用的 */}
+        <ToolbarBtn
+          onClick={onPickImage}
+          label={busy ? '…' : '🖼'}
+          title="插入图片（也可直接粘贴或拖进来）"
+        />
+        <span className="relative">
+          <ToolbarBtn
+            onClick={() => setFileMenu(v => !v)}
+            label={busy ? '…' : '📎'}
+            title="插入文件（PDF / Word / PPT / Markdown / 文本）"
+            active={fileMenu}
+          />
+          {fileMenu && (
+            <div className="absolute left-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg-primary)] shadow-lg">
+              <button
+                type="button"
+                onClick={() => { setFileMenu(false); onPickFile('link') }}
+                className="block w-full px-3 py-2 text-left text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)]"
+              >
+                作为附件链接
+                <span className="mt-0.5 block text-[11px] text-[var(--color-text-tertiary)]">原样下载，不占正文</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setFileMenu(false); onPickFile('text') }}
+                className="block w-full px-3 py-2 text-left text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-tertiary)]"
+              >
+                解析成正文
+                <span className="mt-0.5 block text-[11px] text-[var(--color-text-tertiary)]">提取文字，可被搜索到</span>
+              </button>
+            </div>
+          )}
+        </span>
+        <span className="toolbar-divider" />
+
         <ToolbarBtn
           onClick={() => editor.chain().focus().undo().run()}
           label="↩"
@@ -332,7 +393,88 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   const onChangeRef = useRef(onChange)
   const updatingRef = useRef(false)
   const [preview, setPreview] = useState(false)
-  onChangeRef.current = onChange
+
+  // 用 effect 同步而不是在渲染期直接赋值：渲染期写 ref 在并发渲染下可能读到上一版回调。
+  // 这个 effect 声明在「外部 value 同步」之前，保证 setContent 触发的 onUpdate
+  // 拿到的一定是本次渲染的 onChange。
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+
+  // ── 附件上传（图片 / 文件）────────────────────────────────
+  const [busy, setBusy] = useState(false)
+  const editorRef = useRef<Editor | null>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const pendingModeRef = useRef<FileInsertMode>('link')
+
+  /**
+   * 插入图片：**先上传拿 URL，再插节点**。
+   *
+   * 🔴 绝不能把 File 转成 base64 直接插进编辑器：
+   * `getHTML()` 会输出 `src="data:image/png;base64,..."`，
+   * Turndown 转成 Markdown 后整篇正文会被几万字符的 base64 撑爆，
+   * 而 `notes.content` 只有 64KB（TEXT 列），保存必然失败。
+   */
+  const insertImageFile = async (file: File) => {
+    const ed = editorRef.current
+    if (!ed || !file.type.startsWith('image/')) return
+    setBusy(true)
+    const tip = toast.loading('上传图片并生成描述…')
+    try {
+      const res = await uploadApi.image(file)
+      ed.chain().focus().setImage({ src: res.url, alt: res.alt }).run()
+      toast.success('图片已插入', { id: tip })
+    } catch (e) {
+      toast.error(uploadErrorText(e, '图片上传失败'), { id: tip })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * 插入文件：两种模式共用一次上传。
+   * `link` 只挂下载链接（原文件留在 media）；`text` 额外调解析接口把文字插进正文。
+   */
+  const insertFile = async (file: File, mode: FileInsertMode) => {
+    const ed = editorRef.current
+    if (!ed) return
+    setBusy(true)
+    const tip = toast.loading(mode === 'text' ? '解析文件…' : '上传文件…')
+    try {
+      const up = await uploadApi.file(file)
+      if (mode === 'link') {
+        // 用 link mark 而不是裸文本：裸文本会被 Turndown 转义成 \[...\]\(...\)，链接直接废掉
+        ed.chain().focus().insertContent([
+          {
+            type: 'text',
+            text: `📎 ${up.filename}`,
+            marks: [{ type: 'link', attrs: { href: up.url } }],
+          },
+          { type: 'text', text: ' ' },
+        ]).run()
+        toast.success('附件已插入', { id: tip })
+        return
+      }
+
+      const res = await uploadApi.extract(up.name)
+      if (!res.text) {
+        toast.warning(res.message || '这个文件里没有可提取的文字', { id: tip })
+        return
+      }
+      const blocks = res.text
+        .split(/\n{2,}/)
+        .map(p => p.trim())
+        .filter(Boolean)
+        .map(p => ({ type: 'paragraph', content: [{ type: 'text', text: p }] }))
+      ed.chain().focus().insertContent(blocks).run()
+      toast.success(res.message, { id: tip })
+    } catch (e) {
+      toast.error(uploadErrorText(e, '文件处理失败'), { id: tip })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const editor = useEditor({
     extensions: [
@@ -342,7 +484,13 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       }),
       CodeBlockLowlight.configure({ lowlight }),
       Placeholder.configure({ placeholder }),
-      ImageExtension,
+      // allowBase64=false：base64 图片会让正文体积失控（TEXT 列 64KB），
+      // 所有图片都必须先经过 /note/upload/image 落盘，拿 URL 再插
+      ImageExtension.configure({
+        inline: false,
+        allowBase64: false,
+        HTMLAttributes: { class: 'note-image' },
+      }),
       LinkExtension.configure({ openOnClick: false }),
       TableExtension.configure({ resizable: true }),
       TableRow,
@@ -353,6 +501,26 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       Underline,
     ],
     content: marked.parse(value || ''),
+    // 粘贴/拖入图片：ProseMirror 默认只认文本与 HTML，剪贴板里的图片文件会被直接丢弃，
+    // 这是「截图粘不进来」的根本原因。这里拦下文件、走上传、再插节点。
+    editorProps: {
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? [])
+        const image = files.find(f => f.type.startsWith('image/'))
+        if (!image) return false
+        event.preventDefault()
+        void insertImageFile(image)
+        return true
+      },
+      handleDrop: (_view, event) => {
+        const dropped = Array.from((event as DragEvent).dataTransfer?.files ?? [])
+        const images = dropped.filter(f => f.type.startsWith('image/'))
+        if (!images.length) return false
+        event.preventDefault()
+        images.forEach(f => void insertImageFile(f))
+        return true
+      },
+    },
     onUpdate: ({ editor }) => {
       if (updatingRef.current) return
       const html = editor.getHTML()
@@ -360,6 +528,12 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       onChangeRef.current(md)
     },
   })
+
+  // 上传回调要拿到编辑器实例，但 useEditor 的 options 在实例创建前就求值了 ——
+  // 用 ref 中转，回调触发时实例一定已经就绪
+  useEffect(() => {
+    editorRef.current = editor
+  }, [editor])
 
   // Sync external value changes into the editor
   useEffect(() => {
@@ -445,7 +619,8 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   useImperativeHandle(ref, () => ({
     scrollToHeading: (text: string, level: number) => {
       if (!editor) return
-      const normalize = (s: string) => s.replace(/\\([.!\[\]()*_`~\-])/g, '$1')
+      // 字符类里 `[` 和 `-`（放在末尾）不需要转义，`]` 需要；少两个无用转义，规则不变
+      const normalize = (s: string) => s.replace(/\\([.![\]()*_`~-])/g, '$1')
       const { doc } = editor.state
       const target = normalize(text.trim().toLowerCase())
       doc.descendants((node, pos) => {
@@ -552,7 +727,40 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
 
   return (
     <div ref={wrapperRef} className="tiptap-wrapper h-full relative flex flex-col">
-      <EditorToolbar editor={editor} />
+      <EditorToolbar
+        editor={editor}
+        busy={busy}
+        onPickImage={() => imageInputRef.current?.click()}
+        onPickFile={(mode) => {
+          pendingModeRef.current = mode
+          fileInputRef.current?.click()
+        }}
+      />
+
+      {/* 隐藏的选择器：按钮只是入口，真正的上传在 insertImageFile / insertFile 里 */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''      // 允许连续选同一个文件
+          if (file) void insertImageFile(file)
+        }}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.docx,.pptx,.md,.txt"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          const mode = pendingModeRef.current
+          e.target.value = ''
+          if (file) void insertFile(file, mode)
+        }}
+      />
 
       {editor && (
         <BubbleMenu

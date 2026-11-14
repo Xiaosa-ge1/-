@@ -18,6 +18,7 @@ from app.router.chat import chat_router
 from app.router.health import health_router
 from app.router.knowledge_router import knowledge_router
 from app.router.note_router import note_router
+from app.router.note_media_router import note_media_router
 from app.router.note_template_router import note_template_router
 from app.router.review_router import review_router
 from app.router.memory_router import memory_router
@@ -55,6 +56,9 @@ app.include_router(health_router)
 app.include_router(user_router)
 app.include_router(file_router)
 app.include_router(note_router)
+# 附件上传/解析：必须在 note_router 之后注册 —— 它有 `GET /note/{note_id}`，
+# 虽然路径不冲突（这里是 POST 且多一层），但顺序一致能少一类踩坑
+app.include_router(note_media_router)
 app.include_router(note_template_router)
 app.include_router(review_router)
 app.include_router(memory_router)

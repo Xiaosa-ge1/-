@@ -105,6 +105,29 @@ async def _migrate_columns(conn):
     await conn.run_sync(_check)
 
 
+async def _migrate_content_mediumtext(conn):
+    """把 `notes.content` 从 TEXT 放宽到 MEDIUMTEXT。
+
+    🔴 为什么必须做：TEXT 上限是 **65535 字节**，utf8mb4 下中文只装得下约 2.1 万字。
+    笔记一旦支持「插入附件解析后的正文」，一份十几页的 PDF 就会撞上限，
+    写库直接报 `Data too long for column 'content'`，而用户看到的只是「保存失败」。
+
+    MEDIUMTEXT 是 16MB，够放一本手册。改类型不影响既有数据和索引，
+    也不改任何查询写法（SQLAlchemy 侧仍是 Text）。
+    """
+    def _check(sync_conn):
+        row = sync_conn.execute(text("SHOW COLUMNS FROM notes LIKE 'content'")).fetchone()
+        if not row:
+            return
+        current = str(row[1]).upper()
+        if current.startswith("MEDIUMTEXT") or current.startswith("LONGTEXT"):
+            return
+        sync_conn.execute(text("ALTER TABLE notes MODIFY content MEDIUMTEXT NULL"))
+        logger.info(f"[migrate] notes.content {current} → MEDIUMTEXT")
+
+    await conn.run_sync(_check)
+
+
 async def _migrate_review_unique(conn):
     """给 `review_records.note_id` 补唯一索引，并先合并已有重复。
 
@@ -267,6 +290,7 @@ async def init_db():
         # await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_columns(conn)
+        await _migrate_content_mediumtext(conn)
         await _migrate_review_unique(conn)
         await _migrate_plan_defaults(conn)
         await _migrate_plan_duration(conn)

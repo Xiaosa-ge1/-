@@ -49,6 +49,10 @@ export const endpoints = {
   notePin: (id: string) => `/note/${id}/pin`,
   noteStats: '/note/stats',
   noteAssistStream: '/note/assist/stream',
+  // 附件：图片/文件都先落盘，正文只存 /media 链接
+  noteUploadImage: '/note/upload/image',
+  noteUploadFile: '/note/upload/file',
+  noteExtract: '/note/extract',
   noteAsrTranscribe: '/note/asr/transcribe',
   // 回收站（2026-11-12）：删除只移入回收站，彻底删除走 trash 下的接口
   noteTrashList: '/note/trash',
