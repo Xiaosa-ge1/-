@@ -29,6 +29,10 @@ class _FakeDB:
     async def commit(self):
         self.commits += 1
 
+    async def refresh(self, obj):
+        """update_note 提交后会 refresh；假会话什么都不用做"""
+        return None
+
 
 def _service(dropped: list[str]) -> NoteService:
     """跳过 __init__（它会连 ChromaDB），只装测试需要的方法"""
@@ -150,3 +154,88 @@ def test_batch_delete_marks_all_rows(monkeypatch):
     assert any(isinstance(s, Update) for s in db.statements), "软删走 UPDATE，不是 DELETE"
     assert not any(isinstance(s, Delete) for s in db.statements)
     assert dropped == ["n0", "n1", "n2"]
+
+
+# ── 检索缓存失效（2026-11-14） ────────────────────────────────────────
+#
+# 写操作后不清缓存，用户刚写完就问「我刚记的那篇」会命中旧结果。
+# 这几条只验「调用路径」：该清的清了，不该清的不清。
+
+def _capture_invalidation(monkeypatch) -> list[str]:
+    called: list[str] = []
+    monkeypatch.setattr(
+        NoteService,
+        "_invalidate_search_cache",
+        staticmethod(lambda user_id, reason: called.append(reason)),
+    )
+    return called
+
+
+def test_删除会清检索缓存(monkeypatch):
+    note = _note()
+    db = _FakeDB(note)
+    svc = _service([])
+    called = _capture_invalidation(monkeypatch)
+
+    async def _noop(self, *args, **kwargs):
+        return 0
+
+    monkeypatch.setattr(NoteService, "purge_expired", _noop)
+
+    asyncio.run(svc.delete_note(db, "n1", "u1"))
+
+    assert called == ["delete_note"]
+
+
+def test_恢复会清检索缓存(monkeypatch):
+    note = _note(deleted_at=datetime.now() - timedelta(days=1))
+    db = _FakeDB(note)
+    svc = _service([])
+    called = _capture_invalidation(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.note_service._spawn",
+        lambda coro: coro.close(),
+    )
+
+    asyncio.run(svc.restore_note(db, "n1", "u1"))
+
+    assert called == ["restore_note"]
+
+
+def test_只改分类不清缓存_改正文才清(monkeypatch):
+    """前端每次保存都发全量字段，所以必须比内容本身，不能看字段是否为 None。"""
+    from app.schemas.models import NoteUpdate
+
+    note = _note(content="旧正文")
+    db = _FakeDB(note)
+    svc = _service([])
+    called = _capture_invalidation(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.note_service._spawn",
+        lambda coro: coro.close(),
+    )
+
+    asyncio.run(svc.update_note(db, "n1", "u1", NoteUpdate(category="工作")))
+    assert called == [], "分类不影响检索结果，不该清"
+
+    asyncio.run(svc.update_note(db, "n1", "u1", NoteUpdate(content="新正文")))
+    assert called == ["update_note"]
+
+
+def test_批量删除会清检索缓存(monkeypatch):
+    notes = [_note(id=f"n{i}") for i in range(2)]
+
+    class _BatchDB(_FakeDB):
+        async def execute(self, stmt):
+            self.statements.append(stmt)
+            return SimpleNamespace(
+                scalars=lambda: SimpleNamespace(all=lambda: notes)
+            )
+
+    db = _BatchDB()
+    svc = _service([])
+    called = _capture_invalidation(monkeypatch)
+
+    asyncio.run(svc.batch_delete_notes(db, "u1", ["n0", "n1"]))
+
+    assert called == ["batch_delete_notes"]

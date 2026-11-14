@@ -18,6 +18,7 @@ from langchain_core.messages import ToolMessage
 
 from app.core.logger_handler import logger
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION
+from app.rag.search_cache import search_cache
 from app.rag.source_formatter import (
     RELEVANCE_DISTANCE_CEILING,
     build_source_item,
@@ -824,6 +825,13 @@ async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]
     note_items: list[dict] = []
     kb_items: list[dict] = []
 
+    # 同一句问两遍不必重新算 embedding + rerank（1~3 秒）。
+    # 只认字面完全相同的 query（归一化大小写与空白），不做同义合并。
+    cached = search_cache.get(user_id, query, top_k)
+    if cached is not None:
+        logger.info(f"【统一检索】缓存命中 query=「{query}」 top_k={top_k} 条数={len(cached)}")
+        return cached
+
     # 重排需要更大的候选池：先放大召回，再由 merge_sources 按距离阈值过滤，最后重排后截断
     rerank_on = _rerank_enabled()
     recall_k = _recall_k(top_k) if rerank_on else top_k
@@ -856,4 +864,7 @@ async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]
         f"筛掉不相关后剩 {len(merged)} 条，取前 {min(top_k, len(merged))} 条"
         f"{'（已重排）' if rerank_on else ''}"
     )
-    return merged[:top_k]
+    result = merged[:top_k]
+    # 空结果不缓存：可能是某个库检索异常被吞掉了，缓存它等于把一次抖动放大成 5 分钟
+    search_cache.set(user_id, query, top_k, result)
+    return result

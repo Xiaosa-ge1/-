@@ -369,6 +369,22 @@ class NoteService:
         except Exception as e:
             logger.error(f"笔记向量化失败 note_id={note_id}: {e}")
 
+    @staticmethod
+    def _invalidate_search_cache(user_id: str, reason: str) -> None:
+        """写操作后清掉这个用户的检索缓存。
+
+        🔴 不清的后果很具体：用户刚写完一篇笔记，紧接着问「我刚记的那篇」，
+        命中 5 分钟前的旧结果 ⇒ 回答「资料里没有」。这比慢几秒糟得多。
+
+        失败只记日志：缓存是优化，不能因为它坏掉就让写操作报错。
+        """
+        try:
+            from app.rag.search_cache import invalidate
+
+            invalidate(user_id, reason)
+        except Exception as e:
+            logger.error(f"清理检索缓存失败 reason={reason}: {e}")
+
     async def create_note(self, db: AsyncSession, user_id: str, payload: NoteCreate) -> NoteResponse:
         """
         创建笔记：
@@ -407,6 +423,7 @@ class NoteService:
         db.add(note)
         await db.commit()
         await db.refresh(note)
+        self._invalidate_search_cache(user_id, "create_note")
 
         # 向量化写入 ChromaDB：按段/句切块，让每个子主题各自拥有向量
         # （为什么要切块、参数怎么定的，见 app/rag/note_chunker.py 与 docs/archive/note-chunking-plan.md）
@@ -447,6 +464,11 @@ class NoteService:
         #    和 create_plan 里「计划不写向量库」的边界自相矛盾。
         is_plan = note.note_type == "plan"
 
+        # 判断「真的变了」要在赋值之前：前端每次保存都发全量正文，
+        # 只看 payload 是否为 None 会把「只改分类」也算成正文变更
+        title_changed = payload.title is not None and payload.title != note.title
+        content_differs = payload.content is not None and payload.content != note.content
+
         if payload.title is not None:
             note.title = payload.title
         if payload.content is not None:
@@ -474,6 +496,9 @@ class NoteService:
 
         await db.commit()
         await db.refresh(note)
+        # 只有正文/标题真的变了才影响检索结果；改分类、改置顶不必清
+        if content_differs or title_changed:
+            self._invalidate_search_cache(user_id, "update_note")
 
         if review_toggled is False:
             await db.execute(
@@ -529,6 +554,7 @@ class NoteService:
 
         await self._drop_note_vectors(note_id)
         await self._purge_memory_of_note(db, user_id, note_id)
+        self._invalidate_search_cache(user_id, "delete_note")
         # 删除动作也是清理时机：别让回收站无限增长
         await self.purge_expired(db, user_id)
         return True
@@ -611,6 +637,7 @@ class NoteService:
 
         # 反向激活：删它时被连带标失效的记忆，现在跟着回来
         await self._reactivate_memory_of_note(db, user_id, note_id)
+        self._invalidate_search_cache(user_id, "restore_note")
         return True
 
     async def _reactivate_memory_of_note(self, db: AsyncSession, user_id: str, note_id: str) -> None:
@@ -637,6 +664,7 @@ class NoteService:
         await db.commit()
 
         await self._drop_note_vectors(note_id)
+        self._invalidate_search_cache(user_id, "purge_note")
         return True
 
     async def purge_all(self, db: AsyncSession, user_id: str) -> int:
@@ -656,6 +684,7 @@ class NoteService:
 
         for nid in ids:
             await self._drop_note_vectors(nid)
+        self._invalidate_search_cache(user_id, "purge_all")
         return len(ids)
 
     async def purge_expired(
@@ -1921,6 +1950,7 @@ class NoteService:
             await self._drop_note_vectors(nid)
 
         await self._purge_memory_of_notes(db, user_id, note_ids)
+        self._invalidate_search_cache(user_id, "delete_category")
         return len(note_ids)
 
     async def export_note_markdown(self, db: AsyncSession, note_id: str, user_id: str) -> str | None:
@@ -1979,6 +2009,7 @@ class NoteService:
             await self._drop_note_vectors(nid)
 
         await self._purge_memory_of_notes(db, user_id, existing_ids)
+        self._invalidate_search_cache(user_id, "batch_delete_notes")
         return len(existing_ids)
 
     async def _purge_memory_of_notes(self, db: AsyncSession, user_id: str, note_ids: list[str]) -> None:

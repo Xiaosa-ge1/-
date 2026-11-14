@@ -17,6 +17,20 @@ from app.rag.task_queue import TaskQueue
 from app.rag.vector_store import VectorStoreService
 from app.utils.file_handler import get_file_md5_hex_sync
 
+
+def _invalidate_search_cache(user_id: str, reason: str) -> None:
+    """知识库变动后清检索缓存。
+
+    和笔记侧同理：刚传完一份 PDF 就问「这份文档讲了什么」，
+    命中 5 分钟前的旧结果会给出「没有相关资料」。失败不影响上传。
+    """
+    try:
+        from app.rag.search_cache import invalidate
+
+        invalidate(user_id, reason)
+    except Exception as e:
+        logger.error(f"清理检索缓存失败 reason={reason}: {e}")
+
 ALLOWED_EXTENSIONS = {'.pdf', '.txt', '.md', '.pptx', '.docx'}
 ALLOWED_MIME_TYPES = {
     'application/pdf', 'text/plain', 'text/markdown',
@@ -115,6 +129,7 @@ class KnowledgeService:
             )
 
         await store.get_document(files=[file], user_id=user_id)
+        _invalidate_search_cache(user_id, "kb_upload")
         return file.filename
 
     async def handle_add_vector_multiple(self, files: list[UploadFile], user_id: str) -> list[str]:
@@ -394,6 +409,9 @@ class KnowledgeService:
             yield sse
 
         executor.shutdown(wait=True)
+        # 流式上传不走 handle_add_vector_single，这里单独清一次
+        if state.success_count:
+            _invalidate_search_cache(user_id, "kb_upload_stream")
 
         logger.info(
             f"【SSE上传】文件处理完成，总数: {total_files}，"
@@ -414,10 +432,12 @@ class KnowledgeService:
         """处理删除用户上传的所有向量逻辑"""
         store = VectorStoreService()
         await store.delete_user_documents(user_id)
+        _invalidate_search_cache(user_id, "kb_clean_upload")
 
     async def handle_clear_user_md5(self, user_id: str, delete_documents: bool = True) -> None:
         store = VectorStoreService()
         await store.delete_user_md5(user_id, delete_documents)
+        _invalidate_search_cache(user_id, "kb_clear")
         if delete_documents:
             logger.info(f"【知识库】清空用户 {user_id} 的MD5记录和文档")
         else:
@@ -427,6 +447,7 @@ class KnowledgeService:
         store = VectorStoreService()
         success = await store.delete_single_md5(user_id, md5_value, delete_documents)
         if success:
+            _invalidate_search_cache(user_id, "kb_delete")
             logger.info(f"【知识库】删除用户 {user_id} 的MD5记录: {md5_value}")
         else:
             logger.warning(f"【知识库】删除用户 {user_id} 的MD5记录失败: {md5_value}")
@@ -436,6 +457,7 @@ class KnowledgeService:
         store = VectorStoreService()
         success = await store.delete_by_filename(user_id, filename, delete_documents)
         if success:
+            _invalidate_search_cache(user_id, "kb_delete_file")
             logger.info(f"【知识库】删除用户 {user_id} 的文件: {filename}")
         else:
             logger.warning(f"【知识库】删除用户 {user_id} 的文件失败: {filename}")
