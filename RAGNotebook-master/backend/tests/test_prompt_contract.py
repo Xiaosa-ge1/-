@@ -148,3 +148,40 @@ def test_create_plan_tool_description_requires_confirmation():
     assert "只在用户确认后才能调用" in description
     assert "不得调用" in description
 
+
+
+# ---------- 拒绝存储后必须追问意图（2026-11-14 补） ----------
+
+def test_prompt_requires_followup_when_refusing_volatile_fact():
+    """用户报出余额/库存这类会变的状态时，不能只回一句「我不存」。
+
+    实测（2026-11-14 截图）：用户说「我账户余额现在是 128 元」，
+    助手只声明「这条我不存」就结束了；用户不得不自己再补一句
+    「请帮我记在笔记里」。拒绝的是**存储**，不是**帮助**。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "拒绝之后要追问" in prompt
+    assert "追问他想干什么" in prompt
+    assert "存成带时间戳的笔记快照" in prompt
+
+
+def test_remember_tool_tells_model_to_ask_intent():
+    """工具描述是模型选工具时主要看的那段，追问要求必须也写在这里。"""
+    from app.agent.agent_tools import remember_tool
+
+    description = remember_tool.description or ""
+    assert "追问" in description
+    assert "我不存" in description
+
+
+def test_prompt_checks_recent_notes_before_saying_no_pdf():
+    """用户问「我刚上传的 PDF」时，语义检索为空不代表没保存。
+
+    实测（2026-11-14）：解析成功 1523 字，但只插进编辑器、没落库；
+    Agent 两次语义检索都空，直接回「资料库里没有 PDF」。而向量索引是后台
+    异步建的 —— 刚保存的笔记在索引完成前同样搜不到，必须先看最近笔记。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "我刚上传的文件" in prompt
+    assert "语义检索为空不等于没有" in prompt
+    assert "find_notes_tool` 不带关键词" in prompt

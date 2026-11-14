@@ -21,6 +21,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
 import { uploadApi } from '../api/upload'
+import { normalizeMarkdownTables, looksLikeMarkdownTable, autolinkSegments } from '../utils/markdown'
 import { toast } from 'sonner'
 
 // ── Turndown: HTML → Markdown ──
@@ -84,6 +85,14 @@ interface TiptapEditorProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  /**
+   * 「解析成正文」插入成功后回调（2026-11-14）。
+   *
+   * 解析结果只进编辑器缓冲区时，用户不点保存就永远搜不到 —— 而按钮上写的是
+   * 「提取文字，可被搜索到」。保存动作交给上层（它知道当前是新笔记还是已有笔记），
+   * 这里只负责把「插入完了」这个事实报出去。
+   */
+  onParsedTextInserted?: (filename: string) => void
 }
 
 /**
@@ -97,6 +106,25 @@ export type FileInsertMode = 'link' | 'text'
 function uploadErrorText(e: unknown, fallback: string): string {
   const err = e as { response?: { data?: { detail?: string; message?: string } } }
   return err?.response?.data?.detail || err?.response?.data?.message || fallback
+}
+
+/**
+ * 解析文本里的 URL / 邮箱 → 带 link mark 的行内节点（2026-11-14）。
+ *
+ * 附件解析接口返回的是**纯文本**，此前 `insertFile` 把整段塞进一个 text 节点，
+ * URL 在编辑器里只是几个字符，点不动（编辑器还关着 openOnClick）。
+ * 切片逻辑放在 utils/markdown.ts，这里只负责翻译成 ProseMirror 节点。
+ */
+function textToInlineContent(text: string): Array<Record<string, unknown>> {
+  return autolinkSegments(text).map((segment) =>
+    segment.href
+      ? {
+          type: 'text',
+          text: segment.text,
+          marks: [{ type: 'link', attrs: { href: segment.href } }],
+        }
+      : { type: 'text', text: segment.text },
+  )
 }
 
 // ── Toolbar sub-components ──
@@ -388,7 +416,7 @@ function EditorToolbar({ editor, onPickImage, onPickFile, busy }: {
 
 // ── Main component ──
 
-const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value, onChange, placeholder }, ref) => {
+const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value, onChange, placeholder, onParsedTextInserted }, ref) => {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const onChangeRef = useRef(onChange)
   const updatingRef = useRef(false)
@@ -466,8 +494,11 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
         .split(/\n{2,}/)
         .map(p => p.trim())
         .filter(Boolean)
-        .map(p => ({ type: 'paragraph', content: [{ type: 'text', text: p }] }))
+        // 纯文本里的 URL / 邮箱在这里就转成链接，别等到用户去点才发现点不动
+        .map(p => ({ type: 'paragraph', content: textToInlineContent(p) }))
       ed.chain().focus().insertContent(blocks).run()
+      // 通知上层落库：只插不存 = 搜不到（E16 的根因）
+      onParsedTextInserted?.(up.filename)
       toast.success(res.message, { id: tip })
     } catch (e) {
       toast.error(uploadErrorText(e, '文件处理失败'), { id: tip })
@@ -491,7 +522,12 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
         allowBase64: false,
         HTMLAttributes: { class: 'note-image' },
       }),
-      LinkExtension.configure({ openOnClick: false }),
+      LinkExtension.configure({
+        // 编辑态单击不跳转（否则改字时光标会被链接抢走），
+        // 打开方式见下面 keydown 旁的 Ctrl/⌘+点击处理器
+        openOnClick: false,
+        HTMLAttributes: { title: 'Ctrl/⌘ + 点击打开', rel: 'noopener noreferrer' },
+      }),
       TableExtension.configure({ resizable: true }),
       TableRow,
       TableCell,
@@ -500,16 +536,32 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       TaskItem.configure({ nested: true }),
       Underline,
     ],
-    content: marked.parse(value || ''),
+    content: marked.parse(normalizeMarkdownTables(value || '')),
     // 粘贴/拖入图片：ProseMirror 默认只认文本与 HTML，剪贴板里的图片文件会被直接丢弃，
     // 这是「截图粘不进来」的根本原因。这里拦下文件、走上传、再插节点。
     editorProps: {
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? [])
         const image = files.find(f => f.type.startsWith('image/'))
-        if (!image) return false
+        if (image) {
+          event.preventDefault()
+          void insertImageFile(image)
+          return true
+        }
+
+        // ── 纯文本里的 Markdown 表格（2026-11-14）────────────────────
+        // 从对话里复制表格拿到的往往只有 text/plain，默认粘贴会把每一行变成独立段落，
+        // 段间空行一插，GFM 就不再认它是表格（详见 utils/markdown.ts 的说明）。
+        // 只有「确实带表格」才接管；带 <table> 的富文本交给浏览器默认处理。
+        const html = event.clipboardData?.getData('text/html') ?? ''
+        if (html.includes('<table')) return false
+        const text = event.clipboardData?.getData('text/plain') ?? ''
+        if (!looksLikeMarkdownTable(text)) return false
+        const ed = editorRef.current
+        // 单元格里粘一整张表没有意义，也不合法，交回默认逻辑
+        if (!ed || ed.isActive('table')) return false
         event.preventDefault()
-        void insertImageFile(image)
+        ed.chain().focus().insertContent(marked.parse(normalizeMarkdownTables(text))).run()
         return true
       },
       handleDrop: (_view, event) => {
@@ -539,9 +591,10 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   useEffect(() => {
     if (!editor) return
     const currentMd = turndown.turndown(editor.getHTML())
-    if (currentMd === value) return
+    const normalized = normalizeMarkdownTables(value)
+    if (currentMd === normalized) return
     updatingRef.current = true
-    editor.commands.setContent(marked.parse(value || ''))
+    editor.commands.setContent(marked.parse(normalized || ''))
     updatingRef.current = false
   }, [value, editor])
 
@@ -614,6 +667,28 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
 
     view.dom.addEventListener('keydown', handler)
     return () => view.dom.removeEventListener('keydown', handler)
+  }, [editor])
+
+  /**
+   * Ctrl/⌘ + 点击打开链接（2026-11-14）。
+   *
+   * Link 扩展配了 `openOnClick: false`，单击只定位光标 —— 这对编辑是对的，
+   * 但用户拿到一个附件链接/解析出来的 URL 时，直觉就是点它。
+   * 这里补一条「修饰键 + 点击」的通道，既不影响正常编辑，也不用切到预览。
+   */
+  useEffect(() => {
+    if (!editor) return
+    const dom = editor.view.dom
+    const handleLinkClick = (e: MouseEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const anchor = (e.target as HTMLElement | null)?.closest('a')
+      const href = anchor?.getAttribute('href')
+      if (!href) return
+      e.preventDefault()
+      window.open(href, '_blank', 'noopener,noreferrer')
+    }
+    dom.addEventListener('click', handleLinkClick)
+    return () => dom.removeEventListener('click', handleLinkClick)
   }, [editor])
 
   useImperativeHandle(ref, () => ({
@@ -719,7 +794,9 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       <div className="tiptap-wrapper h-full overflow-auto">
         <div className="max-w-3xl mx-auto px-10 py-10 prose prose-sm dark:prose-invert">
           {/* remarkGfm：编辑器里能插表格，预览必须能解析 GFM 表格语法，否则退化成纯文本 */}
-          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{value}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+            {normalizeMarkdownTables(value)}
+          </ReactMarkdown>
         </div>
       </div>
     )

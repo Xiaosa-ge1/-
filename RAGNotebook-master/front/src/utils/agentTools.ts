@@ -56,6 +56,20 @@ const TOOL_LABELS: Record<string, { label: string; hint: string }> = {
     label: '查询时间',
     hint: '获取当前时间',
   },
+  // 记忆三件套（2026-11-14）：不补的话轨迹里只显示无说明的「执行操作」，
+  // 用户看不出它到底在记、在回忆，还是在删。
+  remember_tool: {
+    label: '记住经验',
+    hint: '把这次踩到的坑存进长期记忆',
+  },
+  recall_tool: {
+    label: '回忆经验',
+    hint: '翻看以前攒下的结论',
+  },
+  forget_tool: {
+    label: '忘记记忆',
+    hint: '删掉一条不再成立的结论',
+  },
 }
 
 /** 未知工具不丢弃 —— 后端加工具后前端不至于显示空白 */

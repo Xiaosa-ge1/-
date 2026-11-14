@@ -1539,6 +1539,42 @@ class NoteService:
             "truncated": truncated,
         }
 
+    async def find_trashed_notes(
+        self, db: AsyncSession, user_id: str, keyword: str, limit: int = 5
+    ) -> list[dict]:
+        """在**回收站**里按关键词查（2026-11-14）。
+
+        🔴 存在的理由：用户刚删掉一篇笔记、回头又问「那篇呢」时，`find_notes`
+        只会回 0 条，模型拿到 0 条就会推断「之前是我编的」，甚至反过来否定自己
+        上一轮正确的回答（实测见 2026-11-14 的会话：它确实找到过《测试》，
+        用户彻底删除后再查，模型道歉说「那段数据不存在」）。
+
+        🔴 只返回标题与删除时间，**不返回正文**：
+        已经删掉的内容不该再进入回答，这里要的只是「它曾经存在、现在被删了」
+        这一个事实。
+        """
+        escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = (
+            select(Note.id, Note.title, Note.deleted_at)
+            .where(
+                Note.user_id == user_id,
+                is_note_row(),
+                Note.deleted_at.is_not(None),
+                or_(
+                    Note.title.like(pattern, escape="\\"),
+                    Note.content.like(pattern, escape="\\"),
+                ),
+            )
+            .order_by(Note.deleted_at.desc())
+            .limit(limit)
+        )
+        rows = (await db.execute(stmt)).all()
+        return [
+            {"id": row.id, "title": row.title, "deleted_at": row.deleted_at}
+            for row in rows
+        ]
+
     async def search_notes(self, db: AsyncSession, user_id: str, query: str, top_k: int = 10) -> list[NoteResponse]:
         """
         语义搜索笔记：ChromaDB 向量检索 → MySQL 回填完整数据。

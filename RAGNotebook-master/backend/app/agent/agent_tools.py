@@ -1,5 +1,6 @@
 import datetime
 import re
+import uuid
 from contextvars import ContextVar
 
 from langchain_core.runnables import RunnableConfig
@@ -284,6 +285,17 @@ async def find_notes_tool(
             logger.error(f"精确查询笔记失败: {e}")
             return f"查询笔记时出错: {str(e)}"
 
+        # 0 条时顺手看一眼回收站：用户问的笔记可能刚被删。
+        # 这条查询失败不影响主结果 —— 它只影响「怎么解释查不到」。
+        trashed_matches: list[dict] = []
+        if keyword and result["total"] == 0:
+            try:
+                trashed_matches = await note_service.find_trashed_notes(
+                    db, user_id, keyword
+                )
+            except Exception as e:
+                logger.error(f"回收站匹配查询失败（不影响主查询）: {e}")
+
     total = result["total"]
     if keyword:
         # 「共 N 条」是标题∪正文，必须和「标题命中」写在同一行，
@@ -306,6 +318,20 @@ async def find_notes_tool(
 
     if total == 0:
         lines.append("（没有符合条件的笔记）")
+        if trashed_matches:
+            lines.append("")
+            lines.append(f"⚠️ 回收站里有 {len(trashed_matches)} 篇匹配「{keyword}」：")
+            for row in trashed_matches:
+                when = (
+                    row["deleted_at"].strftime("%Y-%m-%d %H:%M")
+                    if row["deleted_at"]
+                    else "未知时间"
+                )
+                lines.append(f"- 《{row['title'] or '无标题'}》 删除于 {when}（30 天内可恢复）")
+            lines.append(
+                "它被删除了，不是从来没有过。如实告诉用户「这篇已经删除」，"
+                "不要回头否定自己之前的回答。"
+            )
         return "\n".join(lines)
 
     rows = result["rows"]
@@ -913,7 +939,9 @@ async def get_related_notes_tool(note_id: str, top_k: int = 3) -> str:
     "purpose 写「这条用来避免什么」（例：避免再踩 Text 列不能有默认值的坑）；"
     "**不要写「遇到 X 就做 Y」这类步骤** —— 记忆提供判断依据，不是执行脚本。\n"
     "content 只写结论，不要抄原文。source 只能是 agent（你自己推理得出）或 external（来自外部文档）。\n"
-    "kind 可选：root_cause / refuted_hypothesis / trap / decision。"
+    "kind 可选：root_cause / refuted_hypothesis / trap / decision。\n"
+    "⚠️ 余额、库存、配置这类实时状态即使不该记，也要先追问用户想干什么"
+    "（存成快照 / 设提醒 / 只是告知），不要用一句「我不存」结束对话。"
 ))
 async def remember_tool(
     purpose: str,
@@ -977,19 +1005,39 @@ async def recall_tool(query: str, top_k: int = 5) -> str:
         tag = {"T3": "外部来源", "T1": "用户陈述"}.get(m.trust_level or "", "")
         suffix = f"（{tag}，仅供参考）" if tag else ""
         lines.append(f"{i}. [{m.kind}] {m.purpose}{suffix}")
+        # 🔴 必须带 memory_id（2026-11-14）：`forget_tool` 只认这个 ID，
+        # 此前这里只给序号，模型只能拿「1」去删，永远删不掉 ——
+        # 用户看到的就是「recall 找到了，但忘不掉」。
+        lines.append(f"   memory_id: {m.id}")
         lines.append(f"   {m.content}")
+    lines.append("")
+    lines.append("（要删除某条，用 forget_tool 传上面那串完整 memory_id；序号不是 ID。）")
     return "\n".join(lines)
 
 
 @tool(description=(
-    "删除一条记忆。memory_id 必填，先用 recall_tool 找到确切 ID。\n"
-    "⚠️ 一次只能删一条；用户说「把关于 X 的都忘了」时，先 recall 列出候选让他确认，不要连着删。"
+    "删除一条记忆。memory_id 必填，**必须是 recall_tool 返回的完整 36 位 ID**。\n"
+    "⚠️ 序号（「1」「第 2 条」）不是 ID，不要拿序号当 memory_id。\n"
+    "⚠️ 一次只能删一条；用户只说「刚才那条」「把关于 X 的都忘了」、指代不明确时，"
+    "先用 recall_tool 列出候选（标题 + 日期），让用户确认到底是哪一条，不要猜、不要连着删。"
 ))
 async def forget_tool(memory_id: str) -> str:
     """软删一条记忆。"""
     user_id = get_current_user_id_from_context()
     if not user_id:
         return "错误: 无法确定用户身份"
+
+    # 🔴 在进服务层之前挡住「序号当 ID」：服务层只会回「没找到」，
+    # 模型会以为是自己记错了 ID，然后再猜一次 —— 死循环。
+    # 模型偶尔会把序号传成数字，先 str 化，避免 `.strip` 直接炸。
+    memory_id = str(memory_id or "").strip()
+    try:
+        uuid.UUID(memory_id)
+    except (ValueError, AttributeError, TypeError):
+        return (
+            "memory_id 不合法：必须传 recall_tool 返回的完整 36 位 ID，"
+            "不能传序号（1 / 第2条）或自己拼的短 ID。请先 recall_tool 查到确切 ID。"
+        )
 
     from app.services.memory_service import memory_service
 

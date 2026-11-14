@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Loader2, FileText, BookOpen, Mic, Square } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -63,17 +63,22 @@ function AgentTrace({
   thinking,
   expanded,
   onToggle,
+  done = false,
   compact = false,
 }: {
   trace: { label: string; hint: string }[]
   thinking: string
   expanded: boolean
   onToggle: () => void
+  /** 本轮是否已经结束：结束后不能再显示「正在理解你的问题…」 */
+  done?: boolean
   compact?: boolean
 }) {
   const hasBody = trace.length > 0 || !!thinking
   // 标题说清「这是 Agent 自己做的」，而不是笼统的「思考过程」
-  const title = trace.length > 0 ? `我这样查的 · ${trace.length} 步` : '思考过程'
+  const title = trace.length > 0
+    ? `${done ? '已完成' : '我这样查的'} · ${trace.length} 步`
+    : (done ? '已完成' : '思考过程')
 
   return (
     <div className={compact ? '' : 'bg-[var(--color-bg-secondary)] rounded-lg border border-[var(--color-border)] overflow-hidden'}>
@@ -84,6 +89,12 @@ function AgentTrace({
         {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <Sparkles size={12} className="text-[var(--color-accent)] shrink-0" />
         <span className="font-medium">{title}</span>
+        {/* 结束后给一个明确的收尾信号，别再让用户以为还在跑 */}
+        {done && (
+          <span className="inline-flex items-center gap-0.5 text-[var(--color-text-tertiary)]">
+            <Check size={12} />
+          </span>
+        )}
         {/* 折叠时仍露出动作序列 —— 一眼就知道它干了什么 */}
         {!expanded && trace.length > 0 && (
           <span className="text-[var(--color-text-tertiary)] truncate">
@@ -247,6 +258,8 @@ export default function AIChat() {
   const [messages, setMessages] = useState<Message[]>([])
   const [currentThinking, setCurrentThinking] = useState('')
   const [currentSteps, setCurrentSteps] = useState<string[]>([])
+  /** 本轮轨迹是否已收尾：done 之后不能再挂着「正在理解你的问题…」 */
+  const [traceDone, setTraceDone] = useState(false)
   /**
    * 🔴 Agent 的工具调用轨迹（2026-10-21 新增）。
    *
@@ -480,6 +493,7 @@ export default function AIChat() {
     setCurrentThinking('')
     setCurrentSteps([])
     setToolTrace([])
+    setTraceDone(false)
     setShowThinking(true)
 
     contentRef.current = ''
@@ -549,6 +563,9 @@ export default function AIChat() {
           })
         },
         onDone: (newSessionId) => {
+          // 收尾：清掉开场占位文案，轨迹卡改显「已完成」
+          setCurrentThinking('')
+          setTraceDone(true)
           if (rafRef.current !== null) {
             cancelAnimationFrame(rafRef.current)
             rafRef.current = null
@@ -562,10 +579,17 @@ export default function AIChat() {
           }
         },
         onError: (error) => {
+          setCurrentThinking('')
+          setTraceDone(true)
           setMessages((prev) => [...prev, { role: 'assistant', content: `Error: ${error}` }])
         },
       }
     )
+
+    // 兜底：流被中断（断网、用户停止）时不会有 done 回调，
+    // 这里统一收尾，避免「正在理解你的问题…」永久挂住。
+    setCurrentThinking('')
+    setTraceDone(true)
   }, [loading, sessionId, start, navigate, flushContent])
 
   // 把某条助手回答沉淀成笔记；失败静默，不能因为存不了就打断对话
@@ -692,11 +716,13 @@ export default function AIChat() {
                   </div>
                 ) : (
                   <>
-                    {i === messages.length - 1 && (toolTrace.length > 0 || currentSteps.length > 0) && (
+                    {/* 没有任何工具调用时，结束后不再留一张空轨迹卡；等待中仍显示「正在理解」 */}
+                    {i === messages.length - 1 && (toolTrace.length > 0 || (!traceDone && currentSteps.length > 0)) && (
                       <div className="mb-3">
                         <AgentTrace
                           trace={toolTrace}
                           thinking={currentThinking}
+                          done={traceDone}
                           expanded={showThinking}
                           onToggle={() => setShowThinking(!showThinking)}
                         />
@@ -785,6 +811,7 @@ export default function AIChat() {
                     <AgentTrace
                       trace={toolTrace}
                       thinking={currentThinking}
+                      done={traceDone}
                       expanded={showThinking}
                       onToggle={() => setShowThinking(!showThinking)}
                       compact

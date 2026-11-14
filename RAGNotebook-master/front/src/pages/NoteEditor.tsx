@@ -12,6 +12,7 @@ import { noteTemplatesApi } from '../api/noteTemplates'
 import type { Note, NoteTemplate } from '../types/api'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import { safeBackTo } from '../utils/nav'
+import { normalizeMarkdownTables } from '../utils/markdown'
 
 const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   FileText, Users, GraduationCap, BookOpen, ListTodo, BookMarked,
@@ -118,7 +119,24 @@ export default function NoteEditor() {
    * 这段窗口里再点保存必须走更新，否则又是一个 create。
    */
   const createdIdRef = useRef<string | null>(null)
+  /**
+   * 是否已经进入编辑态（关掉模板页）。
+   *
+   * 🔴 模板页停留期间**绝不能碰 localStorage**（2026-11-14 修）：
+   * 此前 autoSave 在挂载 2 秒后带着空标题/空正文执行，走 `removeItem(DRAFT_KEY)`，
+   * 把刚读进 `pendingDraft`、正准备让用户选「继续编辑」的草稿直接删掉 ——
+   * 表现就是「第一次进来有卡片，退出去再进来就没了」。
+   */
+  const draftArmedRef = useRef(false)
+  /** 已经成功保存：卸载时不要再把草稿写回去，否则保存成功又冒出一张草稿卡 */
+  const savedRef = useRef(false)
+  /** 最新内容的镜像，供卸载时的同步落盘使用（防抖 2 秒内切走也不会丢） */
+  const draftSnapshotRef = useRef<Draft>({ title: '', content: '', tags: [], category: '' })
   const isNew = !id || id === 'new'
+
+  useEffect(() => {
+    draftSnapshotRef.current = { title, content, tags, category }
+  }, [title, content, tags, category])
 
   // 切到另一篇笔记时清掉，避免拿上一篇的新建 id 去更新
   useEffect(() => {
@@ -148,7 +166,8 @@ export default function NoteEditor() {
     notesApi.get(id).then((res) => {
       const note = res.data as Note
       setTitle(note.title)
-      setContent(note.content)
+      // 存量笔记里可能有被空行拆散的表格：读入时就归位，保存后自然修好
+      setContent(normalizeMarkdownTables(note.content))
       setCategory(note.category || '')
       setTags(note.tags || [])
       // 默认「不参与」（2026-11-07 翻转）：只有明确为 true 才开，
@@ -161,6 +180,8 @@ export default function NoteEditor() {
 
   const autoSave = useCallback(() => {
     if (!isNew) return
+    // 模板页还没选就走人：此时 title/content 是空壳，写或清都会破坏已有草稿
+    if (!draftArmedRef.current || savedRef.current) return
     // 空内容不留草稿：否则下次新建会弹出一张「无标题」的空草稿提示
     if (!title.trim() && !content.trim()) {
       localStorage.removeItem(DRAFT_KEY)
@@ -176,20 +197,38 @@ export default function NoteEditor() {
     return () => clearTimeout(timer)
   }, [autoSave])
 
+  /**
+   * 卸载时同步落盘。
+   *
+   * 防抖是 2 秒，而「写完就点返回」通常不到 2 秒 —— 只靠 autoSave 会整段丢掉。
+   * 这里读 ref 的最新快照，不依赖 state 是否已刷新。
+   */
+  useEffect(() => {
+    return () => {
+      if (!isNew || !draftArmedRef.current || savedRef.current) return
+      const draft = draftSnapshotRef.current
+      if (!draft.title.trim() && !draft.content.trim()) return
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    }
+  }, [isNew])
+
   /** 继续编辑上次的草稿：跳过模板，直接把内容带进编辑框 */
   const resumeDraft = () => {
     if (!pendingDraft) return
     setTitle(pendingDraft.title || '')
-    setContent(pendingDraft.content || '')
+    setContent(normalizeMarkdownTables(pendingDraft.content || ''))
     setCategory(pendingDraft.category || '')
     setTags(pendingDraft.tags || [])
     setPendingDraft(null)
     setShowTemplatePicker(false)
+    draftArmedRef.current = true
   }
 
   const discardDraft = () => {
     localStorage.removeItem(DRAFT_KEY)
     setPendingDraft(null)
+    // 用户明确丢弃：卸载时不许再把快照写回去
+    draftArmedRef.current = false
   }
 
   const handleSave = async () => {
@@ -200,6 +239,23 @@ export default function NoteEditor() {
     const targetId = createdIdRef.current ?? (isNew ? null : id)
     if (!targetId && !title.trim() && !content.trim()) {
       toast.error('标题和正文都是空的，写点什么再保存')
+      return
+    }
+
+    /**
+     * 离线闸门（2026-11-14）。
+     *
+     * 这个应用的后端跑在本机，断网时请求照样能通 —— 于是「保存成功」弹得毫无破绽，
+     * 用户却以为内容已经同步出去了。离线一律不报成功：新笔记落本地草稿，
+     * 已有笔记明确告知改动未保存。只有真的拿到服务端响应才允许说「已保存」。
+     */
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (isNew) {
+        autoSave()
+        toast.error('当前没有网络，已存为本地草稿；联网后再点保存')
+      } else {
+        toast.error('当前没有网络，改动还没保存，联网后请重试')
+      }
       return
     }
 
@@ -217,6 +273,8 @@ export default function NoteEditor() {
         const newId = (res.data as Note).id
         // 先记下 id 再跳转：跳转生效前的任何一次保存都走更新
         createdIdRef.current = newId
+        // 卸载时不许再把草稿写回去：这篇已经落库了
+        savedRef.current = true
         setPendingDraft(null)
         localStorage.removeItem(DRAFT_KEY)
         navigate(`/notes/${newId}`, { replace: true })
@@ -227,15 +285,29 @@ export default function NoteEditor() {
           // 留空 = 跟随全局默认，后端靠 model_fields_set 识别这是「清空」而不是「不修改」
           review_question_count: questionCount ? Number(questionCount) : null,
         })
+        savedRef.current = true
         toast.success('保存成功')
       }
     } catch (err) {
+      const detail = err as { code?: string; response?: unknown } | undefined
       // 超时 ≠ 失败：请求可能已经在后端落库了，只是向量化太久。提示用户去列表确认，
       // 不要让他以为没存上又按一次（那正是重复笔记的来源）
-      const timedOut = (err as { code?: string } | undefined)?.code === 'ECONNABORTED'
-      toast.error(timedOut
-        ? '保存超时，可能已经存上了，请返回列表确认，不要重复提交'
-        : '保存失败')
+      const timedOut = detail?.code === 'ECONNABORTED'
+      // 拿不到 response = 请求根本没到服务端（断网、后端没起）；能拿到 4xx/5xx 才是「保存失败」
+      const networkError = !detail?.response
+      if (timedOut) {
+        toast.error('保存超时，可能已经存上了，请返回列表确认，不要重复提交')
+      } else if (networkError) {
+        if (isNew) {
+          // 草稿是这种情况下唯一能保住内容的地方，必须落盘后再报错
+          autoSave()
+          toast.error('网络不可用，内容已存为本地草稿；联网后请再保存')
+        } else {
+          toast.error('网络不可用，保存失败，改动还在编辑框里，请联网后重试')
+        }
+      } else {
+        toast.error('保存失败')
+      }
     } finally {
       submittingRef.current = false
       setSaving(false)
@@ -271,11 +343,12 @@ export default function NoteEditor() {
 
   const applyTemplate = (tpl: NoteTemplate) => {
     setTitle(tpl.title)
-    setContent(tpl.content)
+    setContent(normalizeMarkdownTables(tpl.content))
     setCategory(tpl.category || '')
     setTags(tpl.tags || [])
     setShowTemplatePicker(false)
     templateApplied.current = true
+    draftArmedRef.current = true
   }
 
   const handleSaveAsTemplate = async () => {
@@ -401,6 +474,36 @@ export default function NoteEditor() {
 
   const handleSaveRef = useRef(handleSave)
   handleSaveRef.current = handleSave
+
+  /**
+   * 「解析成正文」插入后自动保存（2026-11-14）。
+   *
+   * 🔴 必须延迟：insertContent 触发的 onUpdate 只是 setState，React 还没提交，
+   * 立刻调 handleSave 拿到的是**插入前**的 content，存了等于没存。
+   * 800ms 足够让 state 落地，也给「连续插两份文件」留出合并窗口。
+   */
+  const insertSaveTimerRef = useRef<number | null>(null)
+  const scheduleSaveAfterInsert = useCallback((filename?: string) => {
+    // 新笔记还没有标题时，用文件名兜底：否则落库后是一篇《》，
+    // 用户和 Agent 都很难认出它是哪份文件
+    if (filename) {
+      const fallback = filename.replace(/\.[^.]+$/, '').trim()
+      if (fallback) setTitle(prev => (prev.trim() ? prev : fallback))
+    }
+    if (insertSaveTimerRef.current !== null) {
+      window.clearTimeout(insertSaveTimerRef.current)
+    }
+    insertSaveTimerRef.current = window.setTimeout(() => {
+      insertSaveTimerRef.current = null
+      handleSaveRef.current()
+    }, 800)
+  }, [])
+
+  useEffect(() => () => {
+    if (insertSaveTimerRef.current !== null) {
+      window.clearTimeout(insertSaveTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (showTemplatePicker) {
@@ -819,6 +922,7 @@ export default function NoteEditor() {
               value={content}
               onChange={setContent}
               placeholder="开始写作..."
+              onParsedTextInserted={scheduleSaveAfterInsert}
             />
           </div>
         </div>
