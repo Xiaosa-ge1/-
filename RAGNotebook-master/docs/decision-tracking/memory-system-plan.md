@@ -396,7 +396,14 @@ if "custom_system_prompt" not in kwargs:          # 调用方显式传了就不�
 
 ## 11. 与另两层能力的关系
 
-本方案只做 Memory。`Skill` 与 `MCP` 是另外两个独立议题，但依赖关系是明确的：
+本方案只做 Memory。`Skill` 与 `MCP` 是另外两个独立议题：
+
+- **Skill**：🟢 **已立项并实施**（2026-11-15）——[`skill-system-plan.md`](./skill-system-plan.md)。
+  它把「做事的口径」从常驻提示词挪到 `app/skills/*.md`，按触发词直注或
+  `load_skill_tool` 取；**不含新取数能力**，与记忆正交。
+- **MCP**：仍未立项。
+
+三层之间的依赖关系是明确的：
 
 - **Memory → Skill**：Skill 的默认选择要靠记忆（「他每周五写周报」），没有记忆就只能每次点名
 - **Skill / Memory → MCP**：MCP 提供外部事实，属于 L0，不进记忆；但它产出的**结论**（某个接口在 v3 被废弃）可以进 L2，且必须带 `system_version`

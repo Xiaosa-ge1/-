@@ -21,6 +21,7 @@ from app.agent.agent_tools import (
     get_related_notes_tool,
     get_today_reviews_tool,
     list_plans_tool,
+    load_skill_tool,
     mark_reviewed_tool,
     merge_notes_tool,
     recall_tool,
@@ -37,6 +38,7 @@ from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
 from app.services.memory_service import memory_service
+from app.services.skill_service import skill_service
 from app.utils.factory import build_openai_compat_chat_model
 from app.utils.prompt_loader import load_prompt
 
@@ -147,6 +149,8 @@ class AgentFactory:
             remember_tool,
             recall_tool,
             forget_tool,
+            # 技能：把「做事的口径」按需取进来（提示词里只有清单，正文在这里加载）
+            load_skill_tool,
         ]
 
     def _get_default_middleware(self) -> list:
@@ -516,6 +520,19 @@ async def get_agent_stream_response(
         except Exception as e:
             # 记忆坏了不能拖垮对话：降级为无记忆
             logger.error(f"【Agent流式响应】记忆注入失败，已忽略: {e}")
+        # 技能：清单常驻（固定文本，对提示词缓存友好），命中触发词时正文直注
+        # （直注省掉一次模型往返；没命中也不漏 —— 模型可以自己调 load_skill_tool）
+        try:
+            catalog = skill_service.build_catalog()
+            if catalog:
+                parts.append(catalog)
+            injection = skill_service.build_injection(query)
+            if injection:
+                parts.append(injection)
+                logger.info("【Agent流式响应】命中技能触发词，技能正文已随本轮注入")
+        except Exception as e:
+            # 技能是增强，坏了退回「没有技能」的原始行为
+            logger.error(f"【Agent流式响应】技能注入失败，已忽略: {e}")
         if voice:
             parts.append(VOICE_STYLE_SUFFIX)
         if len(parts) > 1:

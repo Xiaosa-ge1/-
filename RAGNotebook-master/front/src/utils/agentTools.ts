@@ -70,6 +70,11 @@ const TOOL_LABELS: Record<string, { label: string; hint: string }> = {
     label: '忘记记忆',
     hint: '删掉一条不再成立的结论',
   },
+  // 技能：不是取数，是把「这件事按什么口径做」的说明书取进来
+  load_skill_tool: {
+    label: '加载技能',
+    hint: '取一份做事的口径',
+  },
 }
 
 /** 未知工具不丢弃 —— 后端加工具后前端不至于显示空白 */

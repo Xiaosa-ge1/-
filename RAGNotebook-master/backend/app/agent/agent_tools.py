@@ -1151,3 +1151,24 @@ async def forget_tool(memory_id: str) -> str:
             logger.error(f"删除记忆失败: {e}")
             return f"删除记忆时出错: {str(e)}"
     return "已删除。" if ok else f"没找到这条记忆（memory_id={memory_id}）。"
+
+
+@tool(description=(
+    "读取一个技能的完整操作说明。"
+    "技能是「做事的口径」（周报怎么写、会议纪要抽哪几类、笔记怎么重排），"
+    "不是新的取数能力 —— 步骤里要用的仍然是 find_notes_tool / search_knowledge_tool 等。"
+    "当用户的需求属于某个技能、而本轮提示词里没有注入它的正文时使用。"
+    "name 必须是提示词「可用技能」列表里的英文名（如 weekly-report），不要自己翻译成中文。"
+))
+async def load_skill_tool(name: str) -> str:
+    """按名字返回技能正文。"""
+    from app.services.skill_service import skill_service
+
+    skill = skill_service.get(name)
+    if skill is None:
+        available = ", ".join(s.name for s in skill_service.list_skills()) or "（无）"
+        return f"没有这个技能：{name}。可用技能：{available}"
+
+    # 用标签包起来：模型对「这是一段操作说明」和「这是用户说的话」区分得更清楚，
+    # 也方便日志里一眼看出本轮加载了什么。
+    return f"<skill name=\"{skill.name}\">\n{skill.body}\n</skill>"
