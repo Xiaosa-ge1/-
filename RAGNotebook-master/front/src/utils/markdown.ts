@@ -145,12 +145,15 @@ export function autolinkSegments(text: string): LinkSegment[] {
  * 把 Markdown 压成一行纯文本，用于列表摘要。
  *
  * 🔴 为什么需要（2026-11-15）：摘要此前是 `content.slice(0, 200)`，直接把原始
- * Markdown 怼给用户看。于是图片的视觉描述整段露出来：
+ * Markdown 怼给用户看。两批实证：
  *
- *   ![B站首页展示"侦探NK细胞"…等标题与播放量数据。](/media/note/img/xxx.png)
+ *   ① `![B站首页展示"侦探NK细胞"…等标题与播放量数据。](/media/note/img/xxx.png)`
+ *      —— 视觉描述连 UUID 路径一起露出来；
+ *   ② `**提到过但没做的还有 17 项**。… ## 一、功能缺口（…） *** **项** **现…`
+ *      —— 模型把 `**` `##` `***` 写散，用户看到的就是一串符号。
  *
- * 那段描述是**模型认图用的**，不是给人读的。它同时还带一串 UUID 路径，
- * 一眼就是「机器生成的东西」。这里连 alt 一起丢掉，只保留真正的正文。
+ * 所以这里不做「成对匹配」：`(\*\*)(.*?)\1` 遇到不配对的星号只会有多少漏多少，
+ * 改成**无条件清掉所有样式符号**，只留文字。摘要不是用来渲染的，符号一律没价值。
  */
 export function plainExcerpt(markdown: string, max = 200): string {
   if (!markdown) return ''
@@ -163,16 +166,25 @@ export function plainExcerpt(markdown: string, max = 200): string {
     // 链接只留文字
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
-    .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/~~(.*?)~~/g, '$1')
+    // 粘贴带进来的 HTML 标签（只认常见行内/块级标签，避免误伤「a < b」）
+    .replace(/<\/?(br|p|div|span|strong|em|b|i|u|s|code|pre|hr|blockquote)\b[^>]*>/gi, ' ')
 
   const lines = text.split('\n')
-    .filter((line) => !isDelimiterRow(line))
-    .map((line) => line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+|(-{3,}|\*{3,})\s*$)/, ''))
+    // 表格分隔行（|---|---|）和水平线（--- / *** / ___）都不是内容
+    .filter((line) => !isDelimiterRow(line) && !/^\s*([-*_]\s*){3,}$/.test(line))
+    // 行首标记：标题、引用、列表
+    .map((line) => line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, ''))
 
   text = lines.join(' ')
     // 表格竖线压成空格，否则会读成「| 渠道 | 销售额 |」
     .replace(/\|/g, ' ')
+    // 星号：加粗、斜体、水平线残留，无条件清掉
+    .replace(/\*+/g, '')
+    .replace(/~{2,}/g, '')
+    // `#` 只在「不成词」时删：C# / F# / issue#12 这些要留着
+    .replace(/(?<![A-Za-z0-9])#{1,6}(?![A-Za-z0-9])/g, ' ')
+    // 连续下划线是强调符或分隔线；单个下划线可能是 snake_case，留下
+    .replace(/_{2,}/g, ' ')
     // 折叠所有空白（含全角空格）
     .replace(/[\s\u3000]+/g, ' ')
     .trim()

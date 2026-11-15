@@ -12,7 +12,7 @@ import { noteTemplatesApi } from '../api/noteTemplates'
 import type { Note, NoteTemplate } from '../types/api'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import { safeBackTo } from '../utils/nav'
-import { normalizeMarkdownTables } from '../utils/markdown'
+import { normalizeMarkdownTables, plainExcerpt } from '../utils/markdown'
 
 const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   FileText, Users, GraduationCap, BookOpen, ListTodo, BookMarked,
@@ -697,7 +697,7 @@ export default function NoteEditor() {
                     <span className="text-xs text-[var(--color-text-tertiary)]">{CATEGORY_LABEL_MAP[tpl.category] || tpl.category}</span>
                   )}
                   {tpl.content && (
-                    <p className="text-xs text-[var(--color-text-tertiary)] mt-2 line-clamp-2 leading-relaxed">{tpl.content.slice(0, 80)}...</p>
+                    <p className="text-xs text-[var(--color-text-tertiary)] mt-2 line-clamp-2 leading-relaxed">{plainExcerpt(tpl.content, 80) || '（空模板）'}...</p>
                   )}
                 </button>
               )
@@ -833,7 +833,7 @@ export default function NoteEditor() {
                               )}
                             </div>
                             {tpl.content && (
-                              <p className="text-xs text-[var(--color-text-tertiary)] mt-1 truncate">{tpl.content.slice(0, 60)}</p>
+                              <p className="text-xs text-[var(--color-text-tertiary)] mt-1 truncate">{plainExcerpt(tpl.content, 60) || '（空模板）'}</p>
                             )}
                           </div>
                         </div>

@@ -6,6 +6,7 @@ import { notesApi } from '../api/notes'
 import type { Note } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import { plainExcerpt } from '../utils/markdown'
 
 const PAGE_SIZE = 20
 /** 与后端 TRASH_RETENTION_DAYS 保持一致：只影响「还剩几天」的展示文案 */
@@ -172,7 +173,7 @@ export default function NoteTrash() {
                     )}
                   </h3>
                   <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 mt-1">
-                    {note.content?.slice(0, 160) || '（无正文）'}
+                    {plainExcerpt(note.content || '', 160) || '（无正文）'}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
