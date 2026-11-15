@@ -28,13 +28,6 @@ const VOLATILITY_LABEL: Record<string, string> = {
   low: '稳定',
 }
 
-function formatDate(value?: string | null): string {
-  if (!value) return ''
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 export default function MemoryPanel() {
   const [items, setItems] = useState<MemoryItem[] | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -130,13 +123,13 @@ export default function MemoryPanel() {
       if (deep) {
         const d = report.deep
         if (!d || d.skipped === 'disabled') {
-          toast.error('语义核验未开启：在 .env 里设 MEMORY_DEEP_AUDIT=1')
+          toast.error('这个功能还没开')
           await load()
           return
         }
-        parts.push(`深查 ${d.checked} 条，判定矛盾 ${d.contradicted} 条`)
+        parts.push(`核对 ${d.checked} 条，有矛盾 ${d.contradicted} 条`)
       }
-      toast.success(parts.join('，') + '（报告不保存）')
+      toast.success(parts.join('，'))
       await load()
     } catch {
       toast.error('审计失败')
@@ -160,7 +153,7 @@ export default function MemoryPanel() {
           <input
             value={editing.purpose}
             onChange={(e) => setEditing({ ...editing, purpose: e.target.value })}
-            placeholder="用途：这条用来避免什么"
+            placeholder="用途"
             className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-primary)] px-2 py-1.5 text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
           />
           <textarea
@@ -179,7 +172,7 @@ export default function MemoryPanel() {
               <option value="high">易变</option>
               <option value="medium">会过时</option>
               <option value="low" disabled={isExternal}>
-                稳定{isExternal ? '（外部内容不可选）' : ''}
+                稳定
               </option>
             </select>
             <div className="flex gap-2">
@@ -223,7 +216,7 @@ export default function MemoryPanel() {
               <button
                 onClick={() => void handlePromote(item)}
                 disabled={busyId === item.id}
-                title="设为常驻：之后每次对话都会带上这条"
+                title="设为常驻（每次对话都带上）"
                 className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-accent)] disabled:opacity-50"
               >
                 {busyId === item.id ? <Loader2 size={14} className="animate-spin" /> : <ArrowUpCircle size={14} />}
@@ -236,7 +229,7 @@ export default function MemoryPanel() {
                 content: item.content,
                 volatility: item.volatility,
               })}
-              title="修订这条（改完会当作已确认）"
+              title="修订"
               className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-accent)]"
             >
               <Pencil size={14} />
@@ -264,16 +257,10 @@ export default function MemoryPanel() {
             {VOLATILITY_LABEL[item.volatility] ?? item.volatility}
           </span>
           <span className="text-[10px] text-[var(--color-text-tertiary)]">用到 {item.read_count} 次</span>
-          {item.last_used_at && (
-            <span className="text-[10px] text-[var(--color-text-tertiary)]">最近 {formatDate(item.last_used_at)}</span>
-          )}
           {isStale && (
             <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] text-red-500">
               待复核
             </span>
-          )}
-          {isExternal && (
-            <span className="text-[10px] text-[var(--color-text-tertiary)]">外部内容不会进入常驻层</span>
           )}
         </div>
       </div>
@@ -288,15 +275,12 @@ export default function MemoryPanel() {
             <Brain size={16} className="text-[var(--color-text-secondary)]" />
             <p className="text-sm font-medium text-[var(--color-text)]">Agent 记忆</p>
           </div>
-          <p className="text-xs text-[var(--color-text-tertiary)] mt-1 leading-relaxed">
-            只记<strong className="font-medium">排查结论和踩过的坑</strong>，不记你的笔记。
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             onClick={() => void handleAudit(false)}
             disabled={auditing}
-            title="核验一遍：过期的、出处没了的、配置变了的会被标记"
+            title="检查过期、失效的条目"
             className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50"
           >
             {auditing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
@@ -305,7 +289,7 @@ export default function MemoryPanel() {
           <button
             onClick={() => void handleAudit(true)}
             disabled={auditing}
-            title="让模型拿证据回头核对结论（默认关闭，每条约一次调用）"
+            title="逐条核对结论是否仍然成立"
             className="rounded-md border border-[var(--color-border)] px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50"
           >
             深查
@@ -322,20 +306,20 @@ export default function MemoryPanel() {
       ) : (
         <>
           <p className="text-xs text-[var(--color-text-tertiary)]">
-            共 {items.length} 条：常驻 {resident.length} 条（每次对话都带上）· 经验库 {learned.length} 条（按需召回）
+            共 {items.length} 条 · 常驻 {resident.length}
             {staleCount > 0 && ` · 待复核 ${staleCount} 条`}
           </p>
 
           {resident.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs text-[var(--color-text-secondary)]">常驻层</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">每次都带</p>
               {resident.map(renderItem)}
             </div>
           )}
 
           {learned.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs text-[var(--color-text-secondary)]">经验库</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">需要时查</p>
               {learned.map(renderItem)}
             </div>
           )}

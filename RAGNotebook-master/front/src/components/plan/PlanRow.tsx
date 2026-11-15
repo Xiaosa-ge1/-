@@ -250,9 +250,9 @@ export default function PlanRow({
           </div>
 
           <p className="w-full text-[10px] text-[var(--color-text-placeholder)] leading-relaxed">
-            结束时刻由「开始 + 时长」推算，改时长它就跟着变。
+            结束时刻按开始时间加时长算。
             <span className="text-[var(--color-text-secondary)]">休息</span>
-            是这条做完后留的缓冲，拖动排程时会计入下一条的起点。
+            做完后留的空档，排下一条时会算进去。
           </p>
         </div>
       )}

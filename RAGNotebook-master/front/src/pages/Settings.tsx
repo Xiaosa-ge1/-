@@ -149,12 +149,9 @@ function ReviewRulesCard() {
             <input
               value={keywordText}
               onChange={(e) => { setKeywordText(e.target.value); setPreview(null) }}
-              placeholder="标题或标签里含这些词也算，例：RAG、架构、索引"
+              placeholder="标题或标签含这些词，逗号分隔。例：RAG、架构"
               className="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
             />
-            <p className="text-[11px] text-[var(--color-text-placeholder)]">
-              逗号或顿号分隔。
-            </p>
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
@@ -167,7 +164,6 @@ function ReviewRulesCard() {
               onChange={(e) => patch({ default_question_count: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })}
               className="w-16 px-2 py-1 text-xs rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] outline-none"
             />
-            <span className="text-[11px] text-[var(--color-text-placeholder)]">单篇笔记可在编辑器里单独覆盖</span>
           </div>
 
           <button
@@ -182,7 +178,7 @@ function ReviewRulesCard() {
 
       <div className="border-t border-[var(--color-divider)] pt-4 space-y-2">
         <p className="text-xs font-medium text-[var(--color-text-secondary)]">按当前规则补齐已有笔记</p>
-        <p className="text-[11px] text-[var(--color-text-placeholder)]">
+        <p className="text-xs text-[var(--color-text-placeholder)]">
           只开不关；过期的分散到未来 7 天。
         </p>
         <div className="flex gap-2 pt-1">

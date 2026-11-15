@@ -1025,7 +1025,7 @@ export default function NoteEditor() {
                 </label>
               )}
               <span className="text-[10px] text-[var(--color-text-placeholder)]">
-                新建时按设置页的分类规则判定，这里可以逐篇改，点保存生效
+                默认按设置页的分类规则判定，这里可以逐篇改。
               </span>
             </div>
           </div>

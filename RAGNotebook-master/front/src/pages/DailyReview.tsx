@@ -246,7 +246,7 @@ export default function DailyReview() {
               </p>
             )}
             <p className="text-[11px] text-[var(--color-text-placeholder)]">
-              这些数字只在本次会话保留，刷新页面后会清空。
+              刷新后清零。
             </p>
           </div>
 
