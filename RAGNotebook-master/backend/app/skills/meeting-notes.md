@@ -1,5 +1,6 @@
 ---
 name: meeting-notes
+title: 会议纪要
 description: 从会议的流水账里抽出决议、待办和未决问题
 triggers: 会议纪要, 开会记录, 会议记录, 会上说, 会议总结, 碰头会
 ---

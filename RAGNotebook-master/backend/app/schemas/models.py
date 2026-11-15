@@ -12,6 +12,9 @@ class QueryRequest(BaseModel):
     # 🔴 语音模式（2026-11-09）：回答会被朗读，所以要更短、更口语。
     # 默认 False ⇒ 页面打字、评测、其他调用方行为完全不变。
     voice: bool = False
+    # 用户在对话框里手动选中的技能（如 weekly-report）。选中后强制注入该技能正文，
+    # 不再看触发词 —— 用户明说要用，就别让字面匹配改主意。默认 None ⇒ 行为不变。
+    skill: str | None = None
 
 
 class RAGRequest(BaseModel):

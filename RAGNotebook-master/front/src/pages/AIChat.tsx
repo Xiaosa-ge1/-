@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -15,6 +15,8 @@ import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
 import { rehypeCitations } from '../utils/rehypeCitations'
+import SkillPicker from '../components/chat/SkillPicker'
+import type { SkillItem } from '../api/skills'
 import {
   cancelVoiceTurn,
   endVoiceSession,
@@ -269,6 +271,10 @@ export default function AIChat() {
   const theme = useThemeStore((s) => s.theme)
   const { start, loading } = useSSE()
   const [input, setInput] = useState('')
+  // 本轮手动选中的技能。只对这一条消息生效，发出去就清掉 ——
+  // 它表达的是「这次按周报的口径写」，不是「以后都按周报写」，后者是设置页的开关。
+  const [activeSkill, setActiveSkill] = useState<SkillItem | null>(null)
+  const [skillOpen, setSkillOpen] = useState(false)
   // ── 语音输入 ──
   // recording：正在录；asrBusy：录音已停、正在上传转写。
   // 转写结果只**填进输入框**，不自动发送 —— ASR 的专有名词错字很常见，
@@ -517,6 +523,8 @@ export default function AIChat() {
     const userMsg: Message = { role: 'user', content: query }
     setMessages((prev) => [...prev, userMsg])
     setInput('')
+    // 选中的技能只对这一条生效；留着会让下一条也带上，而用户很可能没注意
+    setActiveSkill(null)
     setCurrentThinking('')
     setCurrentSteps([])
     setToolTrace([])
@@ -529,7 +537,7 @@ export default function AIChat() {
 
     await start(
       '/chat/agent/query/stream',
-      { query, session_id: sessionId },
+      { query, session_id: sessionId, skill: activeSkill?.name },
       {
         onThinking: (stage, content) => {
           if (!steps.includes(stage)) steps.push(stage)
@@ -617,7 +625,7 @@ export default function AIChat() {
     // 这里统一收尾，避免「正在理解你的问题…」永久挂住。
     setCurrentThinking('')
     setTraceDone(true)
-  }, [loading, sessionId, start, navigate, flushContent])
+  }, [loading, sessionId, start, navigate, flushContent, activeSkill])
 
   // 把某条助手回答沉淀成笔记；失败静默，不能因为存不了就打断对话
   // 🔴 按钮要等 await 回来才变成「已保存」，这期间还能连点 —— 不挡住会存出好几份
@@ -880,40 +888,84 @@ export default function AIChat() {
           {asrTip && (
             <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{asrTip}</p>
           )}
-          <div className="flex gap-3 items-end">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={recording ? '正在录音…说完再按一次' : t('chat.input')}
-              rows={1}
-              className="flex-1 px-4 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
-            />
-            <button
-              onClick={toggleRecord}
-              disabled={asrBusy || loading}
-              title="语音输入（Ctrl + Space）"
-              className={`flex items-center justify-center w-10 h-10 rounded-lg border transition-colors shrink-0 disabled:opacity-40 ${
-                recording
-                  ? 'bg-[var(--color-danger,#ef4444)] text-white border-transparent animate-pulse'
-                  : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
-              }`}
-            >
-              {asrBusy ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : recording ? (
-                <Square size={14} />
-              ) : (
-                <Mic size={16} />
+          <div className="relative">
+            {skillOpen && (
+              <SkillPicker
+                onPick={(skill) => { setActiveSkill(skill); setSkillOpen(false) }}
+                onManage={() => { setSkillOpen(false); navigate('/settings') }}
+                onClose={() => setSkillOpen(false)}
+              />
+            )}
+
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] focus-within:ring-2 focus-within:ring-[var(--color-accent)]">
+              {activeSkill && (
+                <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]">
+                    <BookMarked size={11} className="text-[var(--color-text-secondary)]" />
+                    {activeSkill.title}
+                    <button
+                      onClick={() => setActiveSkill(null)}
+                      title="这条不用技能"
+                      className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--color-text-tertiary)] hover:bg-[var(--color-border)]"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                </div>
               )}
-            </button>
-            <button
-              onClick={() => handleSend(input)}
-              disabled={!input.trim() || loading}
-              className="flex items-center justify-center w-10 h-10 rounded-lg bg-[var(--color-accent)] text-white hover:bg-blue-700 disabled:opacity-40 transition-colors shrink-0"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-            </button>
+
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={recording ? '正在录音…说完再按一次' : t('chat.input')}
+                rows={1}
+                className="w-full resize-none bg-transparent px-4 pb-1 pt-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none"
+              />
+
+              <div className="flex items-center justify-between px-2 pb-2">
+                <button
+                  onClick={() => setSkillOpen((v) => !v)}
+                  data-skill-toggle
+                  title="选择技能（周报、会议纪要、笔记整理）"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                    skillOpen
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                      : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+                  }`}
+                >
+                  <Plus size={14} />
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={toggleRecord}
+                    disabled={asrBusy || loading}
+                    title="语音输入（Ctrl + Space）"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-40 ${
+                      recording
+                        ? 'animate-pulse border-transparent bg-[var(--color-danger,#ef4444)] text-white'
+                        : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+                    }`}
+                  >
+                    {asrBusy ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : recording ? (
+                      <Square size={13} />
+                    ) : (
+                      <Mic size={15} />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => handleSend(input)}
+                    disabled={!input.trim() || loading}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
+                  >
+                    {loading ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

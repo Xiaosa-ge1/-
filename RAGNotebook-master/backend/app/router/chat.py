@@ -30,7 +30,9 @@ async def query_stream(
     session_id = request.session_id or str(uuid.uuid4())
 
     return StreamingResponse(
-        get_agent_stream_response(request.query, session_id, user_id, voice=request.voice),
+        get_agent_stream_response(
+            request.query, session_id, user_id, voice=request.voice, skill=request.skill
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

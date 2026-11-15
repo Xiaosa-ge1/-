@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,9 +39,15 @@ _VALID_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 @dataclass(frozen=True)
 class Skill:
-    """一个技能的元信息与正文。"""
+    """一个技能的元信息与正文。
+
+    `title` 是给人看的中文短名（「周报」），只出现在界面上；
+    `name` 是给模型和工具用的英文键（`weekly-report`），别混用 ——
+    清单里必须显示 name，否则模型调 `load_skill_tool` 时没有可写的参数。
+    """
 
     name: str
+    title: str
     description: str
     triggers: tuple[str, ...]
     body: str
@@ -52,8 +59,33 @@ class Skill:
         return f"- **{self.name}**：{self.description}"
 
 
-def _parse_triggers(raw: str) -> tuple[str, ...]:
-    """触发词支持中英文逗号、顿号、竖线分隔。"""
+@dataclass(frozen=True)
+class SkillOverride:
+    """用户对某个内置技能的个性化改造（整份快照，不是差异）。
+
+    `enabled=False` 只表示「不自动出现」（不进清单、不参与触发词匹配），
+    用户仍然可以在对话框里手动选它 —— 所以它不是删除。
+    """
+
+    description: str
+    triggers: tuple[str, ...]
+    body: str
+    enabled: bool = True
+    #: 保存这份覆盖时，内置正文的指纹。用来判断模板是否已经更新过（只用于展示）
+    template_hash: str = ""
+
+
+def template_hash(body: str) -> str:
+    """内置正文的指纹，用来判断用户改的那份是否落后于模板。"""
+    return hashlib.sha1(body.strip().encode("utf-8")).hexdigest()[:12]
+
+
+def parse_triggers(raw: str) -> tuple[str, ...]:
+    """触发词支持中英文逗号、顿号、竖线分隔。
+
+    公开给覆盖层复用 —— 用户改的触发词和 md 里的必须按同一套规则切，
+    否则「周报、汇报」在一边是两个词、在另一边是一个词。
+    """
     parts = re.split(r"[,，、|]", raw or "")
     return tuple(p.strip() for p in parts if p.strip())
 
@@ -85,8 +117,10 @@ def parse_skill(text: str, source: str = "") -> Skill | None:
 
     return Skill(
         name=name,
+        # 没写 title 就退回英文名：界面会难看一点，但不会崩，也不影响模型
+        title=meta.get("title", "").strip() or name,
         description=meta.get("description", "").strip(),
-        triggers=_parse_triggers(meta.get("triggers", "")),
+        triggers=parse_triggers(meta.get("triggers", "")),
         body=body,
     )
 
@@ -130,21 +164,68 @@ class SkillService:
             logger.info(f"【技能】已加载 {len(skills)} 个: {[s.name for s in skills]}")
         return self._cache[1]
 
-    def get(self, name: str) -> Skill | None:
-        """按名字取技能。名字来自模型，先做格式校验再查表。"""
+    def effective(
+        self,
+        overrides: dict[str, SkillOverride] | None = None,
+        include_disabled: bool = False,
+    ) -> tuple[Skill, ...]:
+        """内置技能叠加用户覆盖后的**生效列表**（默认不含被关掉的）。
+
+        覆盖是「整份快照」而不是差异：用户在编辑器里看到的就是最终正文，
+        存回来也是完整一份，所以这里直接替换，不需要逐字段合并。
+
+        覆盖找不到对应内置技能时**忽略** —— 否则一个被删掉的内置技能
+        会被历史数据复活，而它的正文已经没人维护了。
+        """
+        base = self.list_skills()
+        if not overrides:
+            return base
+
+        merged: list[Skill] = []
+        for skill in base:
+            ov = overrides.get(skill.name)
+            if ov is None:
+                merged.append(skill)
+                continue
+            if not ov.enabled and not include_disabled:
+                continue
+            merged.append(Skill(
+                name=skill.name,
+                # 标题不随覆盖变化：改名字会让「咦，我改的那条怎么没了」变成常态
+                title=skill.title,
+                # 描述只用于展示，留空就沿用内置的；但触发词不兜底 ——
+                # 用户把触发词删光是一个明确意图，不该被悄悄补回去
+                description=ov.description or skill.description,
+                triggers=ov.triggers,
+                body=ov.body,
+            ))
+        return tuple(merged)
+
+    def get(
+        self,
+        name: str,
+        overrides: dict[str, SkillOverride] | None = None,
+        respect_enabled: bool = True,
+    ) -> Skill | None:
+        """按名字取技能。名字来自模型，先做格式校验再查表。
+
+        `respect_enabled=False` 给「用户从对话框手动选中」用：
+        关掉的技能不进清单，但用户点了就必须生效。
+        """
         key = (name or "").strip()
         if not _VALID_NAME_RE.match(key):
             return None
-        for skill in self.list_skills():
+
+        for skill in self.effective(overrides, include_disabled=not respect_enabled):
             if skill.name == key:
                 return skill
         return None
 
     # ── 注入 ──────────────────────────────────────────────────────────
 
-    def build_catalog(self) -> str:
+    def build_catalog(self, overrides: dict[str, SkillOverride] | None = None) -> str:
         """常驻提示词的技能清单。没有技能时返回空串（保持提示词与原来一致）。"""
-        skills = self.list_skills()
+        skills = self.effective(overrides)
         if not skills:
             return ""
 
@@ -166,24 +247,50 @@ class SkillService:
         ])
         return "\n".join(lines)
 
-    def match(self, query: str) -> Skill | None:
+    def match(
+        self,
+        query: str,
+        overrides: dict[str, SkillOverride] | None = None,
+    ) -> Skill | None:
         """按触发词匹配技能，取**最长**的那个词。
 
         长词优先的理由：「会议纪要」和「纪要」都配了触发词时，前者更具体；
         短词先命中会把一个明确的请求判成泛化场景。
+
+        只看生效列表 —— 用户关掉的技能不该再被触发词唤起。
         """
         text = query or ""
         best: Skill | None = None
         best_len = 0
-        for skill in self.list_skills():
+        for skill in self.effective(overrides):
             for trigger in skill.triggers:
                 if trigger and trigger in text and len(trigger) > best_len:
                     best, best_len = skill, len(trigger)
         return best
 
-    def build_injection(self, query: str) -> str:
+    def build_injection(
+        self,
+        query: str,
+        overrides: dict[str, SkillOverride] | None = None,
+    ) -> str:
         """命中触发词时返回要追加到提示词的块；没命中返回空串。"""
-        skill = self.match(query)
+        skill = self.match(query, overrides)
+        if skill is None:
+            return ""
+        return f"\n\n<skill name=\"{skill.name}\">\n{skill.body}\n</skill>\n"
+
+    def build_forced(
+        self,
+        name: str,
+        overrides: dict[str, SkillOverride] | None = None,
+    ) -> str:
+        """用户在对话框里手动选中技能时，直接注入它的正文。
+
+        和触发词注入的区别只有两点：不看触发词、**不看开关**。
+        用户点了就说明这一轮要用它，开关管的是「默认要不要自动用」。
+        名字不存在时返回空串 —— 前端选中后被后台删掉也不该报错。
+        """
+        skill = self.get(name, overrides, respect_enabled=False)
         if skill is None:
             return ""
         return f"\n\n<skill name=\"{skill.name}\">\n{skill.body}\n</skill>\n"

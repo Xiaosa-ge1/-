@@ -284,6 +284,7 @@ async def init_db():
         user_memory,
         user_model,
         user_model_config,
+        user_skill,
     )
 
     async with async_engine.begin() as conn:

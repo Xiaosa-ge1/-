@@ -23,6 +23,7 @@ from app.router.note_media_router import note_media_router
 from app.router.note_router import note_router
 from app.router.note_template_router import note_template_router
 from app.router.review_router import review_router
+from app.router.skill_router import skill_router
 from app.router.user import file_router, user_router
 from app.services.database_session_manager import init_database_session_manager
 
@@ -64,6 +65,7 @@ app.include_router(note_template_router)
 app.include_router(review_router)
 app.include_router(memory_router)
 app.include_router(model_config_router)
+app.include_router(skill_router)
 
 
 

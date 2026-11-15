@@ -1161,12 +1161,23 @@ async def forget_tool(memory_id: str) -> str:
     "name 必须是提示词「可用技能」列表里的英文名（如 weekly-report），不要自己翻译成中文。"
 ))
 async def load_skill_tool(name: str) -> str:
-    """按名字返回技能正文。"""
+    """按名字返回技能正文（优先用当前用户改过的版本）。"""
+    from app.services import skill_override_service
     from app.services.skill_service import skill_service
 
-    skill = skill_service.get(name)
+    user_id = get_current_user_id_from_context() or ""
+    overrides = {}
+    if user_id:
+        try:
+            async with AsyncSessionLocal() as db:
+                overrides = await skill_override_service.as_map(db, user_id)
+        except Exception as e:
+            # 覆盖层读不到就退回内置：技能本身还能用，不该因为查库失败整轮失败
+            logger.error(f"【技能】读取用户覆盖失败，已退回内置版本: {e}")
+
+    skill = skill_service.get(name, overrides)
     if skill is None:
-        available = ", ".join(s.name for s in skill_service.list_skills()) or "（无）"
+        available = ", ".join(s.name for s in skill_service.effective(overrides)) or "（无）"
         return f"没有这个技能：{name}。可用技能：{available}"
 
     # 用标签包起来：模型对「这是一段操作说明」和「这是用户说的话」区分得更清楚，

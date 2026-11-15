@@ -1,5 +1,6 @@
 ---
 name: note-cleanup
+title: 笔记整理
 description: 把一篇杂乱的笔记重排成结构清晰、原意不变的版本
 triggers: 整理笔记, 梳理一下, 重排, 结构整理, 帮我归类, 太乱, 很乱
 ---

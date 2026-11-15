@@ -1,5 +1,6 @@
 ---
 name: weekly-report
+title: 周报
 description: 把一周的笔记整理成一份可交付的周报
 triggers: 周报, 本周总结, 这周做了, 工作汇报, 周汇报
 ---

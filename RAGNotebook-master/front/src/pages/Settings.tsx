@@ -8,6 +8,7 @@ import { reviewApi } from '../api/review'
 import { notesApi } from '../api/notes'
 import MemoryPanel from '../components/settings/MemoryPanel'
 import ModelPanel from '../components/settings/ModelPanel'
+import SkillPanel from '../components/settings/SkillPanel'
 import type { ReviewRecomputeResult, ReviewSettings } from '../types/api'
 import i18n from '../i18n'
 
@@ -308,6 +309,7 @@ export default function Settings() {
         </div>
 
         <ModelPanel />
+        <SkillPanel />
         <ReviewRulesCard />
         <MemoryPanel />
       </div>

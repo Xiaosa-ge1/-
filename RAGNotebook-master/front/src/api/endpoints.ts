@@ -122,4 +122,11 @@ export const endpoints = {
   noteTemplateUpdate: (id: string) => `/note-template/${id}`,
   noteTemplateDelete: (id: string) => `/note-template/${id}`,
   noteTemplateReorder: '/note-template/reorder',
+
+  // Skills —— 技能是「做事的口径」，不是新工具；只改造内置的，不新建
+  skillList: '/skill/list',
+  skillDetail: (name: string) => `/skill/${name}`,
+  skillSave: (name: string) => `/skill/${name}`,
+  skillToggle: (name: string) => `/skill/${name}/enabled`,
+  skillReset: (name: string) => `/skill/${name}`,
 } as const

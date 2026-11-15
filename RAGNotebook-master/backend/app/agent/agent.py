@@ -37,6 +37,7 @@ from app.core.logger_handler import logger
 from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
+from app.services import skill_override_service
 from app.services.memory_service import memory_service
 from app.services.model_config_service import model_config_service
 from app.services.skill_service import skill_service
@@ -529,6 +530,7 @@ async def get_agent_stream_response(
         user_id: str,
         custom_tools: list[BaseTool] | None = None,
         voice: bool = False,
+        skill: str | None = None,
         **kwargs
 ) -> AsyncGenerator[str, None]:
     """
@@ -560,16 +562,26 @@ async def get_agent_stream_response(
         except Exception as e:
             # 记忆坏了不能拖垮对话：降级为无记忆
             logger.error(f"【Agent流式响应】记忆注入失败，已忽略: {e}")
-        # 技能：清单常驻（固定文本，对提示词缓存友好），命中触发词时正文直注
-        # （直注省掉一次模型往返；没命中也不漏 —— 模型可以自己调 load_skill_tool）
+        # 技能：清单常驻（固定文本，对提示词缓存友好）。
+        # 用户在对话框里手动选中的技能**优先于触发词** —— 他明说要用，就别让字面匹配改主意。
+        # 覆盖层按用户读：同一个人改过的正文，不能出现在别人的对话里。
         try:
-            catalog = skill_service.build_catalog()
+            async with AsyncSessionLocal() as db:
+                overrides = await skill_override_service.as_map(db, user_id)
+            catalog = skill_service.build_catalog(overrides)
             if catalog:
                 parts.append(catalog)
-            injection = skill_service.build_injection(query)
+
+            injection = skill_service.build_forced(skill, overrides) if skill else ""
+            if injection:
+                logger.info(f"【Agent流式响应】用户手动选中技能 {skill}，正文已注入")
+            else:
+                # 没选、或选的技能已经不存在 → 退回触发词匹配，不让本轮变成「什么也没注」
+                injection = skill_service.build_injection(query, overrides)
+                if injection:
+                    logger.info("【Agent流式响应】命中技能触发词，技能正文已随本轮注入")
             if injection:
                 parts.append(injection)
-                logger.info("【Agent流式响应】命中技能触发词，技能正文已随本轮注入")
         except Exception as e:
             # 技能是增强，坏了退回「没有技能」的原始行为
             logger.error(f"【Agent流式响应】技能注入失败，已忽略: {e}")
