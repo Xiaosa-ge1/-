@@ -379,7 +379,7 @@ export default function NoteEditor() {
         localStorage.removeItem(DRAFT_KEY)
         navigate(`/notes/${newId}`, { replace: true })
       } else {
-        const res = await notesApi.update(targetId, {
+        await notesApi.update(targetId, {
           title, content, category, tags,
           review_enabled: reviewEnabled,
           // 留空 = 跟随全局默认，后端靠 model_fields_set 识别这是「清空」而不是「不修改」
@@ -389,12 +389,10 @@ export default function NoteEditor() {
         // 手动存过了：把基线推平，否则自动保存会在 2.5 秒后再存一次同样的内容
         savedSnapshotRef.current = contentSnapshot()
         setAutoSaveState('saved')
-        // 向量化在后台跑（2000 字约 30~75 秒），这期间语义检索搜不到这篇。
-        // 说清楚「已保存 + 还要等一会」，比只说「保存成功」再答「资料里没有」强得多。
-        const updated = res.data as Note
-        toast.success(updated.indexing
-          ? '已保存，正在建立索引，稍等半分钟才能被检索到'
-          : '保存成功')
+        // 不显示「正在建立索引」（2026-11-15）：索引是内部概念，而且这句话
+        // 已经不成立 —— 语义检索为空时会走字面兜底（agent_tools._literal_note_fallback），
+        // 「等半分钟才能被搜到」只会让用户不敢用。
+        toast.success('已保存')
       }
     } catch (err) {
       const detail = err as { code?: string; response?: unknown } | undefined

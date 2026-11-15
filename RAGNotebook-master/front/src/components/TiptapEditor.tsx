@@ -20,6 +20,7 @@ import { gfm } from 'turndown-plugin-gfm'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
+import { canCopyImage, copyImageToClipboard } from '../utils/clipboard'
 import { uploadApi } from '../api/upload'
 import { normalizeMarkdownTables, looksLikeMarkdownTable, autolinkSegments } from '../utils/markdown'
 import { toast } from 'sonner'
@@ -421,6 +422,55 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   const onChangeRef = useRef(onChange)
   const updatingRef = useRef(false)
   const [preview, setPreview] = useState(false)
+  /** 图片右键菜单：位置 + 当前图片（2026-11-15） */
+  const [imageMenu, setImageMenu] = useState<{ x: number; y: number; src: string; alt: string } | null>(null)
+
+  /**
+   * 复制图片到剪贴板。三档结果各自有明确去处，不给「点了没反应」。
+   * 抽成函数是因为右键菜单和 Ctrl+C 走同一条逻辑。
+   */
+  const copyImageAt = async (src: string, alt: string) => {
+    const result = await copyImageToClipboard(src, alt)
+    if (result === 'copied') {
+      toast.success('图片已复制')
+    } else if (result === 'unsupported') {
+      // http 非 localhost、或老旧浏览器：没有剪贴板 API，退化成打开原图让用户自己存
+      toast.error('这个浏览器不支持复制图片，已打开原图')
+      window.open(src, '_blank')
+    } else {
+      toast.error('复制失败，可在图片上右键选「打开原图」')
+    }
+  }
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement
+    if (target.tagName !== 'IMG') return
+    const src = target.getAttribute('src')
+    if (!src) return
+    e.preventDefault()
+    // 留出菜单自身宽高，避免贴着窗口边缘被裁掉
+    setImageMenu({
+      x: Math.min(e.clientX, window.innerWidth - 170),
+      y: Math.min(e.clientY, window.innerHeight - 96),
+      src,
+      alt: target.getAttribute('alt') || '',
+    })
+  }
+
+  // 点别处 / 滚动 / Esc 关掉菜单
+  useEffect(() => {
+    if (!imageMenu) return
+    const close = () => setImageMenu(null)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    document.addEventListener('mousedown', close)
+    window.addEventListener('scroll', close, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      window.removeEventListener('scroll', close, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [imageMenu])
 
   // 用 effect 同步而不是在渲染期直接赋值：渲染期写 ref 在并发渲染下可能读到上一版回调。
   // 这个 effect 声明在「外部 value 同步」之前，保证 setContent 触发的 onUpdate
@@ -716,6 +766,32 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     },
   }), [editor])
 
+  /**
+   * 选中图片按 Ctrl/Cmd+C（2026-11-15）。
+   *
+   * 🔴 不走 editorProps.handleCopy：Tiptap 2 的 EditorProps 类型里没有这一项
+   * （ProseMirror 有，但没透出来），直接挂原生 copy 更稳。
+   *
+   * 默认行为只会把 `<img src="http://localhost:...">` 这段 HTML 放进剪贴板，
+   * 粘到微信/Word 里拿不到图。
+   */
+  useEffect(() => {
+    if (!editor) return
+    const dom = editor.view.dom
+    const onCopy = (event: ClipboardEvent) => {
+      const selected = (editor.view.state.selection as unknown as {
+        node?: { type: { name: string }; attrs: Record<string, string> }
+      }).node
+      if (!selected || selected.type.name !== 'image') return
+      const src = selected.attrs.src
+      if (!src) return
+      event.preventDefault()
+      void copyImageAt(src, selected.attrs.alt || '')
+    }
+    dom.addEventListener('copy', onCopy)
+    return () => dom.removeEventListener('copy', onCopy)
+  }, [editor])
+
   // ── 写作助手状态 ──
   // ⚠️ 必须放在 `if (!editor) return null` **之前**：放在提前 return 之后，
   //    react-hooks/rules-of-hooks 会判为「条件调用」（Hook 数量会随分支变化）。
@@ -803,7 +879,11 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   }
 
   return (
-    <div ref={wrapperRef} className="tiptap-wrapper h-full relative flex flex-col">
+    <div
+      ref={wrapperRef}
+      className="tiptap-wrapper h-full relative flex flex-col"
+      onContextMenu={handleContextMenu}
+    >
       <EditorToolbar
         editor={editor}
         busy={busy}
@@ -876,6 +956,34 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       </div>
 
       {/* 流式进行中：选区已被清空，BubbleMenu 会跟着消失，所以单独给一个常驻小条 */}
+      {/* 图片右键菜单：浏览器默认菜单里没有「复制图片」这一项，
+          复制出来的也只是 HTML，粘到微信/Word 就没有图了 */}
+      {imageMenu && (
+        <div
+          className="fixed z-50 py-1 min-w-[150px] rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg"
+          style={{ left: imageMenu.x, top: imageMenu.y }}
+          // 阻止冒泡：否则 document 的 mousedown 会先把菜单关掉，点击落不到按钮上
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {canCopyImage() && (
+            <button
+              type="button"
+              onClick={() => { void copyImageAt(imageMenu.src, imageMenu.alt); setImageMenu(null) }}
+              className="block w-full text-left px-3 py-1.5 text-xs text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)]"
+            >
+              复制图片
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => { window.open(imageMenu.src, '_blank'); setImageMenu(null) }}
+            className="block w-full text-left px-3 py-1.5 text-xs text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)]"
+          >
+            打开原图
+          </button>
+        </div>
+      )}
+
       {assistBusy && (
         <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg px-3 py-2">
           <span className="text-xs text-[var(--color-text-secondary)]">
