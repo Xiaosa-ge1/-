@@ -29,6 +29,20 @@
   --color-warning: #956400;
   --color-warning-bg: #FBF3DB;
   --color-shadow: rgba(0, 0, 0, 0.04);
+  /* 代码块与语法高亮（2026-11-15）：以前写死深色，浅色主题里像一块黑板。
+     现在是同一套变量，编辑器与对话共用，只在这里分主题给值。 */
+  --code-bg: #F1F0EC;
+  --code-border: #E4E2DC;
+  --code-fg: #24292F;
+  --code-label: #9A968E;
+  --hljs-keyword: #CF222E;
+  --hljs-string: #0A3069;
+  --hljs-number: #0550AE;
+  --hljs-comment: #6E7781;
+  --hljs-title: #8250DF;
+  --hljs-attr: #0550AE;
+  --hljs-variable: #953800;
+  --hljs-meta: #6E7781;
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -64,6 +78,19 @@
   --color-warning: #D9A94A;
   --color-warning-bg: #33301C;
   --color-shadow: rgba(0, 0, 0, 0.2);
+  /* 代码块回到深色，但两边统一成一个底，不再有 #0d1117 / #2d2d3a 两种黑 */
+  --code-bg: #24242C;
+  --code-border: #34343E;
+  --code-fg: #E6E6E6;
+  --code-label: #7A7A8A;
+  --hljs-keyword: #FF7B72;
+  --hljs-string: #A5D6FF;
+  --hljs-number: #79C0FF;
+  --hljs-comment: #8B949E;
+  --hljs-title: #D2A8FF;
+  --hljs-attr: #79C0FF;
+  --hljs-variable: #FFA657;
+  --hljs-meta: #8B949E;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -290,9 +317,10 @@ body {
   margin: 1.5em 0;
 }
 
-/* Editor code block */
+/* Editor code block — 颜色跟主题走，见 :root / .dark 里的 --code-* */
 .tiptap-wrapper .ProseMirror pre {
-  background: #2d2d3a;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
   border-radius: 8px;
   padding: 1em 1.2em;
   margin: 1em 0;
@@ -301,7 +329,7 @@ body {
   font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
   font-size: 13px;
   line-height: 1.6;
-  color: #e1e4e8;
+  color: var(--code-fg);
 }
 .tiptap-wrapper .ProseMirror pre code {
   color: inherit;
@@ -316,37 +344,36 @@ body {
   right: 10px;
   font-size: 11px;
   font-weight: 500;
-  color: #7a7a8a;
+  color: var(--code-label);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   font-family: inherit;
 }
 
-/* Syntax highlighting — editor code blocks */
-.tiptap-wrapper .ProseMirror pre .hljs-keyword,
-.tiptap-wrapper .ProseMirror pre .hljs-selector-tag,
-.tiptap-wrapper .ProseMirror pre .hljs-type    { color: #ff7b72; }
-.tiptap-wrapper .ProseMirror pre .hljs-literal { color: #79c0ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-string,
-.tiptap-wrapper .ProseMirror pre .hljs-addition,
-.tiptap-wrapper .ProseMirror pre .hljs-regexp  { color: #a5d6ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-number  { color: #79c0ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-comment { color: #8b949e; font-style: italic; }
-.tiptap-wrapper .ProseMirror pre .hljs-built_in,
-.tiptap-wrapper .ProseMirror pre .hljs-title,
-.tiptap-wrapper .ProseMirror pre .hljs-title.class_ { color: #d2a8ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-attr   { color: #79c0ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-attribute { color: #ff7b72; }
-.tiptap-wrapper .ProseMirror pre .hljs-variable { color: #ffa657; }
-.tiptap-wrapper .ProseMirror pre .hljs-selector-class { color: #d2a8ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-selector-id { color: #79c0ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-symbol { color: #79c0ff; }
-.tiptap-wrapper .ProseMirror pre .hljs-section { color: #79c0ff; font-weight: bold; }
-.tiptap-wrapper .ProseMirror pre .hljs-link { color: #79c0ff; text-decoration: underline; }
-.tiptap-wrapper .ProseMirror pre .hljs-meta { color: #8b949e; }
-.tiptap-wrapper .ProseMirror pre .hljs-punctuation { color: #e1e4e8; }
-.tiptap-wrapper .ProseMirror pre .hljs-deletion { color: #ff7b72; }
-.tiptap-wrapper .ProseMirror pre .hljs-addition { color: #a5d6ff; }
+/* Syntax highlighting — 编辑器与对话共用一套，颜色由主题变量决定 */
+:is(.ProseMirror, .markdown-body) pre .hljs-keyword,
+:is(.ProseMirror, .markdown-body) pre .hljs-selector-tag,
+:is(.ProseMirror, .markdown-body) pre .hljs-type    { color: var(--hljs-keyword); }
+:is(.ProseMirror, .markdown-body) pre .hljs-literal { color: var(--hljs-number); }
+:is(.ProseMirror, .markdown-body) pre .hljs-string,
+:is(.ProseMirror, .markdown-body) pre .hljs-addition,
+:is(.ProseMirror, .markdown-body) pre .hljs-regexp  { color: var(--hljs-string); }
+:is(.ProseMirror, .markdown-body) pre .hljs-number  { color: var(--hljs-number); }
+:is(.ProseMirror, .markdown-body) pre .hljs-comment { color: var(--hljs-comment); font-style: italic; }
+:is(.ProseMirror, .markdown-body) pre .hljs-built_in,
+:is(.ProseMirror, .markdown-body) pre .hljs-title,
+:is(.ProseMirror, .markdown-body) pre .hljs-title.class_ { color: var(--hljs-title); }
+:is(.ProseMirror, .markdown-body) pre .hljs-attr   { color: var(--hljs-attr); }
+:is(.ProseMirror, .markdown-body) pre .hljs-attribute { color: var(--hljs-keyword); }
+:is(.ProseMirror, .markdown-body) pre .hljs-variable { color: var(--hljs-variable); }
+:is(.ProseMirror, .markdown-body) pre .hljs-selector-class { color: var(--hljs-title); }
+:is(.ProseMirror, .markdown-body) pre .hljs-selector-id { color: var(--hljs-number); }
+:is(.ProseMirror, .markdown-body) pre .hljs-symbol { color: var(--hljs-number); }
+:is(.ProseMirror, .markdown-body) pre .hljs-section { color: var(--hljs-number); font-weight: bold; }
+:is(.ProseMirror, .markdown-body) pre .hljs-link { color: var(--hljs-number); text-decoration: underline; }
+:is(.ProseMirror, .markdown-body) pre .hljs-meta { color: var(--hljs-meta); }
+:is(.ProseMirror, .markdown-body) pre .hljs-punctuation { color: var(--code-fg); }
+:is(.ProseMirror, .markdown-body) pre .hljs-deletion { color: var(--hljs-keyword); }
 
 /* ==== Tiptap Toolbar ==== */
 
@@ -460,9 +487,11 @@ body {
 }
 .markdown-body tbody tr:nth-child(even) { background: var(--color-bg-secondary); }
 
-/* Code blocks — always dark background */
+/* Code blocks — 颜色跟主题走（高亮色板在上面统一维护） */
 .markdown-body pre {
-  background: #0d1117;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  color: var(--code-fg);
   border-radius: var(--radius-md);
   padding: 1em;
   overflow-x: auto;
@@ -480,32 +509,6 @@ body {
   background: none;
   padding: 0;
 }
-
-/* Syntax highlighting — dark background (always) */
-.markdown-body .hljs-keyword,
-.markdown-body .hljs-selector-tag,
-.markdown-body .hljs-type    { color: #ff7b72; }
-.markdown-body .hljs-literal { color: #79c0ff; }
-.markdown-body .hljs-string,
-.markdown-body .hljs-addition,
-.markdown-body .hljs-regexp  { color: #a5d6ff; }
-.markdown-body .hljs-number  { color: #79c0ff; }
-.markdown-body .hljs-comment { color: #8b949e; font-style: italic; }
-.markdown-body .hljs-built_in,
-.markdown-body .hljs-title,
-.markdown-body .hljs-title.class_ { color: #d2a8ff; }
-.markdown-body .hljs-attr   { color: #79c0ff; }
-.markdown-body .hljs-attribute { color: #ff7b72; }
-.markdown-body .hljs-variable { color: #ffa657; }
-.markdown-body .hljs-selector-class { color: #d2a8ff; }
-.markdown-body .hljs-selector-id { color: #79c0ff; }
-.markdown-body .hljs-symbol { color: #79c0ff; }
-.markdown-body .hljs-section { color: #79c0ff; font-weight: bold; }
-.markdown-body .hljs-link { color: #79c0ff; text-decoration: underline; }
-.markdown-body .hljs-meta { color: #8b949e; }
-.markdown-body .hljs-punctuation { color: #e1e4e8; }
-.markdown-body .hljs-deletion { color: #ff7b72; }
-.markdown-body .hljs-addition { color: #a5d6ff; }
 
 .markdown-body blockquote { border-left: 3px solid var(--color-accent); padding-left: 1em; color: var(--color-text-secondary); margin: 1em 0; }
 .markdown-body ul, .markdown-body ol { padding-left: 1.5em; }

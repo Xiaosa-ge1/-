@@ -331,12 +331,29 @@ export default function NoteEditor() {
     draftArmedRef.current = false
   }
 
-  const handleSave = async () => {
+  /**
+   * @param opts.silent 自动保存路径用：存了但不弹提示。
+   *   插入附件后那个 800ms 定时器也走这里，它会和用户手点「立即保存」
+   *   撞在一起 —— 同一秒弹两个「已保存」，用户会以为存了两份。
+   */
+  const handleSave = async (opts?: { silent?: boolean }) => {
     // 🔴 第一道闸：同步锁。Ctrl+S 长按会在同一帧连发多次，state 拦不住
     if (submittingRef.current) return
 
     // 已经建过（哪怕路由还没切过去）就只更新，不再 create
     const targetId = createdIdRef.current ?? (isNew ? null : id)
+
+    /**
+     * 内容没变就不再发请求（2026-11-15）。
+     *
+     * 本地后端一次 update 只要几十毫秒，`disabled={saving}` 还没渲染完
+     * 按钮就恢复了，双击的第二下会真的再存一次、再弹一次。判等之后
+     * 第二下直接走这里：不发请求，只保留一次「已保存」反馈。
+     */
+    if (targetId && contentSnapshot() === savedSnapshotRef.current) {
+      if (!opts?.silent) toast.success('已保存', { id: 'note-saved' })
+      return
+    }
     if (!targetId && !title.trim() && !content.trim()) {
       toast.error('标题和正文都是空的，写点什么再保存')
       return
@@ -392,7 +409,9 @@ export default function NoteEditor() {
         // 不显示「正在建立索引」（2026-11-15）：索引是内部概念，而且这句话
         // 已经不成立 —— 语义检索为空时会走字面兜底（agent_tools._literal_note_fallback），
         // 「等半分钟才能被搜到」只会让用户不敢用。
-        toast.success('已保存')
+        // 固定 id：即便同一次保存在别处再弹一次，也只会替换掉原来那条，
+        // 不会在屏幕右上角并排堆两个「已保存」
+        if (!opts?.silent) toast.success('已保存', { id: 'note-saved' })
       }
     } catch (err) {
       const detail = err as { code?: string; response?: unknown } | undefined
@@ -601,7 +620,8 @@ export default function NoteEditor() {
     }
     insertSaveTimerRef.current = window.setTimeout(() => {
       insertSaveTimerRef.current = null
-      handleSaveRef.current()
+      // 静默：这是系统替用户存的，不是他点了保存，不该弹提示
+      handleSaveRef.current({ silent: true })
     }, 800)
   }, [setTitle])
 
@@ -944,7 +964,7 @@ export default function NoteEditor() {
             </button>
           )}
           <button
-            onClick={handleSave}
+            onClick={() => handleSave()}
             disabled={saving}
             className={
               isNew

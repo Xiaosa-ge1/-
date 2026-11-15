@@ -15,6 +15,9 @@ import { plainExcerpt } from '../utils/markdown'
 /** 列表每页条数。`loadNotes` 与 `hasMore` 必须共用这一个常量，不能各写一份 20 */
 const PAGE_SIZE = 20
 
+/** 标签栏里直接露出的个数。再多就是墙，剩下的进「全部 N」浮层 */
+const TAG_PREVIEW = 6
+
 const PREDEFINED_CATEGORIES = [
   { label: '全部', value: '' },
   { label: '工作', value: 'work' },
@@ -80,10 +83,13 @@ export default function NoteList() {
   /** 标签筛选（2026-11-15）：与搜索互斥，两者同时用语义不清楚 */
   const [tagList, setTagList] = useState<{ name: string; count: number }[]>([])
   const [activeTag, setActiveTag] = useState('')
-  const [tagExpanded, setTagExpanded] = useState(false)
+  const [tagPanelOpen, setTagPanelOpen] = useState(false)
+  const [tagQuery, setTagQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  /** 「全部 N」浮层：点外面或按 Esc 关掉 */
+  const tagPanelRef = useRef<HTMLDivElement>(null)
 
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -192,6 +198,25 @@ export default function NoteList() {
   useEffect(() => {
     refreshCategories(extraCategories)
   }, [extraCategories])
+
+  useEffect(() => {
+    if (!tagPanelOpen) return
+    // mousedown 而不是 click：拖选文字松手不该把浮层关掉
+    const onDown = (e: MouseEvent) => {
+      if (tagPanelRef.current && !tagPanelRef.current.contains(e.target as Node)) {
+        setTagPanelOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTagPanelOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [tagPanelOpen])
 
   useEffect(() => {
     const el = sentinelRef.current
@@ -450,9 +475,22 @@ export default function NoteList() {
           </div>
 
           {tagList.length > 0 && (
-            <div className="flex items-baseline gap-2 mb-6 flex-wrap">
+            /**
+             * 标签筛选（2026-11-15 重做）。
+             *
+             * 之前平铺 12 个、每个都带计数、剩下折成 +32。问题不在数量，在**权重**：
+             * 44 个标签里 32 个只有一两篇，平铺出来是一堵一样重的墙，
+             * 用户扫一遍找不到东西，计数反而在抢视线。
+             *
+             * 现在：只留 6 个高频（计数悬停才出现），其余进可搜索的浮层。
+             * 计数没有消失，只是挪到了真正需要比较的地方。
+             */
+            <div className="flex items-center gap-2 mb-6 flex-wrap">
               <span className="text-[11px] text-[var(--color-text-tertiary)] shrink-0">标签</span>
-              {(tagExpanded || activeTag ? tagList : tagList.slice(0, 12)).map((item) => (
+              {(activeTag && !tagList.slice(0, TAG_PREVIEW).some((t) => t.name === activeTag)
+                ? [{ name: activeTag, count: tagList.find((t) => t.name === activeTag)?.count ?? 0 }, ...tagList.slice(0, TAG_PREVIEW)]
+                : tagList.slice(0, TAG_PREVIEW)
+              ).map((item) => (
                 <button
                   key={item.name}
                   onClick={() => {
@@ -460,25 +498,71 @@ export default function NoteList() {
                     setSearchQuery('')
                     setActiveTag(activeTag === item.name ? '' : item.name)
                   }}
-                  className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
+                  className={`group px-2.5 py-1 text-xs rounded-md transition-colors ${
                     activeTag === item.name
-                      ? 'bg-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
                       : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]'
                   }`}
                 >
                   {item.name}
-                  <span className={activeTag === item.name ? 'ml-1 text-white/70' : 'ml-1 text-[var(--color-text-placeholder)]'}>
+                  <span className={`ml-1 text-[10px] transition-opacity ${
+                    activeTag === item.name
+                      ? 'text-[var(--color-accent)] opacity-60'
+                      : 'text-[var(--color-text-placeholder)] opacity-0 group-hover:opacity-100'
+                  }`}>
                     {item.count}
                   </span>
                 </button>
               ))}
-              {tagList.length > 12 && (
-                <button
-                  onClick={() => setTagExpanded(!tagExpanded)}
-                  className="px-1.5 py-1 text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
-                >
-                  {tagExpanded ? '收起' : `+${tagList.length - 12}`}
-                </button>
+              {tagList.length > TAG_PREVIEW && (
+                <div ref={tagPanelRef} className="relative">
+                  <button
+                    onClick={() => { setTagPanelOpen((v) => !v); setTagQuery('') }}
+                    className={`px-2 py-1 text-[11px] rounded-md transition-colors ${
+                      tagPanelOpen
+                        ? 'bg-[var(--color-bg-tertiary)] text-[var(--color-text)]'
+                        : 'text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]'
+                    }`}
+                  >
+                    全部 {tagList.length}
+                  </button>
+                  {tagPanelOpen && (
+                    <div className="absolute left-0 top-full mt-2 z-30 w-[320px] rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-lg">
+                      <input
+                        autoFocus
+                        value={tagQuery}
+                        onChange={(e) => setTagQuery(e.target.value)}
+                        placeholder="搜索标签"
+                        className="w-full mb-2 px-2 py-1.5 text-xs rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
+                      />
+                      <div className="flex flex-wrap gap-1.5 max-h-[220px] overflow-y-auto">
+                        {tagList
+                          .filter((t) => !tagQuery.trim() || t.name.toLowerCase().includes(tagQuery.trim().toLowerCase()))
+                          .map((item) => (
+                            <button
+                              key={item.name}
+                              onClick={() => {
+                                setSearchQuery('')
+                                setActiveTag(activeTag === item.name ? '' : item.name)
+                                setTagPanelOpen(false)
+                              }}
+                              className={`px-2 py-1 text-xs rounded-md transition-colors ${
+                                activeTag === item.name
+                                  ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                                  : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]'
+                              }`}
+                            >
+                              {item.name}
+                              <span className="ml-1 text-[10px] text-[var(--color-text-placeholder)]">{item.count}</span>
+                            </button>
+                          ))}
+                        {tagQuery.trim() && !tagList.some((t) => t.name.toLowerCase().includes(tagQuery.trim().toLowerCase())) && (
+                          <span className="text-xs text-[var(--color-text-tertiary)]">没有匹配的标签</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}

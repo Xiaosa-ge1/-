@@ -191,3 +191,44 @@ export function plainExcerpt(markdown: string, max = 200): string {
 
   return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text
 }
+
+/**
+ * 剥掉「整篇被一个代码块包住」的外壳（2026-11-15）。
+ *
+ * 现象：AI 把整理后的正文整段塞进 ``` 里，存成笔记后打开是一块黑底，
+ * 标题、列表、图片语法全成了字面量（`## 一、…` 原样显示）。
+ * 颜色只是后果，内容其实已经错了 —— 正文不该是代码。
+ *
+ * 三条限制，避免误伤真的「整篇都是代码」的笔记：
+ * 1. 只认 markdown / md / 空语言标记的围栏；```python 一律不动
+ * 2. 必须整篇只有一个围栏（前后都没有别的文字）
+ * 3. 围栏内部要确实像正文（`##` 标题、列表、有序列表、表格分隔行）
+ *    —— 纯代码片段即便没写语言标记也不会被剥
+ */
+const FENCE_LANGS = new Set(['', 'markdown', 'md', 'commonmark', 'gfm'])
+
+/** 正文特征：二级以上标题、列表、有序列表、表格分隔行 */
+const PROSE_SIGNAL = /(^|\n)[ \t]*(#{2,6}[ \t]|[-*+][ \t]+\S|\d+[.)][ \t]+\S|\|?[ \t]*:?-{3,}:?[ \t]*\|)/
+
+export function stripOuterFence(markdown: string): string {
+  const text = (markdown || '').trim()
+  if (!text.startsWith('```')) return markdown
+
+  const match = /^```[ \t]*([A-Za-z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)\r?\n?```$/.exec(text)
+  if (!match) return markdown
+  if (!FENCE_LANGS.has(match[1].toLowerCase())) return markdown
+
+  const body = match[2]
+  // 里面还有围栏 = 不是「整篇套一个壳」，剥了会把两段并成一段
+  if (/^[ \t]*```/m.test(body)) return markdown
+  if (!PROSE_SIGNAL.test(body)) return markdown
+  return body.replace(/^\r?\n+/, '').trimEnd()
+}
+
+/**
+ * 笔记正文的完整归一化：先剥外壳，再修被空行拆散的表格。
+ * 顺序不能反 —— 外壳没剥时，里面的表格行会连着 ``` 一起参与判断。
+ */
+export function normalizeNoteMarkdown(markdown: string): string {
+  return normalizeMarkdownTables(stripOuterFence(markdown))
+}

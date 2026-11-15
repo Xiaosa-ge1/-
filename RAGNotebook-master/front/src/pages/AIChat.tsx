@@ -15,6 +15,7 @@ import { useThemeStore } from '../stores/useThemeStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
 import { rehypeCitations } from '../utils/rehypeCitations'
+import { stripOuterFence } from '../utils/markdown'
 import SkillPicker from '../components/chat/SkillPicker'
 import type { SkillItem } from '../api/skills'
 import {
@@ -800,7 +801,12 @@ export default function AIChat() {
                         remarkPlugins={[remarkGfm]}
                         rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeHighlight, rehypeCitations]}
                       >
-                        {msg.content}
+                        {/*
+                          剥壳（2026-11-15）：模型偶尔把整段回答包进 ```
+                          里面是 `##` 标题和列表，渲染出来是一块深色方块加字面量井号。
+                          只在「整篇一个围栏 + 里面像正文」时剥，真有代码的回答不受影响。
+                        */}
+                        {stripOuterFence(msg.content)}
                       </ReactMarkdown>
                     </div>
                     {msg.sources && msg.sources.length > 0 && (

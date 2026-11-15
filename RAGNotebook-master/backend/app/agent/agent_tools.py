@@ -16,6 +16,7 @@ from app.rag.knowledge_search import (
     search_unified,
 )
 from app.services.review_service import review_service
+from app.utils.markdown_text import strip_outer_fence
 
 current_user_id_var: ContextVar[str] = ContextVar('current_user_id', default=None)
 
@@ -512,7 +513,9 @@ async def create_note_tool(title: str, content: str = "") -> str:
     from app.schemas.models import NoteCreate
     async with AsyncSessionLocal() as db:
         try:
-            payload = NoteCreate(title=title, content=content)
+            # 模型有时把整篇正文包进 ``` 再交过来，存进去就是一块代码。
+            # 只在这种「整篇一个围栏」的退化形态下剥壳，真代码笔记不受影响
+            payload = NoteCreate(title=title, content=strip_outer_fence(content))
             note = await init_manager.note_service.create_note(db, user_id, payload)
             return f"✅ 笔记创建成功！\n- 标题: {note.title}\n- ID: {note.id}\n- 标签和分类正在后台生成中..."
         except Exception as e:
@@ -560,7 +563,7 @@ async def update_note_tool(
             if title is not None:
                 fields["title"] = title
             if content is not None:
-                fields["content"] = content
+                fields["content"] = strip_outer_fence(content)
             elif append is not None:
                 base = (existing.content or "").rstrip()
                 extra = append.strip()

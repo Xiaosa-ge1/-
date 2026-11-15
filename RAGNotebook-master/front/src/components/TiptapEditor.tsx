@@ -22,7 +22,7 @@ import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
 import { canCopyImage, copyImageToClipboard } from '../utils/clipboard'
 import { uploadApi } from '../api/upload'
-import { normalizeMarkdownTables, looksLikeMarkdownTable, autolinkSegments } from '../utils/markdown'
+import { normalizeNoteMarkdown, looksLikeMarkdownTable, autolinkSegments } from '../utils/markdown'
 import { toast } from 'sonner'
 
 // ── Turndown: HTML → Markdown ──
@@ -586,7 +586,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       TaskItem.configure({ nested: true }),
       Underline,
     ],
-    content: marked.parse(normalizeMarkdownTables(value || '')),
+    content: marked.parse(normalizeNoteMarkdown(value || '')),
     // 粘贴/拖入图片：ProseMirror 默认只认文本与 HTML，剪贴板里的图片文件会被直接丢弃，
     // 这是「截图粘不进来」的根本原因。这里拦下文件、走上传、再插节点。
     editorProps: {
@@ -611,7 +611,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
         // 单元格里粘一整张表没有意义，也不合法，交回默认逻辑
         if (!ed || ed.isActive('table')) return false
         event.preventDefault()
-        ed.chain().focus().insertContent(marked.parse(normalizeMarkdownTables(text))).run()
+        ed.chain().focus().insertContent(marked.parse(normalizeNoteMarkdown(text))).run()
         return true
       },
       handleDrop: (_view, event) => {
@@ -641,7 +641,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   useEffect(() => {
     if (!editor) return
     const currentMd = turndown.turndown(editor.getHTML())
-    const normalized = normalizeMarkdownTables(value)
+    const normalized = normalizeNoteMarkdown(value)
     if (currentMd === normalized) return
     updatingRef.current = true
     editor.commands.setContent(marked.parse(normalized || ''))
@@ -871,7 +871,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
         <div className="max-w-3xl mx-auto px-10 py-10 prose prose-sm dark:prose-invert">
           {/* remarkGfm：编辑器里能插表格，预览必须能解析 GFM 表格语法，否则退化成纯文本 */}
           <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
-            {normalizeMarkdownTables(value)}
+            {normalizeNoteMarkdown(value)}
           </ReactMarkdown>
         </div>
       </div>
