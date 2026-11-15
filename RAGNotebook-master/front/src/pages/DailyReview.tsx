@@ -418,17 +418,17 @@ export default function DailyReview() {
           点「转为笔记」才改类型、写向量、补建回顾记录 —— 那之后它才进笔记列表、才被检索到。 */}
       <div className="mt-10 pt-6 border-t border-[var(--color-divider)]">
         <div className="flex items-center justify-between mb-1">
-          <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">今日碎片</h2>
+          <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">碎片</h2>
           {fragments.length > 0 && (
             <span className="text-xs text-[var(--color-text-tertiary)]">{fragments.length} 条</span>
           )}
         </div>
         <p className="text-[11px] text-[var(--color-text-placeholder)] mb-3">
-          在对话里说「记一下：……」，随口说的一句会落在这里。它还不是笔记。
+          在对话里说「记一下：……」
         </p>
 
         {fragments.length === 0 ? (
-          <p className="text-xs text-[var(--color-text-tertiary)] py-2">今天还没有碎片。</p>
+          <p className="text-xs text-[var(--color-text-tertiary)] py-2">还没有。</p>
         ) : (
           <ul className="space-y-2">
             {fragments.map((fragment) => (

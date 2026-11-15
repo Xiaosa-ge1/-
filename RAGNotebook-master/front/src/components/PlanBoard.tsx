@@ -472,7 +472,7 @@ export default function PlanBoard() {
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="今天要做什么？回车即添加"
+          placeholder="今天要做什么"
           className="flex-1 min-w-0 px-4 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
         />
         <input

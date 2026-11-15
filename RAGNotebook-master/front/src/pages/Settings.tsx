@@ -103,7 +103,7 @@ function ReviewRulesCard() {
       <div>
         <p className="text-sm font-medium text-[var(--color-text)]">复习默认规则</p>
         <p className="text-xs text-[var(--color-text-tertiary)] mt-1">
-          决定<strong className="font-medium">新建笔记</strong>是否默认加入每日回顾。改规则不会动已经写好的笔记。
+          只影响<strong className="font-medium">新建笔记</strong>，不改已有的。
         </p>
       </div>
 
@@ -153,7 +153,7 @@ function ReviewRulesCard() {
               className="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
             />
             <p className="text-[11px] text-[var(--color-text-placeholder)]">
-              用逗号或顿号分隔。技术内容常被自动归到「工作」，关键词是必要的兜底。
+              逗号或顿号分隔。
             </p>
           </div>
 
@@ -183,8 +183,7 @@ function ReviewRulesCard() {
       <div className="border-t border-[var(--color-divider)] pt-4 space-y-2">
         <p className="text-xs font-medium text-[var(--color-text-secondary)]">按当前规则补齐已有笔记</p>
         <p className="text-[11px] text-[var(--color-text-placeholder)]">
-          只打开命中的，<strong className="font-medium">不会关掉</strong>任何已打开或你手动关掉的笔记；
-          已逾期的会分散到未来 7 天，避免一天涌出几十篇。
+          只开不关；过期的分散到未来 7 天。
         </p>
         <div className="flex gap-2 pt-1">
           <button

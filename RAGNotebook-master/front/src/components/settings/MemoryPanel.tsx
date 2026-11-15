@@ -289,8 +289,7 @@ export default function MemoryPanel() {
             <p className="text-sm font-medium text-[var(--color-text)]">Agent 记忆</p>
           </div>
           <p className="text-xs text-[var(--color-text-tertiary)] mt-1 leading-relaxed">
-            它记的是<strong className="font-medium">排查出来的结论和踩过的坑</strong>，
-            不是你的笔记，也不是能查到的东西（配置、数量、表结构都现查）。
+            只记<strong className="font-medium">排查结论和踩过的坑</strong>，不记你的笔记。
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -318,7 +317,7 @@ export default function MemoryPanel() {
         <p className="text-xs text-[var(--color-text-placeholder)]">加载中…</p>
       ) : items.length === 0 ? (
         <p className="text-xs text-[var(--color-text-placeholder)] leading-relaxed">
-          还没有记忆。等它帮你排查过问题、做过判断之后，这里会出现几条结论。
+          还没有记录。
         </p>
       ) : (
         <>

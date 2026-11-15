@@ -140,3 +140,42 @@ export function autolinkSegments(text: string): LinkSegment[] {
   if (last < text.length) segments.push({ text: text.slice(last) })
   return segments.length ? segments : [{ text }]
 }
+
+/**
+ * 把 Markdown 压成一行纯文本，用于列表摘要。
+ *
+ * 🔴 为什么需要（2026-11-15）：摘要此前是 `content.slice(0, 200)`，直接把原始
+ * Markdown 怼给用户看。于是图片的视觉描述整段露出来：
+ *
+ *   ![B站首页展示"侦探NK细胞"…等标题与播放量数据。](/media/note/img/xxx.png)
+ *
+ * 那段描述是**模型认图用的**，不是给人读的。它同时还带一串 UUID 路径，
+ * 一眼就是「机器生成的东西」。这里连 alt 一起丢掉，只保留真正的正文。
+ */
+export function plainExcerpt(markdown: string, max = 200): string {
+  if (!markdown) return ''
+
+  let text = markdown
+    // 代码块整体丢弃：摘要里出现半截代码没有意义
+    .replace(/```[\s\S]*?```/g, ' ')
+    // 图片连 alt 一起丢 —— alt 是视觉描述，不是正文
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    // 链接只留文字
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/~~(.*?)~~/g, '$1')
+
+  const lines = text.split('\n')
+    .filter((line) => !isDelimiterRow(line))
+    .map((line) => line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+|(-{3,}|\*{3,})\s*$)/, ''))
+
+  text = lines.join(' ')
+    // 表格竖线压成空格，否则会读成「| 渠道 | 销售额 |」
+    .replace(/\|/g, ' ')
+    // 折叠所有空白（含全角空格）
+    .replace(/[\s\u3000]+/g, ' ')
+    .trim()
+
+  return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text
+}

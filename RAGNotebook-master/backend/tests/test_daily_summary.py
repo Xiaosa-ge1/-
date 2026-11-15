@@ -55,7 +55,8 @@ def test_empty_day_does_not_call_model(monkeypatch):
 
     assert result["generated"] is False
     assert called is False
-    assert "没有新写的笔记" in result["message"]
+    # 空态只说事实，不解释「为什么不用总结」（解释本身就是 AI 腔）
+    assert result["message"] == "今天还没有记录。"
     assert result["counts"] == {"notes": 0, "plans": 0, "plans_done": 0, "fragments": 0}
 
 

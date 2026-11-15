@@ -110,14 +110,14 @@ export default function DayJournal() {
           </p>
         ) : (
           <p className="text-xs text-[var(--color-text-tertiary)] leading-relaxed">
-            {summaryError || summary?.message || '今天还没有可总结的内容。'}
+            {summaryError || summary?.message || '还没有内容。'}
           </p>
         )}
 
         <p className="text-[10px] text-[var(--color-text-placeholder)] mt-3">
           {counts
-            ? `由 AI 根据今天的记录生成 · ${counts.notes} 篇笔记 · ${counts.plans_done}/${counts.plans} 条计划`
-            : '由 AI 根据今天的笔记变化与复习记录生成'}
+            ? `${counts.notes} 篇笔记 · ${counts.plans_done}/${counts.plans} 条计划`
+            : ''}
         </p>
       </section>
 
@@ -138,9 +138,6 @@ export default function DayJournal() {
           className="w-full min-h-[96px] resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-xs leading-relaxed text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:border-[var(--color-accent)]"
         />
 
-        <p className="text-[10px] text-[var(--color-text-placeholder)] mt-2">
-          对今天计划与思路的自己的判断，只有你能写。
-        </p>
       </section>
     </div>
   )

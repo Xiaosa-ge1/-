@@ -1427,7 +1427,8 @@ class NoteService:
                 "generated": False,
                 "date": day.isoformat(),
                 "counts": counts,
-                "message": "今天没有新写的笔记，也没有排计划，先不用总结。",
+                # 空态只说事实，不解释「为什么不用总结」——解释本身就是 AI 腔
+                "message": "今天还没有记录。",
             }
 
         try:

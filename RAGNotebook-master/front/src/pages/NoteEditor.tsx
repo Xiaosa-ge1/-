@@ -30,6 +30,13 @@ const CATEGORIES = [
   { label: '其他', value: 'other' },
 ]
 const DRAFT_KEY = 'note_draft'
+/**
+ * 自动保存的防抖窗口（毫秒）。
+ *
+ * 2.5 秒是「一句话打完的停顿」：再短会在打字途中反复落库，每次 update 都要
+ * 触发一次后台向量化；再长则用户切走时容易丢最后一段。
+ */
+const AUTOSAVE_DELAY = 2500
 
 interface Draft {
   title: string
@@ -89,6 +96,19 @@ export default function NoteEditor() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'unsaved' | 'saved'>('unsaved')
+  /**
+   * 已有笔记的自动保存状态（2026-11-15）。
+   *
+   * 此前只有手动保存：写完不点按钮就全丢，用户还得记着按 Ctrl+S。
+   * 现在停手 2.5 秒就落库，手动保存退化成「立即保存」。
+   */
+  const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  /** 上一次成功保存的内容快照：与它相同就不再发请求（每次 update 都会触发后台向量化） */
+  const savedSnapshotRef = useRef('')
+  /** 「已保存」提示的淡出定时器 */
+  const savedFlashRef = useRef<number | null>(null)
+  /** 首次加载完成后先记基线，否则会把刚读出来的内容原样存回去 */
+  const baselineSetRef = useRef(false)
   const [showDelete, setShowDelete] = useState(false)
   const [showRelated, setShowRelated] = useState(false)
   const [showOutline, setShowOutline] = useState(false)
@@ -141,6 +161,9 @@ export default function NoteEditor() {
   // 切到另一篇笔记时清掉，避免拿上一篇的新建 id 去更新
   useEffect(() => {
     createdIdRef.current = null
+    // 换了一篇：自动保存的基线要重新记，否则会拿新笔记的内容去和旧笔记的快照比
+    baselineSetRef.current = false
+    savedSnapshotRef.current = ''
   }, [id])
 
   const loadTemplateOrder = (): string[] => {
@@ -175,6 +198,8 @@ export default function NoteEditor() {
       setReviewEnabled(note.review_enabled === true)
       setQuestionCount(note.review_question_count ? String(note.review_question_count) : '')
       setReviewTouched(false)
+      // 换了一篇：先把自动保存的状态清掉，别让它继续显示上一篇的「已保存」
+      setAutoSaveState('idle')
     }).catch(() => {}).finally(() => setLoading(false))
   }, [id, isNew])
 
@@ -196,6 +221,72 @@ export default function NoteEditor() {
     const timer = setTimeout(autoSave, 2000)
     return () => clearTimeout(timer)
   }, [autoSave])
+
+  /** 当前编辑内容的指纹：相同就不再发保存请求（每次 update 都会触发一次后台向量化） */
+  const contentSnapshot = useCallback(
+    () => JSON.stringify({ title, content, category, tags, reviewEnabled, questionCount }),
+    [title, content, category, tags, reviewEnabled, questionCount],
+  )
+
+  /**
+   * 已有笔记的静默自动保存。
+   *
+   * 与 `handleSave` 的区别：不弹 toast、不挡输入、失败只落状态。
+   * 用户正在打字时弹「保存成功」是很打扰的 —— 那种提示应该只出现在手动保存时。
+   */
+  const autoSaveRemote = useCallback(async () => {
+    if (isNew) return
+    const targetId = createdIdRef.current ?? id
+    if (!targetId) return
+    // 手动保存正在跑 → 让它跑完，别两条请求打架
+    if (submittingRef.current) return
+    if (!navigator.onLine) {
+      setAutoSaveState('error')
+      return
+    }
+
+    const snapshot = contentSnapshot()
+    if (snapshot === savedSnapshotRef.current) return
+
+    submittingRef.current = true
+    setAutoSaveState('saving')
+    try {
+      await notesApi.update(targetId, {
+        title, content, category, tags,
+        review_enabled: reviewEnabled,
+        review_question_count: questionCount ? Number(questionCount) : null,
+      })
+      savedSnapshotRef.current = snapshot
+      setAutoSaveState('saved')
+      // 2 秒后淡出：「已保存」不该长期挂在标题旁，那会变成另一个噪音
+      if (savedFlashRef.current !== null) window.clearTimeout(savedFlashRef.current)
+      savedFlashRef.current = window.setTimeout(() => {
+        savedFlashRef.current = null
+        setAutoSaveState('idle')
+      }, 2000)
+    } catch {
+      // 静默失败：状态行显示「未保存」，用户可手动重试。绝不弹 toast 打断打字。
+      setAutoSaveState('error')
+    } finally {
+      submittingRef.current = false
+    }
+  }, [isNew, id, title, content, category, tags, reviewEnabled, questionCount, contentSnapshot])
+
+  useEffect(() => {
+    if (isNew || loading) return
+
+    const snapshot = contentSnapshot()
+    // 刚把笔记读进编辑器：这是基线，不是「用户改动」，不能存回去
+    if (!baselineSetRef.current) {
+      savedSnapshotRef.current = snapshot
+      baselineSetRef.current = true
+      return
+    }
+    if (snapshot === savedSnapshotRef.current) return
+
+    const timer = window.setTimeout(() => { void autoSaveRemote() }, AUTOSAVE_DELAY)
+    return () => window.clearTimeout(timer)
+  }, [contentSnapshot, autoSaveRemote, isNew, loading])
 
   /**
    * 卸载时同步落盘。
@@ -286,6 +377,9 @@ export default function NoteEditor() {
           review_question_count: questionCount ? Number(questionCount) : null,
         })
         savedRef.current = true
+        // 手动存过了：把基线推平，否则自动保存会在 2.5 秒后再存一次同样的内容
+        savedSnapshotRef.current = contentSnapshot()
+        setAutoSaveState('saved')
         // 向量化在后台跑（2000 字约 30~75 秒），这期间语义检索搜不到这篇。
         // 说清楚「已保存 + 还要等一会」，比只说「保存成功」再答「资料里没有」强得多。
         const updated = res.data as Note
@@ -776,6 +870,18 @@ export default function NoteEditor() {
         {isNew && saveStatus === 'saved' && (
           <span className="text-xs text-[var(--color-text-tertiary)] ml-3 select-none">草稿已保存</span>
         )}
+        {/* 已有笔记：自动保存的状态行。只在小字里提示，不弹 toast */}
+        {!isNew && autoSaveState !== 'idle' && (
+          <span
+            className={`text-xs ml-3 select-none ${
+              autoSaveState === 'error'
+                ? 'text-[var(--color-danger)]'
+                : 'text-[var(--color-text-tertiary)]'
+            }`}
+          >
+            {autoSaveState === 'saving' ? '保存中…' : autoSaveState === 'saved' ? '已保存' : '未保存'}
+          </span>
+        )}
 
         <div className="flex items-center gap-1">
           <button
@@ -833,10 +939,15 @@ export default function NoteEditor() {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="flex items-center gap-1.5 px-4 h-8 text-sm font-medium rounded-lg bg-[var(--color-accent)] text-white hover:opacity-90 disabled:opacity-40 transition-all ml-1"
+            className={
+              isNew
+                ? 'flex items-center gap-1.5 px-4 h-8 text-sm font-medium rounded-lg bg-[var(--color-accent)] text-white hover:opacity-90 disabled:opacity-40 transition-all ml-1'
+                // 已有笔记会自己存，这个按钮只是「不想等那 2.5 秒」时的入口
+                : 'flex items-center gap-1.5 px-3 h-8 text-sm rounded-lg border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-[var(--color-text-tertiary)] disabled:opacity-40 transition-all ml-1'
+            }
           >
             <Save size={15} />
-            {saving ? '保存中' : t('note.save')}
+            {saving ? '保存中' : isNew ? t('note.save') : '立即保存'}
           </button>
         </div>
       </header>

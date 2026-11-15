@@ -10,6 +10,7 @@ import TagBadge from '../components/common/TagBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import BatchActionBar from '../components/note/BatchActionBar'
 import CategoryManageDialog from '../components/note/CategoryManageDialog'
+import { plainExcerpt } from '../utils/markdown'
 
 /** 列表每页条数。`loadNotes` 与 `hasMore` 必须共用这一个常量，不能各写一份 20 */
 const PAGE_SIZE = 20
@@ -501,7 +502,10 @@ export default function NoteList() {
                         <span className="text-xs text-[var(--color-text-tertiary)]">{formatDate(note.created_at)}</span>
                       </div>
                     </div>
-                    <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 mb-2">{note.content?.slice(0, 200)}</p>
+                    {/* 纯图片笔记的摘要会是空的（视觉描述是给模型看的，不展示） */}
+                    {plainExcerpt(note.content || '', 200) && (
+                      <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 mb-2">{plainExcerpt(note.content || '', 200)}</p>
+                    )}
                     <div className="flex items-center gap-2 flex-wrap">
                       {note.tags?.map((tag: string) => (
                         <TagBadge key={tag} tag={tag} />
