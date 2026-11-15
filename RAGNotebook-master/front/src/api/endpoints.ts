@@ -42,6 +42,7 @@ export const endpoints = {
   noteDelete: (id: string) => `/note/${id}`,
   noteDetail: (id: string) => `/note/${id}`,
   noteList: '/note/list',
+  noteTags: '/note/tags',
   noteSearch: '/note/search',
   noteAutoTag: (id: string) => `/note/${id}/auto-tag`,
   noteRelated: (id: string) => `/note/${id}/related`,
@@ -88,6 +89,14 @@ export const endpoints = {
   memoryAudit: '/memory/audit',
   memoryPromote: (id: string) => `/memory/${id}/promote`,
   memoryItem: (id: string) => `/memory/${id}`,
+
+  // Model config（自定义对话模型：多套配置 + 切换 + 自检）
+  modelConfigList: '/model-config/list',
+  modelConfigCreate: '/model-config',
+  modelConfigItem: (id: number) => `/model-config/${id}`,
+  modelConfigActivate: (id: number) => `/model-config/${id}/activate`,
+  modelConfigTestSaved: (id: number) => `/model-config/${id}/test`,
+  modelConfigTestDraft: '/model-config/test',
 
   // Review
   reviewToday: '/review/today',  reviewDone: (id: string) => `/review/done/${id}`,

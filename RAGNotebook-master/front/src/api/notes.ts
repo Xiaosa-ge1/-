@@ -114,6 +114,14 @@ export const notesApi = {
     return res.data
   },
 
+  /** 用户用过的全部标签（按使用次数倒序）：筛选、联想、复习规则共用 */
+  getTags: async () => {
+    const res = await client.get<ApiResponse<{ items: { name: string; count: number }[]; total: number }>>(
+      endpoints.noteTags,
+    )
+    return res.data.data
+  },
+
   get: async (id: string) => {
     const res = await client.get<ApiResponse<Note>>(endpoints.noteDetail(id))
     return res.data

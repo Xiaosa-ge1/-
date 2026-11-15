@@ -5,7 +5,9 @@ import { toast } from 'sonner'
 import { useThemeStore } from '../stores/useThemeStore'
 import { useLanguageStore } from '../stores/useLanguageStore'
 import { reviewApi } from '../api/review'
+import { notesApi } from '../api/notes'
 import MemoryPanel from '../components/settings/MemoryPanel'
+import ModelPanel from '../components/settings/ModelPanel'
 import type { ReviewRecomputeResult, ReviewSettings } from '../types/api'
 import i18n from '../i18n'
 
@@ -31,6 +33,8 @@ function ReviewRulesCard() {
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<ReviewRecomputeResult | null>(null)
   const [busy, setBusy] = useState(false)
+  /** 用户已有的标签：手打容易写出「背/背诵」这种同义不同名，直接给候选 */
+  const [knownTags, setKnownTags] = useState<{ name: string; count: number }[]>([])
 
   useEffect(() => {
     reviewApi.getSettings()
@@ -40,6 +44,7 @@ function ReviewRulesCard() {
         setKeywordText(s.enabled_keywords.join('、'))
       })
       .catch(() => toast.error('加载复习规则失败'))
+    notesApi.getTags().then((d) => setKnownTags(d.items)).catch(() => {})
   }, [])
 
   const patch = (p: SettingsPatch) => {
@@ -146,6 +151,36 @@ function ReviewRulesCard() {
               placeholder="标签，精确匹配。例：要背、面试"
               className="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
             />
+            {knownTags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {knownTags.slice(0, 16).map((t) => {
+                  const picked = splitList(tagText).includes(t.name)
+                  return (
+                    <button
+                      key={t.name}
+                      type="button"
+                      onClick={() => {
+                        if (picked) {
+                          setTagText(splitList(tagText).filter((x) => x !== t.name).join('、'))
+                        } else {
+                          const next = splitList(tagText)
+                          next.push(t.name)
+                          setTagText(next.join('、'))
+                        }
+                        setPreview(null)
+                      }}
+                      className={`px-2 py-0.5 text-[11px] rounded-full transition-colors ${
+                        picked
+                          ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                          : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-tertiary)]'
+                      }`}
+                    >
+                      {t.name}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             <input
               value={keywordText}
               onChange={(e) => { setKeywordText(e.target.value); setPreview(null) }}
@@ -272,6 +307,7 @@ export default function Settings() {
           </div>
         </div>
 
+        <ModelPanel />
         <ReviewRulesCard />
         <MemoryPanel />
       </div>

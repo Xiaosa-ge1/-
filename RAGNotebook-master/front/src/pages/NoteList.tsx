@@ -77,6 +77,10 @@ export default function NoteList() {
   const [page, setPage] = useState(1)
   const [category, setCategory] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  /** 标签筛选（2026-11-15）：与搜索互斥，两者同时用语义不清楚 */
+  const [tagList, setTagList] = useState<{ name: string; count: number }[]>([])
+  const [activeTag, setActiveTag] = useState('')
+  const [tagExpanded, setTagExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -104,7 +108,7 @@ export default function NoteList() {
   const reqIdRef = useRef(0)
 
   const loadNotes = useCallback(async (pageNum: number, reset = false) => {
-    const ctx = `${category || ''}|${searchQuery}`
+    const ctx = `${category || ''}|${searchQuery}|${activeTag}`
     if (ctx !== listCtxRef.current) {
       listCtxRef.current = ctx
       loadedPageRef.current = 0
@@ -128,6 +132,7 @@ export default function NoteList() {
           page: pageNum,
           page_size: PAGE_SIZE,
           category: category || undefined,
+          tag: activeTag || undefined,
         })
       }
       if (reqId !== reqIdRef.current) return
@@ -149,7 +154,7 @@ export default function NoteList() {
     } finally {
       if (reqId === reqIdRef.current) setLoading(false)
     }
-  }, [category, searchQuery])
+  }, [category, searchQuery, activeTag])
 
   const refreshCategories = useCallback(async (extra: string[] = []) => {
     try {
@@ -167,11 +172,22 @@ export default function NoteList() {
     }
   }, [])
 
+  /** 标签只是筛选入口，拉失败不该影响列表本身 */
+  const refreshTags = useCallback(async () => {
+    try {
+      const data = await notesApi.getTags()
+      setTagList(data.items)
+    } catch {
+      /* 静默：列表照常显示 */
+    }
+  }, [])
+
   useEffect(() => {
     setPage(1)
     setHasMore(true)
     loadNotes(1, true)
-  }, [category, searchQuery])
+    void refreshTags()
+  }, [category, searchQuery, activeTag, refreshTags])
 
   useEffect(() => {
     refreshCategories(extraCategories)
@@ -403,7 +419,7 @@ export default function NoteList() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); if (e.target.value) setActiveTag('') }}
                 placeholder={t('note.search')}
                 className="w-full pl-9 pr-4 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
               />
@@ -432,6 +448,40 @@ export default function NoteList() {
               </button>
             ))}
           </div>
+
+          {tagList.length > 0 && (
+            <div className="flex items-baseline gap-2 mb-6 flex-wrap">
+              <span className="text-[11px] text-[var(--color-text-tertiary)] shrink-0">标签</span>
+              {(tagExpanded || activeTag ? tagList : tagList.slice(0, 12)).map((item) => (
+                <button
+                  key={item.name}
+                  onClick={() => {
+                    // 与搜索互斥：搜索走向量检索，没有标签条件，两者同时开着结果会自相矛盾
+                    setSearchQuery('')
+                    setActiveTag(activeTag === item.name ? '' : item.name)
+                  }}
+                  className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
+                    activeTag === item.name
+                      ? 'bg-[var(--color-accent)] text-white'
+                      : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]'
+                  }`}
+                >
+                  {item.name}
+                  <span className={activeTag === item.name ? 'ml-1 text-white/70' : 'ml-1 text-[var(--color-text-placeholder)]'}>
+                    {item.count}
+                  </span>
+                </button>
+              ))}
+              {tagList.length > 12 && (
+                <button
+                  onClick={() => setTagExpanded(!tagExpanded)}
+                  className="px-1.5 py-1 text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+                >
+                  {tagExpanded ? '收起' : `+${tagList.length - 12}`}
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
 

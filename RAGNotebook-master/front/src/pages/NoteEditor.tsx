@@ -80,6 +80,8 @@ export default function NoteEditor() {
   const [content, setContent] = useState('')
   const [category, setCategory] = useState('')
   const [tags, setTags] = useState<string[]>([])
+  /** 已有标签：输入时给联想，避免同一个概念多写一种写法 */
+  const [tagSuggestions, setTagSuggestions] = useState<string[]>([])
   /** 上次没保存的草稿，只在新建页提示，不自动回填 */
   const [pendingDraft, setPendingDraft] = useState<Draft | null>(null)
   /**
@@ -157,6 +159,13 @@ export default function NoteEditor() {
   useEffect(() => {
     draftSnapshotRef.current = { title, content, tags, category }
   }, [title, content, tags, category])
+
+  // 标签联想候选：拉一次就够，失败也不影响编辑
+  useEffect(() => {
+    notesApi.getTags()
+      .then((data) => setTagSuggestions(data.items.map((t) => t.name)))
+      .catch(() => {})
+  }, [])
 
   // 切到另一篇笔记时清掉，避免拿上一篇的新建 id 去更新
   useEffect(() => {
@@ -990,7 +999,7 @@ export default function NoteEditor() {
                 ))}
               </div>
               <div className="flex-1 min-w-[180px]">
-                <TagInput tags={tags} onChange={setTags} placeholder="添加标签..." />
+                <TagInput tags={tags} onChange={setTags} placeholder="添加标签..." suggestions={tagSuggestions} />
               </div>
             </div>
 

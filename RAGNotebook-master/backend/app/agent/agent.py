@@ -38,6 +38,7 @@ from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
 from app.services.memory_service import memory_service
+from app.services.model_config_service import model_config_service
 from app.services.skill_service import skill_service
 from app.utils.factory import build_openai_compat_chat_model
 from app.utils.prompt_loader import load_prompt
@@ -162,12 +163,36 @@ class AgentFactory:
         """获取默认系统提示词"""
         return load_prompt('main_prompt')
 
-    def _create_chat_model(self, custom_model: str | None = None, custom_thinking: bool | None = None):
+    def _create_chat_model(
+        self,
+        custom_model: str | None = None,
+        custom_thinking: bool | None = None,
+        model_config: dict | None = None,
+    ):
         """内部方法：根据LLM_TYPE创建聊天模型实例
 
         :param custom_thinking: 仅 OPENAI_COMPAT 生效，None 表示读环境变量。
             语音链路用它按请求关思考，不影响其他链路。
+        :param model_config: 用户在设置页配置的网关（base_url / api_key / model）。
+            传了就走 OpenAI 兼容分支，**无视 LLM_TYPE** —— LLM_TYPE 是进程级
+            配置，用户切换模型不该要求他改 .env 再重启。
         """
+        if model_config and model_config.get("base_url"):
+            return build_openai_compat_chat_model(
+                model_name=custom_model or model_config.get("model"),
+                base_url=model_config["base_url"],
+                api_key=model_config.get("api_key"),
+                streaming=True,
+                thinking=(
+                    custom_thinking
+                    if custom_thinking is not None
+                    else model_config.get("thinking")
+                ),
+                # 第三方网关未必认这两个字段，按配置决定发不发
+                send_thinking=bool(model_config.get("send_thinking")),
+                send_sampling=bool(model_config.get("send_sampling", True)),
+            )
+
         llm_type = os.getenv("LLM_TYPE", "ALIYUN").upper()
 
         if llm_type == "OLLAMA":
@@ -235,6 +260,7 @@ class AgentFactory:
             custom_system_prompt: str | None = None,
             custom_middleware: list | None = None,
             custom_thinking: bool | None = None,
+            model_config: dict | None = None,
     ):
         """
         核心工厂方法：创建全新的 LangGraph Agent 实例
@@ -248,9 +274,14 @@ class AgentFactory:
         :param custom_middleware: 自定义中间件列表（覆盖默认）
         :param custom_thinking: None = 读 `CHAT_ENABLE_THINKING`（默认行为，页面与评测走这条）；
             传 False 只对本次 Agent 实例关思考，用于语音链路
+        :param model_config: 用户自定义网关配置（见 model_config_service）
         :return: 编译后的 LangGraph 图
         """
-        chat_model = self._create_chat_model(custom_model, custom_thinking)
+        chat_model = self._create_chat_model(
+            custom_model=custom_model,
+            custom_thinking=custom_thinking,
+            model_config=model_config,
+        )
         tools = custom_tools or self.default_tools
         middleware = custom_middleware if custom_middleware is not None else self.default_middleware
         system_prompt = custom_system_prompt or self.default_system_prompt
@@ -364,6 +395,15 @@ async def get_agent_response(
     """
     if user_id:
         set_current_user_id(user_id)
+        # 非流式入口同样要认用户配置，否则同一个问题走不同接口会拿到不同模型的答案
+        if "model_config" not in kwargs:
+            try:
+                async with AsyncSessionLocal() as db:
+                    cfg = await model_config_service.get_active(db, user_id)
+                if cfg:
+                    kwargs["model_config"] = cfg
+            except Exception as e:
+                logger.error(f"读取模型配置失败，使用默认模型: {e}")
 
     try:
         # 1. 从工厂获取全新的 LangGraph Agent
@@ -556,6 +596,21 @@ async def get_agent_stream_response(
             logger.info(f"【Agent流式响应】获取会话历史成功，历史记录数: {len(history)}")
 
             messages = build_messages(history, query)
+
+            # 用户自定义模型：**每轮读一次**（本来每轮就会重建 Agent），
+            # 所以在设置页切换后下一句就生效，不需要重启服务。
+            if "model_config" not in kwargs:
+                try:
+                    async with AsyncSessionLocal() as db:
+                        cfg = await model_config_service.get_active(db, user_id)
+                    if cfg:
+                        kwargs["model_config"] = cfg
+                        logger.info(
+                            f"【Agent流式响应】使用自定义模型 {cfg['model']} @ {cfg['base_url']}"
+                        )
+                except Exception as e:
+                    # 读配置失败退回 .env 的默认模型：不能让一次 DB 抖动变成「问不了」
+                    logger.error(f"【Agent流式响应】读取模型配置失败，使用默认模型: {e}")
 
             agent = agent_factory.create_agent(custom_tools=custom_tools, **kwargs)
 

@@ -81,8 +81,10 @@ def _run_stream(monkeypatch, **call_kwargs) -> dict:
     """跑一遍流式响应，返回模型工厂实际收到的参数。"""
     seen: dict = {}
 
-    def _fake_create_chat_model(custom_model=None, custom_thinking=None):
+    def _fake_create_chat_model(custom_model=None, custom_thinking=None, model_config=None):
         seen["custom_thinking"] = custom_thinking
+        # 2026-11-15：多了一个用户自定义网关参数，签名同步扩一位
+        seen["model_config"] = model_config
         return _FakeToolModel(messages=iter([AIMessage(content="好的")]))
 
     monkeypatch.setattr(agent_factory, "_create_chat_model", _fake_create_chat_model)

@@ -29,6 +29,7 @@ from app.schemas.models import (
     PlanScheduleRequest,
     PlanUpdate,
 )
+from app.services import tag_service
 from app.utils.auth_utils import get_current_user_id
 
 note_router = APIRouter(prefix="/note", tags=["note"])
@@ -169,6 +170,26 @@ async def get_stats(
     """
     stats = await init_manager.note_service.get_category_stats(db, user_id)
     return success_response(data=stats)
+
+
+# ---------------------------------------------------------------------------
+# 标签（2026-11-15）
+# ⚠️ 必须定义在 `/{note_id}` 之前，否则 `/note/tags` 会被当成 note_id="tags"
+# ---------------------------------------------------------------------------
+
+
+@note_router.get("/tags")
+async def list_tags(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """该用户用过的全部标签，按使用次数倒序。
+
+    给三处用：列表页筛选、编辑器联想、复习规则的下拉选项。
+    颜色不做 —— 先让标签有实际出口，视觉层以后再说。
+    """
+    items = await tag_service.list_tags(db, user_id)
+    return success_response(data={"items": items, "total": len(items)})
 
 
 # ---------------------------------------------------------------------------

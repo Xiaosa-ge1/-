@@ -283,6 +283,7 @@ async def init_db():
         review_settings,
         user_memory,
         user_model,
+        user_model_config,
     )
 
     async with async_engine.begin() as conn:

@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import String, case, cast, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
@@ -34,6 +34,7 @@ from app.schemas.models import (
     PlanRuleUpdate,
     PlanUpdate,
 )
+from app.services import tag_service
 from app.utils.config import chroma_config
 from app.utils.input_sanitizer import sanitize_content
 from app.utils.path_tool import get_abstract_path
@@ -481,9 +482,16 @@ class NoteService:
         #   ① 打标签失败（如 prompt 文件权限错误）→ 回顾记录也不建；
         #   ② 用户创建时自己选了分类 → 整个任务跳过 → 同样不建。
         # 实测 52 篇笔记只有 2 条 review_records，就是这么来的。
-        user_provided_meta = payload.tags is not None or payload.category is not None
-        if not user_provided_meta:
-            _spawn(self._auto_tag(note_id, user_id, payload.content))
+        # 🔴 按字段独立判断（2026-11-15）：此前是「tags 或 category 任一非空
+        # 就整段跳过」，于是用户填了标签 → 分类永远不生成；选了分类 →
+        # 标签永远为空。两个字段由两次判断各自负责。
+        need_tags = not payload.tags
+        need_category = not payload.category
+        if need_tags or need_category:
+            _spawn(self._auto_tag(
+                note_id, user_id, payload.content,
+                need_tags=need_tags, need_category=need_category,
+            ))
         # 回顾记录无条件补建（只要正文非空），不看标签是否生成
         if (payload.content or "").strip():
             _spawn(self._ensure_review_record(note_id, user_id, note.created_at))
@@ -784,11 +792,21 @@ class NoteService:
         sort_by: str = "updated_at",
     ) -> tuple[list[NoteResponse], int]:
         """
-        分页查询笔记列表，支持按分类筛选和排序。tag 筛选为内存过滤。
+        分页查询笔记列表，支持按分类 / 标签筛选和排序。
+
+        🔴 标签过滤必须在 SQL 里做（2026-11-15）。此前是「先分页再内存过滤」，
+        选中一个标签后第一页经常只剩两三条，`total` 却还是全量 —— 翻页对不上，
+        「共 N 篇」也是错的。
         """
         conditions = [Note.user_id == user_id, is_note_row(), not_deleted()]
         if category:
             conditions.append(Note.category == category)
+        if tag:
+            # JSON_CONTAINS 是精确匹配数组元素，不能退化成 LIKE：
+            # 「RAG」会误命中「RAG 检索」，那样筛选结果没法解释
+            conditions.append(
+                func.json_contains(Note.tags, json.dumps(tag, ensure_ascii=False))
+            )
 
         # 先查总数
         count_stmt = select(func.count(Note.id)).where(*conditions)
@@ -818,10 +836,6 @@ class NoteService:
         notes = result.scalars().all()
 
         note_list = [self._doc_to_response(n) for n in notes]
-
-        # tag 为 JSON 数组，在 Python 层面过滤
-        if tag:
-            note_list = [n for n in note_list if n.tags and tag in n.tags]
 
         return note_list, total
 
@@ -1489,7 +1503,9 @@ class NoteService:
         也拿不到全量条数，用它只会得到一个「听起来确定、实际是抽样」的答案
         （2026-11-05 实测：「标题带笔记的有几篇」由语义检索答成 6 条，SQL 真值 13 条）。
 
-        :param keyword: 关键词，同时匹配标题与正文（LIKE 字面包含，`%`/`_` 已转义）
+        :param keyword: 关键词，同时匹配标题、正文与标签（LIKE 字面包含，
+            `%`/`_` 已转义）。标签此前不参与检索，用户打了一堆词却搜不到，
+            是「标签只写不读」的一部分。
         :param since: 创建时间下界（含）
         :param until: 创建时间上界（含）
         :param category: 分类 work/study/life/project
@@ -1523,7 +1539,11 @@ class NoteService:
             pattern = f"%{escaped}%"
             title_like = Note.title.like(pattern, escape="\\")
             content_like = Note.content.like(pattern, escape="\\")
-            match_conditions.append(or_(title_like, content_like))
+            # tags 是 JSON 数组，没有独立索引；转成字符串后 LIKE 是这个规模下
+            # 最省事的做法（116 篇笔记，全表扫的代价可以忽略）。
+            # 真要优化，得建 note_tags 关联表 —— 那是「标签数破两百」之后的事。
+            tags_like = cast(Note.tags, String).like(pattern, escape="\\")
+            match_conditions.append(or_(title_like, content_like, tags_like))
 
             # 一次 group by 同时拿到「标题命中总数」与「按分类的标题命中数」。
             # 拆成 count + group by 两次查询不仅多一次往返，
@@ -1777,24 +1797,60 @@ class NoteService:
 
         return text
 
-    async def _auto_tag(self, note_id: str, user_id: str, content: str):
+    async def _auto_tag(
+        self,
+        note_id: str,
+        user_id: str,
+        content: str,
+        *,
+        need_tags: bool = True,
+        need_category: bool = True,
+    ):
         """
         后台任务：LLM 分析笔记内容 → 生成标签和分类 → 写回 MySQL。
 
         **只负责打标签，不再顺带建回顾记录**（2026-11-05 拆分，见
         `_ensure_review_record` 的说明）。此方法在 create_note 结束后通过
         `_spawn` 执行，不阻塞保存响应，标签延迟出现是设计意图。
+
+        2026-11-15 修两处：
+        1. 此前用一个 `user_provided_meta` 布尔管两件事 —— 用户填了标签，
+           分类就永远不生成；选了分类，标签就永远为空。现在按字段独立判断。
+        2. 此前 `values(tags=tags)` 直接覆盖，用户在生成完成前手动加的标签
+           会被冲掉。现在取并集。
         """
         raw_output = ""
         json_str = ""
         try:
-            # 加载 prompt 模板并填充笔记内容
+            # 先拿「用户在用」的词表：它既要注入 prompt，也要用于生成后的归一化。
+            # 单独开一个短 session，不在调模型期间占着连接。
+            known: list[str] = []
+            current_tags: list[str] = []
+            current_category: str | None = None
+            try:
+                async with AsyncSessionLocal() as s0:
+                    known = await tag_service.known_names(s0, user_id)
+                    row0 = (await s0.execute(
+                        select(Note.tags, Note.category).where(
+                            Note.id == note_id, Note.user_id == user_id
+                        )
+                    )).first()
+                if row0:
+                    current_tags = [str(t) for t in (row0.tags or [])]
+                    current_category = row0.category
+            except Exception as e:
+                # 词表拿不到只影响归一化质量，不该让整个打标签失败
+                logger.error(f"读取常用标签失败 note_id={note_id}，继续生成: {e}")
+
             prompt_template = load_prompt("auto_tag_prompt")
-            prompt = prompt_template.replace("{content}", content)
+            prompt = (
+                prompt_template
+                .replace("{known_tags}", "、".join(known) if known else "（暂无）")
+                .replace("{content}", content)
+            )
 
             # 惰性导入避免模块级循环依赖
             from app.core.background_init import init_manager
-            from app.db.db_config import AsyncSessionLocal
             chat_model = init_manager.chat_model
 
             response = await chat_model.ainvoke([HumanMessage(content=prompt)])
@@ -1803,18 +1859,27 @@ class NoteService:
             # 提取 JSON：LLM 输出可能包含前言、markdown代码块等
             json_str = self._extract_json(raw_output)
 
-            # 解析 LLM 返回的 JSON
             result = json.loads(json_str)
-            tags = result.get("tags", [])
-            category = result.get("category", "life")
+            generated = result.get("tags") or []
+            category = (result.get("category") or "").strip()
+            if category not in {"work", "study", "life", "project"}:
+                category = ""
 
-            logger.info(f"自动标签生成完成 note_id={note_id}, tags={tags}, category={category}")
+            # 归一化后与已有标签取并集：用户手填的词不许被覆盖掉
+            normalized = tag_service.normalize_tags(generated, known) if need_tags else []
+            final_tags = tag_service.merge_unique(current_tags, normalized)
+            final_category = category if (need_category and category) else current_category
+
+            logger.info(
+                f"自动标签生成完成 note_id={note_id} generated={generated} "
+                f"final={final_tags} category={final_category}"
+            )
 
             async with AsyncSessionLocal() as session:
                 stmt = (
                     update(Note)
                     .where(Note.id == note_id, Note.user_id == user_id)
-                    .values(tags=tags, category=category)
+                    .values(tags=final_tags, category=final_category)
                 )
                 await session.execute(stmt)
                 await session.commit()
@@ -1831,7 +1896,7 @@ class NoteService:
                     from app.services.review_service import review_service as _rs
 
                     want = await _rs.default_review_enabled(
-                        session, user_id, row.title or "", category, tags
+                        session, user_id, row.title or "", final_category or "", final_tags
                     )
                     if want != bool(row.review_enabled):
                         await session.execute(
@@ -1851,7 +1916,7 @@ class NoteService:
                             )
                             await session.commit()
                         logger.info(
-                            f"【默认规则重判】note_id={note_id} 分类={category} → 复习开关={want}"
+                            f"【默认规则重判】note_id={note_id} 分类={final_category} → 复习开关={want}"
                         )
 
         except json.JSONDecodeError as e:

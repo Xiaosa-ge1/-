@@ -127,14 +127,27 @@ def build_openai_compat_chat_model(
     prefix: str = "CHAT",
     *,
     model_name: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
     streaming: bool = True,
     top_p: float | None = None,
     max_tokens: int | None = None,
     json_mode: bool = False,
     thinking: bool | None = None,
+    send_thinking: bool = True,
+    send_sampling: bool = True,
 ) -> BaseChatModel:
     """
     构造「OpenAI 兼容协议」的聊天模型（新网关 maas.qianwenaiapi.com）。
+
+    :param base_url: 覆盖 `{prefix}_BASE_URL`。用户自定义网关时走这里，
+        **不写进程级环境变量** —— 否则一次切换会影响所有并发请求与评测链路。
+    :param api_key: 覆盖 `{prefix}_API_KEY`，同上。
+    :param send_thinking: 是否把 `enable_thinking` 放进 extra_body。
+        这是通义网关的私有字段，部分第三方网关会当作非法参数直接 400，
+        所以自定义配置默认不发。
+    :param send_sampling: 是否发 temperature / top_p / seed。
+        推理类模型（o1 系）拒绝 temperature != 1，此时要能整体关掉。
 
     与 ChatTongyi 分支的关键差异：
     - 走标准 OpenAI 协议，**不需要** `_NormalizedTongyi` 那个修流式 tool_calls 的补丁；
@@ -178,15 +191,15 @@ def build_openai_compat_chat_model(
     """
     from langchain_openai import ChatOpenAI
 
-    base_url = os.getenv(f"{prefix}_BASE_URL")
-    api_key = os.getenv(f"{prefix}_API_KEY")
+    resolved_base_url = base_url or os.getenv(f"{prefix}_BASE_URL")
+    resolved_api_key = api_key or os.getenv(f"{prefix}_API_KEY")
     resolved_model = model_name or os.getenv(f"{prefix}_MODEL")
 
     missing = [
         key
         for key, value in (
-            (f"{prefix}_BASE_URL", base_url),
-            (f"{prefix}_API_KEY", api_key),
+            (f"{prefix}_BASE_URL", resolved_base_url),
+            (f"{prefix}_API_KEY", resolved_api_key),
             (f"{prefix}_MODEL", resolved_model),
         )
         if not value
@@ -205,26 +218,29 @@ def build_openai_compat_chat_model(
 
     kwargs: dict = {
         "model": resolved_model,
-        "api_key": api_key,
-        "base_url": base_url,
+        "api_key": resolved_api_key,
+        "base_url": resolved_base_url,
         "streaming": streaming,
-        "extra_body": {"enable_thinking": thinking},
     }
-    if temperature is not None:
-        kwargs["temperature"] = temperature
-    if resolved_top_p is not None:
-        kwargs["top_p"] = resolved_top_p
-    if seed is not None:
-        kwargs["seed"] = seed
+    if send_thinking:
+        kwargs["extra_body"] = {"enable_thinking": thinking}
+    if send_sampling:
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if resolved_top_p is not None:
+            kwargs["top_p"] = resolved_top_p
+        if seed is not None:
+            kwargs["seed"] = seed
     if max_tokens is not None:
         kwargs["max_tokens"] = max_tokens
     if json_mode:
         kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
 
+    # base_url 打日志：换模型时第一件事就是确认请求打到哪儿了
     logger.info(
-        f"📦 ChatModel 使用 OpenAI 兼容网关: {resolved_model} @ {base_url} "
-        f"(thinking={thinking}, json_mode={json_mode}, "
-        f"temperature={temperature}, top_p={resolved_top_p}, seed={seed})"
+        f"📦 ChatModel 使用 OpenAI 兼容网关: {resolved_model} @ {resolved_base_url} "
+        f"(thinking={thinking if send_thinking else 'off'}, json_mode={json_mode}, "
+        f"sampling={'on' if send_sampling else 'off'})"
     )
     return ChatOpenAI(**kwargs)
 
