@@ -49,7 +49,7 @@
 | [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | ✅ 批次 11 完成 | 评测后续修正项（全部 11 个批次已闭环） |
 | [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | ✅ 已验完 → **判定不合并** | 检索能力收编与长文链路退役（过程见 `archive/retrieval-consolidation-log.md`） |
 | [`model-and-tag-plan.md`](./decision-tracking/model-and-tag-plan.md) | 🟢 **已实施**（11-15） | 标签系统（聚合/归一化/筛选/检索）与自定义对话模型（Base URL + 模型名，切换免重启） |
-| [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`） |
+| [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **两期已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`）；二期加用户覆盖层——可改造、可开关、对话框里可手选，仍不开自建 |
 
 > 📌 **2026-10-26**：原「切分统一 / 检索回退 / 分层架构」三条线一并处置 —— 分别
 > 交付完毕、关闭、不做，**正文已删除**，结论留档在
