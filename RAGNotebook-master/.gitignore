@@ -117,3 +117,7 @@ backend/eval/report.json
 # 中断时的自动保存快照，非结论
 backend/eval/_history/report.autosave-*
 
+# 浏览器 MCP 的页面快照。后端拉起时 cwd 已指向临时目录，
+# 这条只是兜底：手动在项目里跑 npx 时它还是会写在这里
+.playwright-mcp/
+

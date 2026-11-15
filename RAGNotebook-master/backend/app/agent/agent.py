@@ -33,11 +33,13 @@ from app.agent.agent_tools import (
     update_plan_tool,
     what_time_is_now,
 )
+from app.agent.web_tools import browse_webpage
 from app.core.logger_handler import logger
 from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
 from app.services import skill_override_service
+from app.services.mcp_server_manager import mcp_server_manager
 from app.services.memory_service import memory_service
 from app.services.model_config_service import model_config_service
 from app.services.skill_service import skill_service
@@ -121,7 +123,7 @@ class AgentFactory:
     @staticmethod
     def _get_default_tools() -> list[BaseTool]:
         """获取默认工具列表"""
-        return [
+        tools = [
             what_time_is_now,
             # 统一检索：同时覆盖笔记与知识库，取代原先仅搜笔记的 search_notes_tool
             search_knowledge_tool,
@@ -154,6 +156,20 @@ class AgentFactory:
             # 技能：把「做事的口径」按需取进来（提示词里只有清单，正文在这里加载）
             load_skill_tool,
         ]
+        return tools
+
+    def _tools_for_round(self) -> list[BaseTool]:
+        """每轮现算工具集。
+
+        浏览器服务是后台任务拉起的，可能比应用晚几十秒才就绪。工具必须在
+        **每一轮**重新判断，而不是在工厂初始化时定死 —— 否则用户第一次问网页
+        时它还没起来，之后就一直用不上了，只能重启应用。
+        """
+        if not mcp_server_manager.is_ready:
+            return self.default_tools
+        if any(t.name == browse_webpage.name for t in self.default_tools):
+            return self.default_tools
+        return [*self.default_tools, browse_webpage]
 
     def _get_default_middleware(self) -> list:
         """获取默认中间件列表"""
@@ -283,7 +299,7 @@ class AgentFactory:
             custom_thinking=custom_thinking,
             model_config=model_config,
         )
-        tools = custom_tools or self.default_tools
+        tools = custom_tools or self._tools_for_round()
         middleware = custom_middleware if custom_middleware is not None else self.default_middleware
         system_prompt = custom_system_prompt or self.default_system_prompt
 
@@ -433,6 +449,23 @@ async def get_agent_response(
             "response": f"抱歉，处理您的请求时出现了错误: {str(e)}",
             "steps": []
         }
+
+# 网页读取追加的系统提示词。只在浏览器服务**真的就绪**时才拼接 ——
+# 不看开关本身，看服务能否握手：写了工具却没接上，模型会去找一个必然失败
+# 的工具。评测与关掉开关时逐字不出现，提示词缓存不受影响。
+WEB_TOOL_SUFFIX = """
+
+## 网页读取
+
+用户给出 http/https 链接、或要求总结某个网页时，用 `browse_webpage` 读正文。
+**不要先拿链接去 `search_knowledge_tool` 里找** —— 笔记里通常没有这个网页，
+查了只会得到「未找到」，然后误以为用户没记过。
+
+- 读到正文后照常回答；用户说「存下来 / 记到笔记里」再用 `create_note_tool`，
+  标题取页面标题，正文开头保留来源链接。
+- 读不到就如实说读不到，**不要凭链接猜内容**。
+- 它一次只读一个页面，不会点击、不会翻页；多个链接就分多次调。
+"""
 
 # 语音模式追加的系统提示词（2026-11-09）。
 # 只在 QueryRequest.voice=True 时拼接，页面打字与评测仍用原提示词。
@@ -587,6 +620,9 @@ async def get_agent_stream_response(
             logger.error(f"【Agent流式响应】技能注入失败，已忽略: {e}")
         if voice:
             parts.append(VOICE_STYLE_SUFFIX)
+        # 网页工具和这一段提示词一起出现：服务没就绪时，提示词里一个字都不提
+        if mcp_server_manager.is_ready:
+            parts.append(WEB_TOOL_SUFFIX)
         if len(parts) > 1:
             kwargs["custom_system_prompt"] = "".join(parts)
     # 🔴 2026-11-09 回滚：这里曾设 custom_thinking=False（省约 1.7s），真机验证发现

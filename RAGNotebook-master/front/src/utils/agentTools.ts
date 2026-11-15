@@ -75,6 +75,12 @@ const TOOL_LABELS: Record<string, { label: string; hint: string }> = {
     label: '加载技能',
     hint: '取一份做事的口径',
   },
+  // 外部网页：走 MCP 浏览器，唯一一个数据不来自本地库的工具，
+  // 所以要说清「去外面读」，否则用户会以为笔记里本来就有这段内容
+  browse_webpage: {
+    label: '读取网页',
+    hint: '打开链接并提取正文',
+  },
 }
 
 /** 未知工具不丢弃 —— 后端加工具后前端不至于显示空白 */

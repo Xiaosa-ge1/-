@@ -26,6 +26,7 @@ from app.router.review_router import review_router
 from app.router.skill_router import skill_router
 from app.router.user import file_router, user_router
 from app.services.database_session_manager import init_database_session_manager
+from app.services.mcp_server_manager import mcp_server_manager
 
 # 加载环境变量
 load_dotenv()
@@ -192,9 +193,16 @@ async def startup_event():
     # 放在 init_db 之后，否则表还没建；start() 内部是后台任务，不阻塞启动。
     await memory_audit_scheduler.start()
 
+    # 浏览器 MCP 服务：同样只排后台任务。首次要 npx 下载包，几十秒才就绪，
+    # 不能让整个应用等它；就绪前网页工具不出现，就绪后下一轮对话自动可用。
+    await mcp_server_manager.start()
+
 @app.on_event("shutdown")
 async def shutdown_event():
     """应用关闭时清理资源"""
+    # 先停浏览器服务：它是个 Node 进程树（npx → node → chromium），
+    # 不主动杀会留下孤儿浏览器一直占内存
+    await mcp_server_manager.stop()
     # 停掉审计循环（进程内任务，不取消会在引擎 dispose 后再碰数据库）
     await memory_audit_scheduler.stop()
 
