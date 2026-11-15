@@ -50,6 +50,13 @@
 | [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | ✅ 已验完 → **判定不合并** | 检索能力收编与长文链路退役（过程见 `archive/retrieval-consolidation-log.md`） |
 | [`model-and-tag-plan.md`](./decision-tracking/model-and-tag-plan.md) | 🟢 **已实施**（11-15） | 标签系统（聚合/归一化/筛选/检索）与自定义对话模型（Base URL + 模型名，切换免重启） |
 | [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **两期已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`）；二期加用户覆盖层——可改造、可开关、对话框里可手选，仍不开自建 |
+| [`mcp-browser-plan.md`](./decision-tracking/mcp-browser-plan.md) | 🟢 **已实施**（11-15） | MCP 第一层：浏览器读网页。只放行 1 个工具（官方 25 个、schema 22238 字符 → 1386，省 94%）；进程由后端自管，就绪前不注入工具与提示词 |
+| [`memory-system-plan.md`](./decision-tracking/memory-system-plan.md) | 🟢 **已实施并评测**（11-12） | Agent 记忆：四层 L0–L3、`purpose`/`trust_level`/双时态、3 个工具、设置页面板；审计不落库 |
+| [`review-and-summary-plan.md`](./decision-tracking/review-and-summary-plan.md) | 🟢 **已实施**；11-12 月历与每日文本 | 复习开关与每日总结：按分类/标签/关键词的用户级默认规则、`review_logs` 流水、月历热力图 |
+| [`feature-optimization-plan.md`](./decision-tracking/feature-optimization-plan.md) | 🟢 **批次 1、2 已完成**（11-07） | 功能层优化：今日回顾可用性、计划模块（`plan_rules` 重复计划、拖动排程）、Agent 工具能力 |
+| [`deadcode-cleanup-plan.md`](./decision-tracking/deadcode-cleanup-plan.md) | 🟡 **清单待拍板**（10-29） | 死代码处置：A 类可删约 700 行；C 类 14 项看着像死代码但不能删 |
+| [`desktop-packaging-plan.md`](./decision-tracking/desktop-packaging-plan.md) | 🟡 **方案待拍板**（10-29） | 桌面打包：数据本地、推理走 API、用户自填 Key；核心代价是换掉本地 reranker |
+| [`voice-assistant-plan.md`](./decision-tracking/voice-assistant-plan.md) | 🟢 **V1–V3 已落地**（11-09） | 语音输入与碎片记录：唤醒词、流式播报、断网补传；权威章节是 §8 |
 
 > 📌 **2026-10-26**：原「切分统一 / 检索回退 / 分层架构」三条线一并处置 —— 分别
 > 交付完毕、关闭、不做，**正文已删除**，结论留档在

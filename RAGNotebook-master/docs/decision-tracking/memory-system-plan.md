@@ -401,7 +401,9 @@ if "custom_system_prompt" not in kwargs:          # 调用方显式传了就不�
 - **Skill**：🟢 **已立项并实施**（2026-11-15）——[`skill-system-plan.md`](./skill-system-plan.md)。
   它把「做事的口径」从常驻提示词挪到 `app/skills/*.md`，按触发词直注或
   `load_skill_tool` 取；**不含新取数能力**，与记忆正交。
-- **MCP**：仍未立项。
+- **MCP**：🟢 **已落地第一个**（2026-11-15）——[`mcp-browser-plan.md`](./mcp-browser-plan.md)。
+  接的是浏览器 server，对外只放 `browse_webpage` 一个工具。它取的是**外部事实**（L0），
+  不进记忆；本方案里「外部内容入库前剥离指令型语句」那条对它的结论同样适用。
 
 三层之间的依赖关系是明确的：
 
