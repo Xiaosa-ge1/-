@@ -14,6 +14,14 @@ import { plainExcerpt } from '../utils/markdown'
 
 /** 列表每页条数。`loadNotes` 与 `hasMore` 必须共用这一个常量，不能各写一份 20 */
 const PAGE_SIZE = 20
+/**
+ * 搜索输入的静置时间（毫秒）。
+ *
+ * 搜索结果来自向量检索，一次请求就是一次 embedding + 一次 Chroma 查询 ——
+ * 不是本地过滤，不能每敲一个键都发。300ms 大致是「打字停顿」与「不觉得卡」的交界：
+ * 再短会漏掉正在输入的人，再长（500ms+）会让人觉得搜索框没反应。
+ */
+const SEARCH_DEBOUNCE_MS = 300
 
 const PREDEFINED_CATEGORIES = [
   { label: '全部', value: '' },
@@ -82,6 +90,15 @@ export default function NoteList() {
   const [page, setPage] = useState(1)
   const [category, setCategory] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  /**
+   * 实际生效的搜索词。
+   *
+   * 🔴 搜索走的是向量检索：每发一次就是一次 embedding + 一次 Chroma 查询。
+   * 直接把它绑到 `searchQuery` 上，等于用户每敲一个键打一发 —— 打「人工智能」
+   * 就是 4 次调用、4 份费用，列表还会随响应先后反复跳。
+   * 输入先静置 `SEARCH_DEBOUNCE_MS` 再落定；清空不等待（见下面的 effect）。
+   */
+  const [appliedQuery, setAppliedQuery] = useState('')
   /** 标签筛选（2026-11-15）：与搜索互斥，两者同时用语义不清楚 */
   const [tagList, setTagList] = useState<{ name: string; count: number }[]>([])
   const [activeTag, setActiveTag] = useState('')
@@ -114,15 +131,31 @@ export default function NoteList() {
   const listCtxRef = useRef('')
   /** 请求序号：后发的请求生效，先发的响应直接丢弃（切分类时旧请求不污染新列表） */
   const reqIdRef = useRef(0)
+  /** 搜索防抖定时器 */
+  const searchTimerRef = useRef<number | undefined>(undefined)
 
-  const loadNotes = useCallback(async (pageNum: number, reset = false) => {
-    const ctx = `${category || ''}|${searchQuery}|${activeTag}`
+  useEffect(() => {
+    const q = searchQuery.trim()
+    window.clearTimeout(searchTimerRef.current)
+    // 清空用 0ms：用户清掉搜索词就是要马上看回全量列表，不该再等 300ms。
+    // 仍走定时器而不是直接 setState —— effect 体内同步 setState 会触发级联渲染。
+    searchTimerRef.current = window.setTimeout(
+      () => setAppliedQuery(q),
+      q ? SEARCH_DEBOUNCE_MS : 0,
+    )
+    return () => window.clearTimeout(searchTimerRef.current)
+  }, [searchQuery])
+
+  const loadNotes = useCallback(async (pageNum: number, reset = false, queryOverride?: string) => {
+    // 回车提交时防抖还没落定，用调用方传入的词；否则会拿上一轮的关键词去查
+    const q = (queryOverride ?? appliedQuery).trim()
+    const ctx = `${category || ''}|${q}|${activeTag}`
     if (ctx !== listCtxRef.current) {
       listCtxRef.current = ctx
       loadedPageRef.current = 0
     }
     // 搜索走向量检索，一次性返回全部，没有下一页
-    if (searchQuery && pageNum > 1) return
+    if (q && pageNum > 1) return
     // 主动重载（批量删除/改分类/切分类）从第 1 页重新开始
     if (reset) loadedPageRef.current = 0
     // 🔴 只接受「紧接下一页」的请求。切换分类后底部哨兵会立刻用旧页码回调一次，
@@ -133,8 +166,8 @@ export default function NoteList() {
     setLoading(true)
     try {
       let result: { data?: NoteListResponse; message?: string }
-      if (searchQuery) {
-        result = await notesApi.search(searchQuery)
+      if (q) {
+        result = await notesApi.search(q)
       } else {
         result = await notesApi.list({
           page: pageNum,
@@ -154,7 +187,7 @@ export default function NoteList() {
       loadedPageRef.current = pageNum
       setPage(pageNum)
       // 搜索结果的 total_count 就是结果条数，不能拿来算翻页
-      setHasMore(searchQuery ? false : pageNum * PAGE_SIZE < totalCount)
+      setHasMore(q ? false : pageNum * PAGE_SIZE < totalCount)
     } catch (err) {
       // 失败时停住，不要让底部哨兵无限重试拖垮后端；切换分类/重新搜索会自动恢复
       console.error('[NoteList] 加载笔记失败', err)
@@ -162,7 +195,7 @@ export default function NoteList() {
     } finally {
       if (reqId === reqIdRef.current) setLoading(false)
     }
-  }, [category, searchQuery, activeTag])
+  }, [category, appliedQuery, activeTag])
 
   const refreshCategories = useCallback(async (extra: string[] = []) => {
     try {
@@ -195,7 +228,8 @@ export default function NoteList() {
     setHasMore(true)
     loadNotes(1, true)
     void refreshTags()
-  }, [category, searchQuery, activeTag, refreshTags])
+    // 只认落定后的词：输入过程中每敲一个字都拉一次标签列表是白拉
+  }, [category, appliedQuery, activeTag, refreshTags])
 
   useEffect(() => {
     refreshCategories(extraCategories)
@@ -239,8 +273,12 @@ export default function NoteList() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
+    // 回车是「现在就要查」：不等防抖落定，直接用当前输入发出去
+    const q = searchQuery.trim()
+    window.clearTimeout(searchTimerRef.current)
+    setAppliedQuery(q)
     setPage(1)
-    loadNotes(1, true)
+    loadNotes(1, true, q)
   }
 
   const formatDate = (dateStr: string) => {
