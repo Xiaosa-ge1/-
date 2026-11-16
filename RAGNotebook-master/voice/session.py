@@ -22,6 +22,7 @@ import uuid
 from collections.abc import Callable
 
 from voice.backend_client import AuthError, NetworkError
+from voice.cue import play_wake_chime
 from voice.offline import PendingAudio
 from voice.tts import MAX_SPEECH_CHARS, SentenceBuffer, TTSSpeaker
 from voice.wake_listener import LISTENING, THINKING, WakeListener
@@ -39,10 +40,18 @@ EventSink = Callable[[str, dict], None]
 
 
 class VoiceSession:
-    def __init__(self, listener: WakeListener, speaker: TTSSpeaker | None = None, pending: PendingAudio | None = None) -> None:
+    def __init__(
+        self,
+        listener: WakeListener,
+        speaker: TTSSpeaker | None = None,
+        pending: PendingAudio | None = None,
+        cue_player: Callable[[], bool] | None = None,
+    ) -> None:
         self.listener = listener
         self.client = listener.client
         self.speaker = speaker or TTSSpeaker(self.client)
+        # 唤醒反馈音：默认真的播；测试注入一个哑实现，免得跑单测时音箱乱响
+        self.cue_player = cue_player or play_wake_chime
         self._session_id = ""
         self._lock = threading.Lock()
         self._cancel = threading.Event()
@@ -77,6 +86,14 @@ class VoiceSession:
 
     def on_wake(self, text: str, wav: bytes, remainder: str) -> None:
         """唤醒回调。同一段里唤醒词后面紧跟着的话直接当第一轮提问。"""
+        # 🔴 先给反馈再干活（2026-11-16）：用户此前只能从终端日志判断有没有唤醒。
+        # 一声 240ms 的本地双音，零延迟、不走网络；唤醒段自带提问时也照样响 ——
+        # 它确认的是「听见了」，不是「我要开始回答了」。
+        if getattr(self.listener.config, "wake_cue", True):
+            if self.cue_player():
+                logger.info("【语音】唤醒反馈音已播放")
+            else:
+                logger.warning("【语音】唤醒反馈音播放失败（不影响会话）")
         self._cancel_idle_timer()
         self._new_session()
         if not remainder:

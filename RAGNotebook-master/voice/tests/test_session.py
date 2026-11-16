@@ -231,7 +231,7 @@ class SessionFlowTests(unittest.TestCase):
 
         self.speaker = RecordingSpeaker()
         self.speaker.listener = self.listener
-        self.session = VoiceSession(self.listener, speaker=self.speaker)
+        self.session = VoiceSession(self.listener, speaker=self.speaker, cue_player=lambda: True)
         self.listener.set_callbacks(self.session.on_wake, self.session.handle_utterance)
 
     @property

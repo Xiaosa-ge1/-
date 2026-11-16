@@ -60,9 +60,11 @@ class VoiceConfig:
         self.rms_threshold = int(pick("VOICE_RMS_THRESHOLD", "300"))
         self.min_voice_ms = int(pick("VOICE_MIN_VOICE_MS", "150"))
         self.silence_ms = int(pick("VOICE_SILENCE_MS", "400"))
-        # 会话态（已唤醒）可以更早断句：用户说完就想立刻得到回应，
-        # 而待唤醒时要留够两遍「小薇」之间的停顿，所以两档不同。
-        self.silence_ms_listening = int(pick("VOICE_SILENCE_MS_LISTENING", "300"))
+        # 🔴 2026-11-16 真机反馈改定：会话态原来 300ms 就断句，用户说到一半停一下
+        # 就被切成两句（第一句半截被送去回答，后半句成了新问题）。中文正常换气
+        # 停顿在 400~800ms，300 必然误判。现在给 1000ms：代价是每轮多等 0.7s，
+        # 相对于 ASR + Agent 的几秒可以忽略，而「话说完整」比「早 0.7s」重要得多。
+        self.silence_ms_listening = int(pick("VOICE_SILENCE_MS_LISTENING", "1000"))
         self.max_segment_ms = int(pick("VOICE_MAX_SEGMENT_MS", "30000"))
 
         # 🔴 自适应门限（2026-11-09）：固定 300 对远场太严、对风扇太松。
@@ -113,6 +115,11 @@ class VoiceConfig:
             for part in pick("VOICE_CUE_TEXTS", "嗯,好,嗯嗯").split(",")
             if part.strip()
         ] or [self.cue_text]
+
+        # 🔴 唤醒反馈音（2026-11-16）：和上面的语气词分开。语气词是回答前的
+        # 填充（用户不要），这个是「我听见了」的确认 —— 一声 240ms 的双音，
+        # 本地合成、异步播放、不走网络。关掉：VOICE_WAKE_CUE=0。
+        self.wake_cue = pick("VOICE_WAKE_CUE", "1").lower() not in ("0", "false", "no", "off")
 
         # 断网留存与重传（批次 3）：只在网络类错误时把音频留在本机临时目录，
         # 恢复后按顺序补传。VOICE_OFFLINE_RETRY=0 可关。
