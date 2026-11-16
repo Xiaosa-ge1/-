@@ -508,6 +508,20 @@ async def list_fragments(
     return success_response(data={"fragments": [item.model_dump() for item in fragments]})
 
 
+@note_router.get("/fragments/recent")
+async def list_recent_fragments(
+    days: int = Query(30, ge=1, le=3650, description="往前看多少天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """最近 N 天的碎片，倒序。
+
+    🔴 必须声明在 `GET /note/{note_id}` 之前，否则 `fragments` 会被当成 note_id。
+    """
+    fragments = await init_manager.note_service.list_recent_fragments(db, user_id, days)
+    return success_response(data={"fragments": [item.model_dump() for item in fragments]})
+
+
 @note_router.post("/fragments/{fragment_id}/promote")
 async def promote_fragment(
     fragment_id: str,

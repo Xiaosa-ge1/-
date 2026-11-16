@@ -222,6 +222,16 @@ def unique_note_ids(documents: list) -> list[str]:
     return unique
 
 
+def _recent_window_days(days: int) -> int:
+    """把「往前看几天」夹到合法区间。
+
+    单独抽出来是为了能测：边界算错不会有任何报错，只会安静地少几天或多几天。
+    下界 1（今天当天），上界 3650（十年）—— 再大就不是「最近」了，
+    而且会让一次查询扫全表。
+    """
+    return max(1, min(int(days), 3650))
+
+
 class NoteService:
     """
     笔记服务 —— 单例模式（模块级实例 note_service）。
@@ -1324,6 +1334,33 @@ class NoteService:
                 Note.created_at < end,
             )
             .order_by(Note.created_at.asc())
+        )
+        fragments = (await db.execute(stmt)).scalars().all()
+        return [self._doc_to_response(item) for item in fragments]
+
+    async def list_recent_fragments(
+        self, db: AsyncSession, user_id: str, days: int = 30
+    ) -> list[NoteResponse]:
+        """最近 N 天的碎片，按时间**倒序**（最新的在最前）。
+
+        为什么要这一条：原来只有「按某一天取」的接口，页面只能看到今天，
+        昨天记的那句就再也翻不出来了 —— 用户的原话是「希望每天的碎片都被记录下来」。
+
+        不做分页游标：碎片量级是「一天几条」，一年也就一千条上下，
+        按时间窗取比按 id 翻页更符合「我想看上周记的」这个真实动作。
+        """
+        span = _recent_window_days(days)
+        start = datetime.combine(date.today() - timedelta(days=span - 1), time.min)
+
+        stmt = (
+            select(Note)
+            .where(
+                Note.user_id == user_id,
+                Note.note_type == "fragment",
+                not_deleted(),
+                Note.created_at >= start,
+            )
+            .order_by(Note.created_at.desc())
         )
         fragments = (await db.execute(stmt)).scalars().all()
         return [self._doc_to_response(item) for item in fragments]

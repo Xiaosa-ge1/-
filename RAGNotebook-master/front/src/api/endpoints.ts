@@ -73,6 +73,7 @@ export const endpoints = {
   planRuleDelete: (id: string) => `/note/plan-rules/${id}`,
   // 今日碎片（note_type=fragment，转正后才成为笔记）
   fragmentList: '/note/fragments',
+  fragmentRecent: '/note/fragments/recent',
   fragmentCreate: '/note/fragments',
   fragmentPromote: (id: string) => `/note/fragments/${id}/promote`,
 

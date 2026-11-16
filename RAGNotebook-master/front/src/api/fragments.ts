@@ -22,6 +22,19 @@ export const fragmentApi = {
     return res.data.data?.fragments ?? []
   },
 
+  /**
+   * 最近 N 天的碎片，倒序（最新在前）。
+   *
+   * 和 `list()` 的区别不是参数而是**用途**：`list()` 服务「今天记了什么」，
+   * 这一个服务「上周三我记的那句是什么」。后者才是「每天都被记录下来」。
+   */
+  listRecent: async (days = 30) => {
+    const res = await client.get<ApiResponse<FragmentListResponse>>(endpoints.fragmentRecent, {
+      params: { days },
+    })
+    return res.data.data?.fragments ?? []
+  },
+
   create: async (text: string) => {
     const res = await client.post<ApiResponse<Note>>(endpoints.fragmentCreate, { text })
     return res.data.data

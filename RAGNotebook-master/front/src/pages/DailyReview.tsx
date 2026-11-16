@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { GraduationCap, CheckCircle2, XCircle, ChevronRight, FilePlus, RefreshCw } from 'lucide-react'
+import { GraduationCap, CheckCircle2, XCircle, ChevronRight, RefreshCw } from 'lucide-react'
 import { reviewApi } from '../api/review'
-import { fragmentApi } from '../api/fragments'
-import type { Note, ReviewItem, ReviewMarkResult, ReviewQuestionSet } from '../types/api'
+import type { ReviewItem, ReviewMarkResult, ReviewQuestionSet } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
 import ReviewCalendar from '../components/review/ReviewCalendar'
 import DayJournal from '../components/review/DayJournal'
+import FragmentPanel from '../components/review/FragmentPanel'
 
 /** 一篇笔记的本轮成果。按用户要求只在本次会话里累计，不落库、刷新即丢。 */
 interface NoteResult {
@@ -36,12 +36,6 @@ export default function DailyReview() {
   const [results, setResults] = useState<NoteResult[]>([])
   const [currentStats, setCurrentStats] = useState({ correct: 0, wrong: 0 })
 
-  // ── 今日碎片 ──
-  // 与复习并列但彼此独立：复习是「到期该巩固的知识」，碎片是「今天冒出来的念头」。
-  // 碎片还没转正，所以不进复习队列、也不在笔记列表里。
-  const [fragments, setFragments] = useState<Note[]>([])
-  const [promotingId, setPromotingId] = useState<string | null>(null)
-
   // ── 今日小结 / 我的想法 ──
   // 两块文本由 <DayJournal /> 自己管：小结走缓存（当天第一次才调模型），
   // 想法是用户手写、失焦自动保存。这里只留一个刷新计数给日历用。
@@ -54,24 +48,6 @@ export default function DailyReview() {
       toast.error('加载复习内容失败')
     }).finally(() => setLoading(false))
   }, [])
-
-  useEffect(() => {
-    // 碎片区加载失败不该影响复习主流程：一块空着，好过整页报错
-    fragmentApi.list().then(setFragments).catch(() => {})
-  }, [])
-
-  const handlePromote = (fragment: Note) => {
-    setPromotingId(fragment.id)
-    fragmentApi
-      .promote(fragment.id)
-      .then(() => {
-        // 转正后它就不再是碎片了，从这一区移走；笔记列表里会出现
-        setFragments((prev) => prev.filter((item) => item.id !== fragment.id))
-        toast.success('已存为笔记，去笔记列表可以继续补内容')
-      })
-      .catch(() => toast.error('转为笔记失败，请重试'))
-      .finally(() => setPromotingId(null))
-  }
 
   const current = items[currentIndex]
   const quizSet = current ? quiz[current.note_id] : null
@@ -413,51 +389,10 @@ export default function DailyReview() {
         </div>
       )}
 
-      {/* ── 今日碎片 ──
-          与上方「今日复习」并列但独立：碎片是今天记下的念头，还不是笔记。
-          点「转为笔记」才改类型、写向量、补建回顾记录 —— 那之后它才进笔记列表、才被检索到。 */}
-      <div className="mt-10 pt-6 border-t border-[var(--color-divider)]">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">碎片</h2>
-          {fragments.length > 0 && (
-            <span className="text-xs text-[var(--color-text-tertiary)]">{fragments.length} 条</span>
-          )}
-        </div>
-        <p className="text-[11px] text-[var(--color-text-placeholder)] mb-3">
-          在对话里说「记一下：……」
-        </p>
-
-        {fragments.length === 0 ? (
-          <p className="text-xs text-[var(--color-text-tertiary)] py-2">还没有。</p>
-        ) : (
-          <ul className="space-y-2">
-            {fragments.map((fragment) => (
-              <li
-                key={fragment.id}
-                className="flex items-start gap-3 px-3 py-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-card)]"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-[var(--color-text)] whitespace-pre-wrap break-words">
-                    {fragment.content}
-                  </p>
-                  <p className="text-[10px] text-[var(--color-text-placeholder)] mt-1">
-                    {(fragment.created_at || '').slice(11, 16)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handlePromote(fragment)}
-                  disabled={promotingId === fragment.id}
-                  className="shrink-0 flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] disabled:opacity-50 transition-colors"
-                >
-                  <FilePlus size={11} />
-                  {promotingId === fragment.id ? '转换中…' : '转为笔记'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {/* ── 碎片 ──
+          与上方「今日复习」并列但独立：复习是「到期该巩固的知识」，
+          碎片是「今天冒出来的念头」。写入、按天分组、往前翻都在组件里。 */}
+      <FragmentPanel />
 
       {/* ── 今日小结 / 我的想法 ──
           两块并列，刻意分开：左边是 AI 从今天的记录里读出来的事实，
