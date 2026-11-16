@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked, Paperclip } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -17,6 +17,9 @@ import { describeTool } from '../utils/agentTools'
 import { rehypeCitations } from '../utils/rehypeCitations'
 import { stripOuterFence } from '../utils/markdown'
 import SkillPicker from '../components/chat/SkillPicker'
+import ChatPlusMenu from '../components/chat/ChatPlusMenu'
+import ReferencePicker, { type ChatReference } from '../components/chat/ReferencePicker'
+import { uploadApi } from '../api/upload'
 import type { SkillItem } from '../api/skills'
 import {
   cancelVoiceTurn,
@@ -41,6 +44,8 @@ interface Message {
   sources?: SourceItem[]
   suggestion?: SuggestionData
   savedAt?: number
+  /** 这一条发送时附了哪些资料（只用于气泡下方那行小字；刷新后不保留） */
+  attached?: string[]
 }
 
 /**
@@ -276,13 +281,26 @@ export default function AIChat() {
   // 它表达的是「这次按周报的口径写」，不是「以后都按周报写」，后者是设置页的开关。
   const [activeSkill, setActiveSkill] = useState<SkillItem | null>(null)
   const [skillOpen, setSkillOpen] = useState(false)
+  /**
+   * 本轮附上的资料（笔记 / 知识库文档 / 临时文件）。
+   *
+   * 和技能的区别要说清：技能改的是**写法**（按周报的口径组织），
+   * 引用改的是**依据**（这一轮看这几份东西）。两者可以叠加。
+   *
+   * 只对这一条消息生效 —— 发完就清空，也不进会话历史（见 chat_context_service）。
+   */
+  const [refs, setRefs] = useState<ChatReference[]>([])
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [refOpen, setRefOpen] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   // ── 语音输入 ──
   // recording：正在录；asrBusy：录音已停、正在上传转写。
   // 转写结果只**填进输入框**，不自动发送 —— ASR 的专有名词错字很常见，
   // 直接发出去会让模型基于错字检索，错误会被下游放大。
   const [recording, setRecording] = useState(false)
   const [asrBusy, setAsrBusy] = useState(false)
-  const [asrTip, setAsrTip] = useState('')
+  const [inputTip, setInputTip] = useState('')
   const recordingRef = useRef<Recording | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   /** 历史消息的轨迹卡是逐条展开的：不能用当前轮那个全局 showThinking 控制 */
@@ -453,11 +471,11 @@ export default function AIChat() {
   }, [sessionId, navigate])
 
   // ── 语音输入逻辑 ──
-  const asrTipTimer = useRef<number | null>(null)
+  const inputTipTimer = useRef<number | null>(null)
   const showTip = useCallback((text: string) => {
-    setAsrTip(text)
-    if (asrTipTimer.current) window.clearTimeout(asrTipTimer.current)
-    asrTipTimer.current = window.setTimeout(() => setAsrTip(''), 4000)
+    setInputTip(text)
+    if (inputTipTimer.current) window.clearTimeout(inputTipTimer.current)
+    inputTipTimer.current = window.setTimeout(() => setInputTip(''), 4000)
   }, [])
 
   const startRec = useCallback(async () => {
@@ -465,7 +483,7 @@ export default function AIChat() {
     try {
       recordingRef.current = await startRecording()
       setRecording(true)
-      setAsrTip('')
+      setInputTip('')
     } catch {
       showTip('无法访问麦克风，请检查浏览器权限')
     }
@@ -518,14 +536,49 @@ export default function AIChat() {
   // 离开页面时释放麦克风，别让系统一直显示「正在使用麦克风」
   useEffect(() => () => { recordingRef.current?.cancel() }, [])
 
+  /**
+   * 上传一份临时文件。
+   *
+   * 只把「引用」记下来，**不在这里解析**：正文由后端按 `name` 去读，
+   * 解析分派和路径校验跟编辑器「插入附件」共用同一份代码
+   * （见 chat_context_service._from_file）。前端再解一遍就等于多一套要维护的逻辑。
+   */
+  const handlePickFile = useCallback(async (file: File | null | undefined) => {
+    if (!file) return
+    setUploading(true)
+    try {
+      const uploaded = await uploadApi.file(file)
+      setRefs((prev) =>
+        prev.some((r) => r.kind === 'file' && r.name === uploaded.name)
+          ? prev
+          : [...prev, {
+              kind: 'file' as const,
+              name: uploaded.name,
+              title: uploaded.filename,
+              hint: `${Math.max(1, Math.round(uploaded.size / 1024))} KB`,
+            }],
+      )
+    } catch (e) {
+      const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      showTip(detail || '文件没传上去，换一个再试')
+    } finally {
+      setUploading(false)
+    }
+  }, [showTip])
+
   const handleSend = useCallback(async (query: string) => {
     if (!query.trim() || loading) return
 
-    const userMsg: Message = { role: 'user', content: query }
+    const userMsg: Message = {
+      role: 'user',
+      content: query,
+      attached: refs.length ? refs.map((r) => r.title) : undefined,
+    }
     setMessages((prev) => [...prev, userMsg])
     setInput('')
-    // 选中的技能只对这一条生效；留着会让下一条也带上，而用户很可能没注意
+    // 选中的技能和引用都只对这一条生效；留着会让下一条也带上，而用户很可能没注意
     setActiveSkill(null)
+    setRefs([])
     setCurrentThinking('')
     setCurrentSteps([])
     setToolTrace([])
@@ -538,7 +591,7 @@ export default function AIChat() {
 
     await start(
       '/chat/agent/query/stream',
-      { query, session_id: sessionId, skill: activeSkill?.name },
+      { query, session_id: sessionId, skill: activeSkill?.name, references: refs.length ? refs : undefined },
       {
         onThinking: (stage, content) => {
           if (!steps.includes(stage)) steps.push(stage)
@@ -626,7 +679,7 @@ export default function AIChat() {
     // 这里统一收尾，避免「正在理解你的问题…」永久挂住。
     setCurrentThinking('')
     setTraceDone(true)
-  }, [loading, sessionId, start, navigate, flushContent, activeSkill])
+  }, [loading, sessionId, start, navigate, flushContent, activeSkill, refs])
 
   // 把某条助手回答沉淀成笔记；失败静默，不能因为存不了就打断对话
   // 🔴 按钮要等 await 回来才变成「已保存」，这期间还能连点 —— 不挡住会存出好几份
@@ -747,9 +800,17 @@ export default function AIChat() {
               )}
               <div className={`max-w-[75%] ${msg.role === 'user' ? 'order-first' : ''}`}>
                 {msg.role === 'user' ? (
-                  <div className="px-4 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-sm">
-                    {msg.content}
-                  </div>
+                  <>
+                    <div className="px-4 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-sm">
+                      {msg.content}
+                    </div>
+                    {/* 附了哪些资料：不写这一行，用户过两轮就分不清那次回答到底看的是什么 */}
+                    {msg.attached && msg.attached.length > 0 && (
+                      <p className="mt-1 text-right text-[11px] text-[var(--color-text-tertiary)]">
+                        附：{msg.attached.join('、')}
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <>
                     {/* 历史轮次的轨迹：刷新页面后仍能看到「它自己查了什么」 */}
@@ -891,10 +952,19 @@ export default function AIChat() {
 
       <div className="border-t border-[var(--color-border)] bg-[var(--color-card)] px-6 py-4">
         <div className="max-w-3xl mx-auto">
-          {asrTip && (
-            <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{asrTip}</p>
+          {inputTip && (
+            <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{inputTip}</p>
           )}
           <div className="relative">
+            {plusOpen && (
+              <ChatPlusMenu
+                onPickSkill={() => { setPlusOpen(false); setSkillOpen(true) }}
+                onPickReference={() => { setPlusOpen(false); setRefOpen(true) }}
+                onPickFile={() => { setPlusOpen(false); fileInputRef.current?.click() }}
+                onClose={() => setPlusOpen(false)}
+                uploading={uploading}
+              />
+            )}
             {skillOpen && (
               <SkillPicker
                 onPick={(skill) => { setActiveSkill(skill); setSkillOpen(false) }}
@@ -902,21 +972,69 @@ export default function AIChat() {
                 onClose={() => setSkillOpen(false)}
               />
             )}
+            {refOpen && (
+              <ReferencePicker
+                picked={refs}
+                onPick={(ref) => {
+                  setRefs((prev) => prev.some(
+                    (r) => r.kind === ref.kind && (r.id ?? r.name) === (ref.id ?? ref.name),
+                  ) ? prev : [...prev, ref])
+                }}
+                onClose={() => setRefOpen(false)}
+              />
+            )}
+
+            {/* 上传走的是编辑器那套附件接口：同一份落盘目录，没有第二套清理逻辑 */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,.md,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                // 清空 value：不然选同一个文件第二次不触发 onChange
+                e.target.value = ''
+                void handlePickFile(file)
+              }}
+            />
 
             <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] focus-within:ring-2 focus-within:ring-[var(--color-accent)]">
-              {activeSkill && (
+              {(activeSkill || refs.length > 0) && (
                 <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]">
-                    <BookMarked size={11} className="text-[var(--color-text-secondary)]" />
-                    {activeSkill.title}
-                    <button
-                      onClick={() => setActiveSkill(null)}
-                      title="这条不用技能"
-                      className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--color-text-tertiary)] hover:bg-[var(--color-border)]"
-                    >
-                      <X size={10} />
-                    </button>
-                  </span>
+                  {activeSkill && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]">
+                      <BookMarked size={11} className="text-[var(--color-text-secondary)]" />
+                      {activeSkill.title}
+                      <button
+                        onClick={() => setActiveSkill(null)}
+                        title="这条不用技能"
+                        className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--color-text-tertiary)] hover:bg-[var(--color-border)]"
+                      >
+                        <X size={10} />
+                      </button>
+                    </span>
+                  )}
+                  {refs.map((r) => {
+                    const key = `${r.kind}:${r.id ?? r.name}`
+                    const Icon = r.kind === 'file' ? Paperclip : FileText
+                    return (
+                      <span
+                        key={key}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]"
+                        title={r.kind === 'document' ? '知识库文档' : r.kind === 'file' ? '临时文件' : '笔记'}
+                      >
+                        <Icon size={11} className="shrink-0 text-[var(--color-text-secondary)]" />
+                        <span className="max-w-[180px] truncate">{r.title}</span>
+                        <button
+                          onClick={() => setRefs((prev) => prev.filter((x) => `${x.kind}:${x.id ?? x.name}` !== key))}
+                          title="这一条不附它"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[var(--color-text-tertiary)] hover:bg-[var(--color-border)]"
+                        >
+                          <X size={10} />
+                        </button>
+                      </span>
+                    )
+                  })}
                 </div>
               )}
 
@@ -931,16 +1049,27 @@ export default function AIChat() {
 
               <div className="flex items-center justify-between px-2 pb-2">
                 <button
-                  onClick={() => setSkillOpen((v) => !v)}
+                  onClick={() => {
+                    // 三个面板互斥：同时开着会叠在一起，也说不清点的是哪个
+                    setPlusOpen((v) => !v)
+                    setSkillOpen(false)
+                    setRefOpen(false)
+                  }}
                   data-skill-toggle
-                  title="选择技能（周报、会议纪要、笔记整理）"
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                    skillOpen
+                  data-chat-plus-toggle
+                  title={refs.length ? `附加资料 ${refs.length} 份` : '附加资料或选技能'}
+                  className={`relative flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                    plusOpen || skillOpen || refOpen || refs.length
                       ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
                       : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
                   }`}
                 >
                   <Plus size={14} />
+                  {refs.length > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--color-accent)] px-1 text-[9px] font-medium leading-none text-white">
+                      {refs.length}
+                    </span>
+                  )}
                 </button>
 
                 <div className="flex items-center gap-1.5">

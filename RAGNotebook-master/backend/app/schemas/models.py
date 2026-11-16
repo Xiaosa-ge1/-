@@ -5,6 +5,24 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class ChatReference(BaseModel):
+    """本轮对话附带的资料引用（2026-11-16）。
+
+    只传「引用哪一份」，**不传正文**：正文由后端按 `user_id` 取，
+    越权和伪造都压在这一层，客户端塞不进一段自己编的内容当资料。
+
+    - `note`：`id` 是笔记 id
+    - `document`：`name` 是知识库文件名
+    - `file`：`name` 是 `/note/upload/file` 返回的落盘名
+    """
+
+    kind: Literal["note", "document", "file"]
+    id: str | None = None
+    name: str | None = None
+    # 仅用于「读不到时怎么称呼它」，真实标题以库里的为准
+    title: str | None = None
+
+
 class QueryRequest(BaseModel):
     """查询请求模型"""
     session_id: str | None = None
@@ -15,6 +33,8 @@ class QueryRequest(BaseModel):
     # 用户在对话框里手动选中的技能（如 weekly-report）。选中后强制注入该技能正文，
     # 不再看触发词 —— 用户明说要用，就别让字面匹配改主意。默认 None ⇒ 行为不变。
     skill: str | None = None
+    # 本轮附上的资料。**只对这一轮有效**，不写会话历史（详见 chat_context_service）。
+    references: list[ChatReference] | None = None
 
 
 class RAGRequest(BaseModel):

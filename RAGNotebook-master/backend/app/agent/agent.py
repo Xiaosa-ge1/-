@@ -39,6 +39,7 @@ from app.db.db_config import AsyncSessionLocal
 from app.rag.knowledge_search import build_sources_event, build_suggestion_event, has_created_note
 from app.services import session_manager as sm
 from app.services import skill_override_service
+from app.services.chat_context_service import build_reference_block
 from app.services.mcp_server_manager import mcp_server_manager
 from app.services.memory_service import memory_service
 from app.services.model_config_service import model_config_service
@@ -564,6 +565,7 @@ async def get_agent_stream_response(
         custom_tools: list[BaseTool] | None = None,
         voice: bool = False,
         skill: str | None = None,
+        references: list[dict] | None = None,
         **kwargs
 ) -> AsyncGenerator[str, None]:
     """
@@ -578,6 +580,8 @@ async def get_agent_stream_response(
     :param custom_tools: 自定义工具（可选）
     :param voice: 语音模式（回答会被朗读：提示词更短更口语。**不关思考** ——
         关思考会让模型把过渡语当最终回答、不生成工具调用，见下方注释）
+    :param references: 本轮附上的资料引用（`[{"kind": "note", "id": ...}]`）。
+        正文在这里按 user_id 取，不进会话历史
     :param kwargs: 其他参数
     :return: 流式响应生成器
     """
@@ -618,6 +622,21 @@ async def get_agent_stream_response(
         except Exception as e:
             # 技能是增强，坏了退回「没有技能」的原始行为
             logger.error(f"【Agent流式响应】技能注入失败，已忽略: {e}")
+
+        # 本轮用户附上的资料（笔记 / 知识库文档 / 临时文件）。
+        # 只拼 system prompt，**不拼进 query** —— query 会落库，下一轮连同
+        # 两万字一起重发；不进历史正好等于「只对这一轮有效」。
+        if references:
+            try:
+                async with AsyncSessionLocal() as db:
+                    block = await build_reference_block(db, user_id, references)
+                if block:
+                    parts.append(block)
+                    logger.info(f"【Agent流式响应】已注入 {len(references)} 份引用资料")
+            except Exception as e:
+                # 读不到就退回「没附资料」，别让一次读库失败变成问不了
+                logger.error(f"【Agent流式响应】引用资料注入失败，已忽略: {e}")
+
         if voice:
             parts.append(VOICE_STYLE_SUFFIX)
         # 网页工具和这一段提示词一起出现：服务没就绪时，提示词里一个字都不提

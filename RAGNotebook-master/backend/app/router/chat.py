@@ -31,7 +31,13 @@ async def query_stream(
 
     return StreamingResponse(
         get_agent_stream_response(
-            request.query, session_id, user_id, voice=request.voice, skill=request.skill
+            request.query,
+            session_id,
+            user_id,
+            voice=request.voice,
+            skill=request.skill,
+            # 引用只传「哪一份」，正文由 agent 层按 user_id 去取
+            references=[r.model_dump() for r in request.references] if request.references else None,
         ),
         media_type="text/event-stream",
         headers={
