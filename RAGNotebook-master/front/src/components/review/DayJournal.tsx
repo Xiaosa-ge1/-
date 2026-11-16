@@ -82,8 +82,8 @@ export default function DayJournal() {
   const counts = summary?.counts
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-      <section className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] px-4 py-3.5">
+    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+      <section className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] px-5 py-4">
         <div className="flex items-center justify-between mb-2.5">
           <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">今日小结</h2>
           {(summary?.summary || summaryError) && !summaryLoading && (
@@ -105,23 +105,23 @@ export default function DayJournal() {
             <div className="h-3 w-2/3 rounded bg-[var(--color-bg-tertiary)] animate-pulse" />
           </div>
         ) : summary?.summary ? (
-          <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] whitespace-pre-wrap">
+          <p className="text-[13px] leading-7 text-[var(--color-text-secondary)] whitespace-pre-wrap">
             {summary.summary}
           </p>
         ) : (
-          <p className="text-xs text-[var(--color-text-tertiary)] leading-relaxed">
+          <p className="text-[13px] leading-7 text-[var(--color-text-tertiary)]">
             {summaryError || summary?.message || '还没有内容。'}
           </p>
         )}
 
-        <p className="text-[10px] text-[var(--color-text-placeholder)] mt-3">
+        <p className="mt-3.5 text-[11px] text-[var(--color-text-placeholder)]">
           {counts
             ? `${counts.notes} 篇笔记 · ${counts.plans_done}/${counts.plans} 条计划`
             : ''}
         </p>
       </section>
 
-      <section className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] px-4 py-3.5">
+      <section className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] px-5 py-4">
         <div className="flex items-center justify-between mb-2.5">
           <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">我的想法</h2>
           <span className="text-[11px] text-[var(--color-text-placeholder)]">
@@ -135,7 +135,7 @@ export default function DayJournal() {
           onBlur={() => void commit()}
           maxLength={2000}
           placeholder="今天计划完成得怎么样，思路有没有变化…"
-          className="w-full min-h-[96px] resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-xs leading-relaxed text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:border-[var(--color-accent)]"
+          className="w-full min-h-[132px] resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2.5 text-[13px] leading-7 text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none focus:border-[var(--color-accent)]"
         />
 
       </section>

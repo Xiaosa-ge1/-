@@ -95,3 +95,69 @@ def test_prompt_forbids_making_things_up():
     prompt = load_prompt("daily_summary_prompt")
     assert "简洁流畅" in prompt
     assert "不要编" in prompt
+
+
+def test_每条笔记带正文摘要而不是只有标题(monkeypatch):
+    """只给标题时模型只能复述目录 —— 2026-11-16「总结模板不完善」的根因。"""
+    captured: dict = {}
+
+    class _Chat:
+        async def ainvoke(self, messages):
+            captured["prompt"] = messages[0].content
+            return SimpleNamespace(content="今天在查索引失效的原因。")
+
+    monkeypatch.setattr(init_manager, "chat_model", _Chat(), raising=False)
+
+    notes = [Note(
+        id="n1", user_id="u1", title="MySQL 索引失效",
+        content="## 结论\n\n失效是因为**隐式类型转换**，不是没建索引。",
+        category="study", note_type="note",
+    )]
+
+    asyncio.run(_service().build_daily_summary(_SeqDB([notes, [], []]), "u1", date(2026, 11, 7)))
+
+    prompt = captured["prompt"]
+    assert "隐式类型转换" in prompt, "正文摘要必须进 prompt，否则模型写不出具体做了什么"
+    assert "（study）" in prompt, "分类要带上，模型才能把同类事情合并"
+    # 只检查素材那几行：提示词模板自己带 ** 加粗，不能一并断言
+    assert "## 结论" not in prompt and "**隐式" not in prompt, "markdown 标记不该出现在素材里"
+
+
+def test_笔记过多时只列前十五篇并说明(monkeypatch):
+    captured: dict = {}
+
+    class _Chat:
+        async def ainvoke(self, messages):
+            captured["prompt"] = messages[0].content
+            return SimpleNamespace(content="今天写了很多。")
+
+    monkeypatch.setattr(init_manager, "chat_model", _Chat(), raising=False)
+
+    notes = [
+        Note(id=f"n{i}", user_id="u1", title=f"第 {i} 篇", content="正文", note_type="note")
+        for i in range(20)
+    ]
+
+    asyncio.run(_service().build_daily_summary(_SeqDB([notes, [], []]), "u1", date(2026, 11, 7)))
+
+    prompt = captured["prompt"]
+    assert "第 14 篇" in prompt
+    assert "第 15 篇" not in prompt, "第 16 篇起不该再进 prompt"
+    assert "另有 5 篇没列出" in prompt, "没列出多少要交代，否则模型以为今天只写了 15 篇"
+
+
+def test_摘要剥掉图片与链接只留文字():
+    from app.services.note_service import _summary_excerpt
+
+    text = "看这张 ![截图](/media/x.png) 还有[这篇](https://e.com) 的结论"
+    out = _summary_excerpt(text)
+    assert "截图" not in out and "/media" not in out
+    assert "这篇" in out and "https://e.com" not in out
+    assert "结论" in out
+
+
+def test_摘要超长会截断并加省略号():
+    from app.services.note_service import _summary_excerpt
+
+    out = _summary_excerpt("字" * 500, 20)
+    assert len(out) == 21 and out.endswith("…")

@@ -232,6 +232,33 @@ def _recent_window_days(days: int) -> int:
     return max(1, min(int(days), 3650))
 
 
+#: 每日总结里每条笔记最多带多少字正文。150 字够交代「写了什么、结论是什么」，
+#: 再多就会让模型开始复述原文 —— 总结变成摘要，读起来比笔记还长。
+_SUMMARY_EXCERPT_CHARS = 150
+
+#: 每日总结最多列多少篇。一天写 30 篇的情况不存在，但改脚本批量导入会造出来。
+_SUMMARY_MAX_NOTES = 15
+
+
+def _summary_excerpt(text: str, limit: int = _SUMMARY_EXCERPT_CHARS) -> str:
+    """把笔记正文压成一行，喂给总结模型。
+
+    🔴 为什么不能只给标题：提示词要求「不要逐条罗列」，但材料里只有标题时，
+    模型能做的只有复述标题 —— 生成出来是「今天写了《XX》《YY》」这种目录，
+    读了对今天没有任何回忆价值。2026-11-16 用户说的「总结模板不完善」就是这个。
+
+    只剥标记、不做摘要：这里不该调第二次模型（一次总结已经够慢），
+    截断交给 `limit`，语义浓缩交给真正写总结的那一步。
+    """
+    cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text or "")   # 图片整段丢掉
+    cleaned = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cleaned)   # 链接只留文字
+    cleaned = re.sub(r"[`*_>#|~-]+", " ", cleaned)               # markdown 标记
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[:limit].rstrip() + "…"
+
+
 class NoteService:
     """
     笔记服务 —— 单例模式（模块级实例 note_service）。
@@ -1416,6 +1443,9 @@ class NoteService:
 
         素材只取**当天新建**的笔记与**当天**的计划，刻意不算「当天修改过的笔记」——
         改一个错字就进总结的话，噪音会盖过真正的产出。
+
+        每篇笔记带 150 字摘要（`_summary_excerpt`），不只给标题：只有标题时
+        模型只能复述目录，写不出「今天到底做了什么」。
         """
         day = target_day or date.today()
         start = datetime.combine(day, time.min)
@@ -1443,8 +1473,8 @@ class NoteService:
             )
         )).scalars().all()
 
-        fragment_titles = (await db.execute(
-            select(Note.title).where(
+        fragment_contents = (await db.execute(
+            select(Note.content).where(
                 Note.user_id == user_id,
                 Note.note_type == "fragment",
                 not_deleted(),
@@ -1452,18 +1482,28 @@ class NoteService:
                 Note.created_at < end,
             ).order_by(Note.created_at.asc())
         )).scalars().all()
-        fragment_count = len(fragment_titles)
+        fragment_count = len(fragment_contents)
 
-        note_lines = [f"- {item.title}" for item in notes]
+        # 每条带一句摘要而不是只有标题：标题是「产品经理职责」，摘要是
+        # 「拆了招聘 JD 里的三条要求」，后者才是能被写成总结的东西。
+        note_lines = []
+        for item in notes[:_SUMMARY_MAX_NOTES]:
+            category = f"（{item.category}）" if item.category else ""
+            excerpt = _summary_excerpt(item.content or "")
+            head = f"- 《{item.title}》{category}"
+            note_lines.append(f"{head}：{excerpt}" if excerpt else head)
+        if len(notes) > _SUMMARY_MAX_NOTES:
+            note_lines.append(f"- 另有 {len(notes) - _SUMMARY_MAX_NOTES} 篇没列出")
+
         plan_lines = []
         for plan in plans:
             clock = plan.plan_start.strftime("%H:%M") if plan.plan_start else ""
             state = "已完成" if plan.plan_done else "未完成"
             plan_lines.append(f"- {clock} {plan.title}（{state}）".replace("  ", " "))
 
-        # 碎片只给前 5 条标题：全塞进 prompt 会让总结变成复述，
+        # 碎片只给前 5 条、每条 80 字：全塞进 prompt 会让总结变成复述，
         # 而完全不给又会让「只记了碎片」的那天被总结成「什么都没干」。
-        fragment_lines = [f"- {title}" for title in fragment_titles[:5]]
+        fragment_lines = [f"- {_summary_excerpt(text, 80)}" for text in fragment_contents[:5]]
 
         counts = {
             "notes": len(notes),

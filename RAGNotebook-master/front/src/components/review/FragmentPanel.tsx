@@ -104,7 +104,7 @@ export default function FragmentPanel() {
   }
 
   return (
-    <div className="mt-10 border-t border-[var(--color-divider)] pt-6">
+    <div>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-heading text-sm font-semibold text-[var(--color-text)]">碎片</h2>
         <span className="text-xs text-[var(--color-text-tertiary)]">
@@ -165,7 +165,7 @@ export default function FragmentPanel() {
                       <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-text)]">
                         {fragment.content}
                       </p>
-                      <p className="mt-1 text-[10px] text-[var(--color-text-placeholder)]">
+                      <p className="mt-1 text-[11px] text-[var(--color-text-placeholder)]">
                         {(fragment.created_at || '').slice(11, 16)}
                       </p>
                     </div>

@@ -162,245 +162,256 @@ export default function DailyReview() {
   const totalCorrect = results.reduce((s, r) => s + r.correct, 0)
   const totalWrong = results.reduce((s, r) => s + r.wrong, 0)
   const finishedCount = results.filter((r) => !r.skipped && r.mark?.success === true).length
+  // 2026 年 11 月 16 日 · 周一
+  const todayLabel = (() => {
+    const now = new Date()
+    const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][now.getDay()]
+    return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${week}`
+  })()
+
   const skippedCount = results.filter((r) => r.skipped).length
   const failedCount = results.filter((r) => !r.skipped && r.mark?.success !== true).length
 
   return (
-    <div className="max-w-2xl mx-auto py-8 px-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-heading text-xl font-semibold text-[var(--color-text)]">{t('review.title')}</h1>
+    <div className="max-w-3xl mx-auto py-8 px-6">
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-xl font-semibold text-[var(--color-text)]">{t('review.title')}</h1>
+          {/* 这一页的主题就是「今天」，标出日期比只写一个「每日回顾」有用 */}
+          <p className="mt-1 text-xs text-[var(--color-text-tertiary)]">{todayLabel}</p>
+        </div>
         {!loading && items.length > 0 && (
-          <span className="text-xs text-[var(--color-text-tertiary)]">
+          <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">
             {t('review.progress')}: {results.length}/{items.length}
             {showQuiz && questions.length > 0 && ` · 第 ${questionIndex + 1}/${questions.length} 题`}
           </span>
         )}
       </div>
 
-      {/* 月度记录：复习量与计划完成度共用一张卡，切 tab 换维度。
-          放在复习流之上 —— 它回答「这个月我做得怎么样」，比单篇队列更先需要看到。 */}
-      <div className="mb-4">
+      {/* 全页统一节奏：卡片之间一律 16px，不再「有的加分隔线、有的不加」。
+          之前日历与复习挨着（mb-4）、碎片与小结各带一条 border-t + 32px，
+          同一页三种间距，看起来就像几块东西随手堆上去。 */}
+      <div className="space-y-4">
+        {/* 月度记录：复习量与计划完成度共用一张卡，切 tab 换维度。
+            放在复习流之上 —— 它回答「这个月我做得怎么样」，比单篇队列更先需要看到。 */}
         <ReviewCalendar refreshKey={calendarKey} />
-      </div>
 
-      {loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-[var(--color-bg-tertiary)] rounded-lg animate-pulse" />
-          ))}
-        </div>
-      ) : completed ? (
-        <div className="space-y-4">
-          <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <GraduationCap size={22} className="text-[var(--color-success)]" />
-              <div>
-                <p className="text-base font-medium text-[var(--color-text)]">本轮回顾完成</p>
-                <p className="text-xs text-[var(--color-text-tertiary)] mt-0.5">
-                  {items.length} 篇笔记 · 共 {totalQuestions} 道题
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2 mb-4">
-              {[
-                { label: '完成篇数', value: finishedCount, hint: `共 ${items.length} 篇` },
-                { label: '答对', value: totalCorrect, hint: '题' },
-                { label: '答错', value: totalWrong, hint: '题' },
-                { label: '跳过', value: skippedCount, hint: '篇' },
-              ].map((cell) => (
-                <div key={cell.label} className="rounded-md bg-[var(--color-bg-secondary)] px-3 py-2.5 text-center">
-                  <p className="text-lg font-semibold text-[var(--color-text)]">{cell.value}</p>
-                  <p className="text-[10px] text-[var(--color-text-tertiary)] mt-0.5">{cell.label} · {cell.hint}</p>
-                </div>
+        {loading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-32 bg-[var(--color-bg-tertiary)] rounded-lg animate-pulse" />
               ))}
             </div>
+            ) : completed ? (
+            <div className="space-y-4">
+              <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6">
+                <div className="flex items-center gap-3 mb-5">
+                  <GraduationCap size={22} className="text-[var(--color-success)]" />
+                  <div>
+                    <p className="text-base font-medium text-[var(--color-text)]">本轮回顾完成</p>
+                    <p className="text-xs text-[var(--color-text-tertiary)] mt-0.5">
+                      {items.length} 篇笔记 · 共 {totalQuestions} 道题
+                    </p>
+                  </div>
+                </div>
 
-            {failedCount > 0 && (
-              <p className="text-[11px] text-[var(--color-danger)] mb-3">
-                有 {failedCount} 篇标记进度失败，下次还会出现在队列里。
-              </p>
-            )}
-            <p className="text-[11px] text-[var(--color-text-placeholder)]">
-              刷新后清零。
-            </p>
-          </div>
+                <div className="grid grid-cols-4 gap-2 mb-4">
+                  {[
+                    { label: '完成篇数', value: finishedCount, hint: `共 ${items.length} 篇` },
+                    { label: '答对', value: totalCorrect, hint: '题' },
+                    { label: '答错', value: totalWrong, hint: '题' },
+                    { label: '跳过', value: skippedCount, hint: '篇' },
+                  ].map((cell) => (
+                    <div key={cell.label} className="rounded-md bg-[var(--color-bg-secondary)] px-3 py-2.5 text-center">
+                      <p className="text-lg font-semibold text-[var(--color-text)]">{cell.value}</p>
+                      <p className="text-[11px] text-[var(--color-text-tertiary)] mt-0.5">{cell.label} · {cell.hint}</p>
+                    </div>
+                  ))}
+                </div>
 
-          <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-5 space-y-3">
-            <p className="text-xs font-medium text-[var(--color-text-secondary)]">逐篇明细与复习进度</p>
-            {results.map((r) => (
-              <div key={r.noteId} className="flex items-start justify-between gap-3 py-2 border-t border-[var(--color-divider)] first:border-0">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-[var(--color-text)] truncate">{r.title}</p>
-                  <p className="text-[11px] text-[var(--color-text-tertiary)] mt-0.5">
-                    {r.skipped
-                      ? '已跳过（题目没生成出来）'
-                      : `答对 ${r.correct}/${r.total} 题 · 答错 ${r.wrong} 题`}
+                {failedCount > 0 && (
+                  <p className="text-[11px] text-[var(--color-danger)] mb-3">
+                    有 {failedCount} 篇标记进度失败，下次还会出现在队列里。
                   </p>
-                </div>
-                <div className="text-right shrink-0">
-                  {r.mark?.success ? (
-                    <>
-                      <p className="text-[11px] text-[var(--color-text-secondary)]">
-                        第 {r.mark.review_count} 次回顾 · 间隔 {r.mark.interval_days} 天
-                      </p>
-                      <p className="text-[10px] text-[var(--color-text-placeholder)] mt-0.5">
-                        下次 {(r.mark.next_review_at || '').slice(0, 10)}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-[11px] text-[var(--color-text-placeholder)]">进度未更新</p>
-                  )}
-                </div>
+                )}
+                <p className="text-[11px] text-[var(--color-text-placeholder)]">
+                  刷新后清零。
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState icon={<GraduationCap size={48} />} message={t('review.empty')} />
-      ) : (
-        <div className="space-y-4">
-          {!showQuiz ? (
-            <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6">
-              <h3 className="text-base font-medium text-[var(--color-text)] mb-3">{current?.title}</h3>
-              <p className="text-xs text-[var(--color-text-tertiary)] mb-4">
-                {t('review.today')} | 已回顾 {current?.review_count || 0} 次
-              </p>
-              <button
-                onClick={() => handleStartQuiz(current.note_id)}
-                className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-[var(--color-accent)] text-white hover:bg-blue-700 transition-colors"
-              >
-                开始回顾
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          ) : questionLoading ? (
-            <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-4">
-              <div className="h-4 w-3/4 bg-[var(--color-bg-tertiary)] rounded animate-pulse" />
-              <div className="space-y-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-10 bg-[var(--color-bg-tertiary)] rounded animate-pulse" />
+
+              <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-5 space-y-3">
+                <p className="text-xs font-medium text-[var(--color-text-secondary)]">逐篇明细与复习进度</p>
+                {results.map((r) => (
+                  <div key={r.noteId} className="flex items-start justify-between gap-3 py-2 border-t border-[var(--color-divider)] first:border-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-[var(--color-text)] truncate">{r.title}</p>
+                      <p className="text-[11px] text-[var(--color-text-tertiary)] mt-0.5">
+                        {r.skipped
+                          ? '已跳过（题目没生成出来）'
+                          : `答对 ${r.correct}/${r.total} 题 · 答错 ${r.wrong} 题`}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {r.mark?.success ? (
+                        <>
+                          <p className="text-[11px] text-[var(--color-text-secondary)]">
+                            第 {r.mark.review_count} 次回顾 · 间隔 {r.mark.interval_days} 天
+                          </p>
+                          <p className="text-[11px] text-[var(--color-text-placeholder)] mt-0.5">
+                            下次 {(r.mark.next_review_at || '').slice(0, 10)}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-[var(--color-text-placeholder)]">进度未更新</p>
+                      )}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
-          ) : questions.length === 0 ? (
-            <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-3">
-              <p className="text-sm text-[var(--color-text)]">《{current?.title}》这次没生成出题目</p>
-              <p className="text-xs text-[var(--color-text-tertiary)]">
-                {quizSet?.error || '模型返回的内容无法解析，重试一次通常就好。'}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => current && void handleRegenerate()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-[var(--color-accent)] text-white hover:opacity-90"
-                >
-                  <RefreshCw size={12} />
-                  重新生成
-                </button>
-                <button
-                  onClick={() => void finishNote(true)}
-                  className="px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]"
-                >
-                  跳过这篇
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-sm font-medium text-[var(--color-text)]">{currentQuestion?.question}</h3>
-                <span className="text-[10px] text-[var(--color-text-placeholder)] shrink-0">
-                  {questionIndex + 1}/{questions.length}
-                </span>
-              </div>
-              <div className="space-y-2">
-                {(currentQuestion?.choices ?? []).map((opt, i) => {
-                  const isSelected = selectedAnswer === opt
-                  const isCorrectAnswer = opt === currentQuestion?.answer
-                  let className = 'w-full text-left px-4 py-3 rounded-md border text-sm transition-colors '
-                  if (!showResult) {
-                    className += 'border-[var(--color-border)] hover:border-[var(--color-accent)] cursor-pointer'
-                  } else if (isCorrectAnswer) {
-                    className += 'border-[var(--color-success)] bg-[var(--color-success-bg)] text-[var(--color-success)]'
-                  } else if (isSelected && !isCorrectAnswer) {
-                    className += 'border-[var(--color-danger)] bg-[var(--color-danger-bg)] text-[var(--color-danger)]'
-                  } else {
-                    className += 'border-[var(--color-border)] opacity-50'
-                  }
-                  return (
-                    <button key={i} className={className} onClick={() => !showResult && handleAnswer(opt)} disabled={showResult}>
-                      <span className="text-xs text-[var(--color-text-tertiary)] mr-2">{String.fromCharCode(65 + i)}.</span>
-                      {opt}
-                      {showResult && isCorrectAnswer && <CheckCircle2 size={14} className="inline ml-2" />}
-                      {showResult && isSelected && !isCorrectAnswer && <XCircle size={14} className="inline ml-2" />}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {showResult && (
-                <>
-                  <div className={`px-4 py-3 rounded-md text-sm ${selectedAnswer === currentQuestion?.answer ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]' : 'bg-[var(--color-danger-bg)] text-[var(--color-danger)]'}`}>
-                    {selectedAnswer === currentQuestion?.answer ? t('review.correct') : t('review.wrong')}
+            ) : items.length === 0 ? (
+            <EmptyState icon={<GraduationCap size={48} />} message={t('review.empty')} />
+            ) : (
+            <div className="space-y-4">
+              {!showQuiz ? (
+                <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6">
+                  <h3 className="text-base font-medium text-[var(--color-text)] mb-3">{current?.title}</h3>
+                  <p className="text-xs text-[var(--color-text-tertiary)] mb-4">
+                    {t('review.today')} | 已回顾 {current?.review_count || 0} 次
+                  </p>
+                  <button
+                    onClick={() => handleStartQuiz(current.note_id)}
+                    className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-[var(--color-accent)] text-white hover:bg-blue-700 transition-colors"
+                  >
+                    开始回顾
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              ) : questionLoading ? (
+                <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-4">
+                  <div className="h-4 w-3/4 bg-[var(--color-bg-tertiary)] rounded animate-pulse" />
+                  <div className="space-y-2">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className="h-10 bg-[var(--color-bg-tertiary)] rounded animate-pulse" />
+                    ))}
                   </div>
-                  {currentQuestion?.evidence && (
-                    <div className="px-3 py-2 rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
-                      <p className="text-[10px] text-[var(--color-text-placeholder)] mb-1">原文依据</p>
-                      <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] whitespace-pre-wrap">
-                        {currentQuestion.evidence}
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {showResult && (
-                <div className="flex justify-between items-center gap-2">
+                </div>
+              ) : questions.length === 0 ? (
+                <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-3">
+                  <p className="text-sm text-[var(--color-text)]">《{current?.title}》这次没生成出题目</p>
+                  <p className="text-xs text-[var(--color-text-tertiary)]">
+                    {quizSet?.error || '模型返回的内容无法解析，重试一次通常就好。'}
+                  </p>
                   <div className="flex gap-2">
-                    {questionIndex === 0 && (
-                      <button
-                        onClick={() => void handleRegenerate()}
-                        className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)]"
-                      >
-                        <RefreshCw size={12} />
-                        换一组题
-                      </button>
-                    )}
+                    <button
+                      onClick={() => current && void handleRegenerate()}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-[var(--color-accent)] text-white hover:opacity-90"
+                    >
+                      <RefreshCw size={12} />
+                      重新生成
+                    </button>
                     <button
                       onClick={() => void finishNote(true)}
-                      disabled={savingResult}
-                      className="px-2 py-1.5 text-[11px] text-[var(--color-text-placeholder)] hover:text-[var(--color-text-secondary)] disabled:opacity-50"
+                      className="px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]"
                     >
                       跳过这篇
                     </button>
                   </div>
-                  <button
-                    onClick={nextQuestion}
-                    disabled={savingResult}
-                    className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-[var(--color-accent)] text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                  >
-                    {savingResult ? '保存中…' : questionIndex < questions.length - 1 ? '下一题' : '完成这篇'}
-                    <ChevronRight size={14} />
-                  </button>
+                </div>
+              ) : (
+                <div className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-4">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h3 className="text-sm font-medium text-[var(--color-text)]">{currentQuestion?.question}</h3>
+                    <span className="text-[11px] text-[var(--color-text-placeholder)] shrink-0">
+                      {questionIndex + 1}/{questions.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {(currentQuestion?.choices ?? []).map((opt, i) => {
+                      const isSelected = selectedAnswer === opt
+                      const isCorrectAnswer = opt === currentQuestion?.answer
+                      let className = 'w-full text-left px-4 py-3 rounded-md border text-sm transition-colors '
+                      if (!showResult) {
+                        className += 'border-[var(--color-border)] hover:border-[var(--color-accent)] cursor-pointer'
+                      } else if (isCorrectAnswer) {
+                        className += 'border-[var(--color-success)] bg-[var(--color-success-bg)] text-[var(--color-success)]'
+                      } else if (isSelected && !isCorrectAnswer) {
+                        className += 'border-[var(--color-danger)] bg-[var(--color-danger-bg)] text-[var(--color-danger)]'
+                      } else {
+                        className += 'border-[var(--color-border)] opacity-50'
+                      }
+                      return (
+                        <button key={i} className={className} onClick={() => !showResult && handleAnswer(opt)} disabled={showResult}>
+                          <span className="text-xs text-[var(--color-text-tertiary)] mr-2">{String.fromCharCode(65 + i)}.</span>
+                          {opt}
+                          {showResult && isCorrectAnswer && <CheckCircle2 size={14} className="inline ml-2" />}
+                          {showResult && isSelected && !isCorrectAnswer && <XCircle size={14} className="inline ml-2" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {showResult && (
+                    <>
+                      <div className={`px-4 py-3 rounded-md text-sm ${selectedAnswer === currentQuestion?.answer ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]' : 'bg-[var(--color-danger-bg)] text-[var(--color-danger)]'}`}>
+                        {selectedAnswer === currentQuestion?.answer ? t('review.correct') : t('review.wrong')}
+                      </div>
+                      {currentQuestion?.evidence && (
+                        <div className="px-3 py-2 rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
+                          <p className="text-[10px] text-[var(--color-text-placeholder)] mb-1">原文依据</p>
+                          <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] whitespace-pre-wrap">
+                            {currentQuestion.evidence}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {showResult && (
+                    <div className="flex justify-between items-center gap-2">
+                      <div className="flex gap-2">
+                        {questionIndex === 0 && (
+                          <button
+                            onClick={() => void handleRegenerate()}
+                            className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-tertiary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)]"
+                          >
+                            <RefreshCw size={12} />
+                            换一组题
+                          </button>
+                        )}
+                        <button
+                          onClick={() => void finishNote(true)}
+                          disabled={savingResult}
+                          className="px-2 py-1.5 text-[11px] text-[var(--color-text-placeholder)] hover:text-[var(--color-text-secondary)] disabled:opacity-50"
+                        >
+                          跳过这篇
+                        </button>
+                      </div>
+                      <button
+                        onClick={nextQuestion}
+                        disabled={savingResult}
+                        className="flex items-center gap-2 px-4 py-2 text-sm rounded-md bg-[var(--color-accent)] text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                      >
+                        {savingResult ? '保存中…' : questionIndex < questions.length - 1 ? '下一题' : '完成这篇'}
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* ── 碎片 ──
-          与上方「今日复习」并列但独立：复习是「到期该巩固的知识」，
-          碎片是「今天冒出来的念头」。写入、按天分组、往前翻都在组件里。 */}
-      <FragmentPanel />
+        {/* ── 碎片 ──
+            与上方「今日复习」并列但独立：复习是「到期该巩固的知识」，
+            碎片是「今天冒出来的念头」。写入、按天分组、往前翻都在组件里。 */}
+        <FragmentPanel />
 
-      {/* ── 今日小结 / 我的想法 ──
-          两块并列，刻意分开：左边是 AI 从今天的记录里读出来的事实，
-          右边是只有你能写的判断。合成一个框会同时毁掉两边。 */}
-      <div className="mt-8 pt-6 border-t border-[var(--color-divider)]">
+        {/* ── 今日小结 / 我的想法 ──
+            两块并列，刻意分开：左边是 AI 从今天的记录里读出来的事实，
+            右边是只有你能写的判断。合成一个框会同时毁掉两边。 */}
         <DayJournal />
       </div>
-
     </div>
   )
 }
