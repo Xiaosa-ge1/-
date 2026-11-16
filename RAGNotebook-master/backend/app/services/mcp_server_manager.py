@@ -128,7 +128,11 @@ class MCPServerManager:
         try:
             if sys.platform == "win32":
                 # npx → node → chromium 三层，只 terminate 最外层会留下孤儿浏览器
-                subprocess.run(
+                # 🔴 必须 to_thread：subprocess.run 是同步阻塞的，taskkill 要等整棵
+                #    进程树退出（最长 10s）。直接调会把事件循环占住 —— 观感就是
+                #    「点了关闭没反应」，而这正好发生在关应用的路径上。
+                await asyncio.to_thread(
+                    subprocess.run,
                     ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                     capture_output=True,
                     timeout=10,
