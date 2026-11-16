@@ -73,6 +73,7 @@ const enUS = {
     reorder: 'Reordering documents',
     summarize: 'Generating answer',
     welcome: "Hello! I'm your AI assistant. How can I help you?",
+    welcomeHint: 'Ask anything, or pick a starting point below',
     quickQuestions: 'Quick Questions',
     viewMore: 'View more ({{count}})',
     timeJustNow: 'just now',

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked, Paperclip } from 'lucide-react'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked, Paperclip, FilePlus2, Library, ListTodo, GraduationCap } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -12,6 +12,7 @@ import { sessionsApi } from '../api/sessions'
 import { notesApi, transcribeAudio } from '../api/notes'
 import { startRecording, type Recording } from '../utils/audio'
 import { useThemeStore } from '../stores/useThemeStore'
+import { useSessionStore } from '../stores/useSessionStore'
 import { groupSources, type SourceGroup } from '../utils/sources'
 import { describeTool } from '../utils/agentTools'
 import { rehypeCitations } from '../utils/rehypeCitations'
@@ -270,11 +271,27 @@ const quickQuestions = [
   '推荐几本提升思维的书',
 ]
 
+/**
+ * 空态的四个圆形入口。
+ *
+ * 参考图里是「录音纪要 / 文档解读」这类能力入口 —— 本项目没有对应能力，
+ * 不摆假按钮。这里改成已有页面的真实跳转，视觉借它的圆形排布。
+ */
+const emptyEntries = [
+  { icon: FilePlus2, labelKey: 'nav.notes', to: '/notes/new' },
+  { icon: Library, labelKey: 'nav.knowledge', to: '/knowledge' },
+  { icon: ListTodo, labelKey: 'nav.plan', to: '/plan' },
+  { icon: GraduationCap, labelKey: 'nav.review', to: '/review' },
+]
+
 export default function AIChat() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
   const theme = useThemeStore((s) => s.theme)
+  // 标题栏显示当前会话名；侧栏已经拉过列表，这里只读同一份 store
+  const sessions = useSessionStore((s) => s.sessions)
+  const currentTitle = sessions.find((s) => s.id === sessionId)?.title || ''
   const { start, loading } = useSSE()
   const [input, setInput] = useState('')
   // 本轮手动选中的技能。只对这一条消息生效，发出去就清掉 ——
@@ -745,38 +762,63 @@ export default function AIChat() {
           </button>
         </div>
       )}
-      {messages.length > 0 && (
-        <div className="shrink-0 px-6 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg)]">
-          <div className="max-w-3xl mx-auto flex justify-end">
+      {/* 会话标题栏：新建入口弱化，主导航已经在侧栏里 */}
+      <div className="shrink-0 px-6 h-12 flex items-center border-b border-[var(--color-border-light)] bg-[var(--color-card)]">
+        <div className="max-w-[700px] w-full mx-auto flex items-center justify-between gap-3">
+          <h2 className="text-[13px] font-medium text-[var(--color-text)] truncate">
+            {currentTitle || t('chat.title')}
+          </h2>
+          {messages.length > 0 && (
             <button
               onClick={() => {
                 sessionStorage.removeItem('lastSessionId')
                 setMessages([])
                 navigate('/chat')
               }}
-              className="px-3 py-1.5 text-xs rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors"
+              className="shrink-0 flex items-center gap-1 text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
             >
+              <Plus size={12} />
               {t('chat.newSession')}
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="max-w-3xl mx-auto space-y-6">
+        <div className="max-w-[700px] mx-auto space-y-6">
           {messages.length === 0 && !isLoading && (
-            <div className="py-16 text-center space-y-6">
+            <div className="py-14 text-center space-y-7">
               <div className="flex justify-center">
-                <div className="w-16 h-16 rounded-2xl bg-[var(--color-accent-bg)] flex items-center justify-center">
-                  <Sparkles size={28} className="text-[var(--color-accent)]" />
-                </div>
+                <Sparkles size={40} strokeWidth={1.25} className="text-[var(--color-text)]" />
               </div>
-              <h2 className="font-heading text-xl text-[var(--color-text)]">{t('chat.welcome')}</h2>
-              <div className="flex flex-wrap justify-center gap-2 max-w-md mx-auto">
+              <div className="space-y-1.5">
+                <h2 className="text-[15px] font-medium text-[var(--color-text)]">{t('chat.welcome')}</h2>
+                <p className="text-[13px] text-[var(--color-text-tertiary)]">{t('chat.welcomeHint')}</p>
+              </div>
+              {/* 圆形入口是已有页面的跳转，不摆没有能力支撑的假按钮 */}
+              <div className="flex justify-center gap-5">
+                {emptyEntries.map(({ icon: Icon, labelKey, to }) => (
+                  <button
+                    key={to}
+                    onClick={() => navigate(to)}
+                    className="flex flex-col items-center gap-2 group"
+                    title={t(labelKey)}
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] group-hover:bg-[var(--color-accent-bg)] group-hover:text-[var(--color-accent)] transition-colors">
+                      <Icon size={18} strokeWidth={1.5} />
+                    </span>
+                    <span className="text-[11px] text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-secondary)] transition-colors">
+                      {t(labelKey)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {/* 原来的三条示例问题保留，降级成一行轻链接，不再占三块描边 chip */}
+              <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 pt-1">
                 {quickQuestions.map((q) => (
                   <button
                     key={q}
                     onClick={() => handleSend(q)}
-                    className="px-4 py-2 text-xs rounded-full border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors"
+                    className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
                   >
                     {q}
                   </button>
@@ -801,7 +843,7 @@ export default function AIChat() {
               <div className={`max-w-[75%] ${msg.role === 'user' ? 'order-first' : ''}`}>
                 {msg.role === 'user' ? (
                   <>
-                    <div className="px-4 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-sm">
+                    <div className="px-4 py-2.5 rounded-2xl bg-[var(--color-text)] text-[var(--color-card)] text-sm">
                       {msg.content}
                     </div>
                     {/* 附了哪些资料：不写这一行，用户过两轮就分不清那次回答到底看的是什么 */}
@@ -950,8 +992,8 @@ export default function AIChat() {
         </div>
       </div>
 
-      <div className="border-t border-[var(--color-border)] bg-[var(--color-card)] px-6 py-4">
-        <div className="max-w-3xl mx-auto">
+      <div className="bg-[var(--color-card)] px-6 pb-5 pt-2">
+        <div className="max-w-[700px] mx-auto">
           {inputTip && (
             <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{inputTip}</p>
           )}
@@ -998,7 +1040,7 @@ export default function AIChat() {
               }}
             />
 
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] focus-within:ring-2 focus-within:ring-[var(--color-accent)]">
+            <div className="rounded-[18px] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-colors focus-within:border-[var(--color-text-tertiary)]">
               {(activeSkill || refs.length > 0) && (
                 <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
                   {activeSkill && (
@@ -1077,7 +1119,7 @@ export default function AIChat() {
                     onClick={toggleRecord}
                     disabled={asrBusy || loading}
                     title="语音输入（Ctrl + Space）"
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-40 ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-40 ${
                       recording
                         ? 'animate-pulse border-transparent bg-[var(--color-danger,#ef4444)] text-white'
                         : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
@@ -1094,7 +1136,7 @@ export default function AIChat() {
                   <button
                     onClick={() => handleSend(input)}
                     disabled={!input.trim() || loading}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-text)] text-[var(--color-card)] transition-opacity hover:opacity-85 disabled:opacity-40"
                   >
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
                   </button>
