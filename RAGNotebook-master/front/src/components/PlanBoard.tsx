@@ -16,11 +16,11 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { Plus } from 'lucide-react'
+import { ChevronRight, History, Plus } from 'lucide-react'
 import { planApi, type PlanUpdatePayload } from '../api/plan'
 import type { Note } from '../types/api'
 import PlanRow from './plan/PlanRow'
-import OverdueBar from './plan/OverdueBar'
+import PlanArchiveDrawer from './plan/PlanArchiveDrawer'
 import PlanRulePanel from './plan/PlanRulePanel'
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -99,14 +99,12 @@ interface DayGroupProps {
   today: string
   tomorrow: string
   yesterday: string
-  overdue: Note[]
   openPanelId: string | null
   schedulingId: string | null
   onToggleDone: (plan: Note) => void
   onDelete: (plan: Note) => void
   onUpdate: (id: string, patch: PlanUpdatePayload) => void
   onTogglePanel: (id: string) => void
-  onMoveToday: (plan: Note) => void
 }
 
 function DayGroup({
@@ -115,14 +113,12 @@ function DayGroup({
   today,
   tomorrow,
   yesterday,
-  overdue,
   openPanelId,
   schedulingId,
   onToggleDone,
   onDelete,
   onUpdate,
   onTogglePanel,
-  onMoveToday,
 }: DayGroupProps) {
   // 空分组也必须能接住拖拽，所以 droppable 挂在 ul 上、并给一个最小高度
   const { setNodeRef, isOver } = useDroppable({ id: `day:${day}` })
@@ -153,10 +149,6 @@ function DayGroup({
           </span>
         )}
       </div>
-
-      {isToday && (
-        <OverdueBar overdue={overdue} yesterday={yesterday} onMoveToday={onMoveToday} />
-      )}
 
       <SortableContext
         id={`day:${day}`}
@@ -200,6 +192,10 @@ function DayGroup({
  */
 export default function PlanBoard() {
   const [plans, setPlans] = useState<Note[]>([])
+  /** 窗口之外的计划（昨天之前 / 明天之后）：不占看板，只在抽屉里出现 */
+  const [archive, setArchive] = useState<Note[]>([])
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [archiveLoading, setArchiveLoading] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -210,6 +206,9 @@ export default function PlanBoard() {
   const today = useMemo(() => toDateStr(new Date()), [])
   const tomorrow = useMemo(() => toDateStr(addDays(new Date(), 1)), [])
   const yesterday = useMemo(() => toDateStr(addDays(new Date(), -1)), [])
+  // 归档一次取一年，前后各一年：再远就没有实际意义了，也避免一次拖全表
+  const archiveFrom = useMemo(() => toDateStr(addDays(new Date(), -365)), [])
+  const archiveTo = useMemo(() => toDateStr(addDays(new Date(), 365)), [])
 
   const [title, setTitle] = useState('')
   const [planDate, setPlanDate] = useState(today)
@@ -225,40 +224,52 @@ export default function PlanBoard() {
     noticeTimer.current = window.setTimeout(() => setNotice(''), 3200)
   }
 
-  // 首次加载：直接在 effect 里发请求，setState 只发生在 then/catch 回调里。
-  useEffect(() => {
-    let cancelled = false
-
+  /**
+   * 看板只拉三天（2026-11-16）：昨天 / 今天 / 明天。
+   *
+   * 改前取的是后端默认窗口（今天 -30 ~ +60 天）然后全量分组渲染，
+   * 结果 11-09 的计划在 11-16 还占着页面。窗口收到三天后，更早更远的
+   * 进 `archive`，由「其他时间」抽屉承接 —— 数据一条没少，只是不再抢视线。
+   */
+  const loadBoard = () => {
+    setLoading(true)
     planApi
-      .list()
-      .then((list) => {
-        if (cancelled) return
-        setPlans(list)
-        setError('')
-      })
-      .catch(() => {
-        if (cancelled) return
-        setError('计划加载失败，请稍后重试')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-      if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
-    }
-  }, [])
-
-  /** 新建/启停日常规则后重拉一次：后端在打开列表时已经补生成了今天的实例 */
-  const reload = () => {
-    planApi
-      .list()
+      .list({ date_from: yesterday, date_to: tomorrow })
       .then((list) => {
         setPlans(list)
         setError('')
       })
       .catch(() => setError('计划加载失败，请稍后重试'))
+      .finally(() => setLoading(false))
+  }
+
+  const loadArchive = () => {
+    setArchiveLoading(true)
+    planApi
+      .list({ date_from: archiveFrom, date_to: archiveTo })
+      .then((list) => {
+        // 窗口内的已经在看板上，别在抽屉里重复一份
+        setArchive(list.filter((p) => p.plan_date && (p.plan_date < yesterday || p.plan_date > tomorrow)))
+      })
+      .catch(() => setArchive([]))
+      .finally(() => setArchiveLoading(false))
+  }
+
+  // 首次加载：直接在 effect 里发请求，setState 只发生在 then/catch 回调里。
+  useEffect(() => {
+    loadBoard()
+    loadArchive()
+    return () => {
+      if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    }
+    // 日期串在组件生命周期内不变，跑一次就够
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 新建/启停日常规则后重拉一次：后端在打开列表时已经补生成了今天的实例 */
+  const reload = () => {
+    loadBoard()
+    loadArchive()
   }
 
   const sensors = useSensors(
@@ -283,7 +294,13 @@ export default function PlanBoard() {
         duration: duration > 0 ? duration : planTime ? DEFAULT_DURATION : undefined,
       })
       if (created) {
-        setPlans((prev) => sortPlans([...prev, created]))
+        // 窗口外的日期不往看板上塞，否则它既不在三天里、也不在抽屉里，直接消失
+        if (created.plan_date && (created.plan_date < yesterday || created.plan_date > tomorrow)) {
+          setArchive((prev) => [created, ...prev])
+          flash('这条不在最近三天里，已放进「其他时间的计划」')
+        } else {
+          setPlans((prev) => sortPlans([...prev, created]))
+        }
       }
       setTitle('')
       setPlanTime('')
@@ -296,14 +313,20 @@ export default function PlanBoard() {
     }
   }
 
+  /** 同一条计划可能在看板或抽屉里，改完两边都要同步 */
+  const patchBoth = (id: string, patch: Partial<Note>) => {
+    setPlans((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+    setArchive((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  }
+
   const handleToggleDone = async (plan: Note) => {
     const next = !plan.plan_done
     // 先动 UI：勾选要立刻有反馈，失败了再回滚
-    setPlans((prev) => prev.map((p) => (p.id === plan.id ? { ...p, plan_done: next } : p)))
+    patchBoth(plan.id, { plan_done: next })
     try {
       await planApi.update(plan.id, { plan_done: next })
     } catch {
-      setPlans((prev) => prev.map((p) => (p.id === plan.id ? { ...p, plan_done: !next } : p)))
+      patchBoth(plan.id, { plan_done: !next })
       setError('更新失败，请重试')
     }
   }
@@ -324,12 +347,15 @@ export default function PlanBoard() {
   }
 
   const handleDelete = async (plan: Note) => {
-    const snapshot = plans
+    const plansSnapshot = plans
+    const archiveSnapshot = archive
     setPlans((prev) => prev.filter((p) => p.id !== plan.id))
+    setArchive((prev) => prev.filter((p) => p.id !== plan.id))
     try {
       await planApi.delete(plan.id)
     } catch {
-      setPlans(snapshot)
+      setPlans(plansSnapshot)
+      setArchive(archiveSnapshot)
       setError('删除失败，请重试')
     }
   }
@@ -337,13 +363,7 @@ export default function PlanBoard() {
   const itemsOfDay = (day: string, excludeId?: string) =>
     sortPlans(plans.filter((p) => (p.plan_date ?? '未定日期') === day && p.id !== excludeId))
 
-  /** 逾期未完成：日期早于今天、还没勾掉 */
-  const overdue = useMemo(
-    () => plans.filter((p) => p.plan_date && p.plan_date < today && !p.plan_done),
-    [plans, today],
-  )
-
-  // 今天 → 未来（近到远）→ 过去（近到远）。过去的日子沉到底部，不占视线。
+  // 今天 → 未来（近到远）→ 过去（近到远）。窗口只有三天，过去只剩「昨天」。
   const groups = useMemo(() => {
     const map = new Map<string, Note[]>()
     for (const plan of plans) {
@@ -352,6 +372,9 @@ export default function PlanBoard() {
       if (bucket) bucket.push(plan)
       else map.set(key, [plan])
     }
+    // 今天永远留一个位置：否则「今天没安排、只有明天」时页面会直接跳掉今天，
+    // 用户找不到往今天拖的落点
+    if (plans.length > 0 && !map.has(today)) map.set(today, [])
     const rank = (d: string) => (d === today ? 0 : d > today ? 1 : 2)
     return [...map.entries()]
       .sort(([a], [b]) => {
@@ -446,13 +469,16 @@ export default function PlanBoard() {
     }
   }
 
-  /** 逾期条目一键挪到今天末尾（按排程规则接在最后一条后面） */
+  /** 抽屉里「移到今天」：挪回看板，并从抽屉里移除 */
   const handleMoveToday = async (plan: Note) => {
     setSchedulingId(plan.id)
     try {
       const updated = await planApi.schedule(plan.id, { plan_date: today })
       if (updated) {
-        setPlans((prev) => prev.map((p) => (p.id === plan.id ? updated : p)))
+        setArchive((prev) => prev.filter((p) => p.id !== plan.id))
+        setPlans((prev) =>
+          prev.some((p) => p.id === updated.id) ? prev.map((p) => (p.id === updated.id ? updated : p)) : sortPlans([...prev, updated]),
+        )
         flash(`《${updated.title}》→ 今天 ${updated.plan_start ?? ''}`)
       }
     } catch {
@@ -510,7 +536,7 @@ export default function PlanBoard() {
 
       <div className="flex items-center justify-between mb-6 min-h-[20px] gap-3">
         <p className="text-xs text-[var(--color-text-placeholder)]">
-          {plans.length > 0 && `共 ${plans.length} 条，已完成 ${totalDone} 条`}
+          {plans.length > 0 && `最近三天 ${plans.length} 条，已完成 ${totalDone} 条`}
         </p>
         <p className="text-xs text-[var(--color-accent)] truncate">{notice}</p>
         {error && <p className="text-xs text-[var(--color-danger,#ef4444)] shrink-0">{error}</p>}
@@ -518,11 +544,23 @@ export default function PlanBoard() {
 
       <PlanRulePanel onChanged={reload} />
 
+      {archive.length > 0 && (
+        <button
+          onClick={() => setArchiveOpen(true)}
+          className="flex items-center gap-2 w-full h-9 px-3 mb-4 rounded-md border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+        >
+          <History size={14} className="text-[var(--color-text-tertiary)]" />
+          其他时间的计划
+          <span className="ml-auto tabular-nums text-[var(--color-text-tertiary)]">{archive.length}</span>
+          <ChevronRight size={14} className="text-[var(--color-text-placeholder)]" />
+        </button>
+      )}
+
       {loading ? (
         <p className="text-sm text-[var(--color-text-secondary)]">加载中…</p>
       ) : plans.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-sm text-[var(--color-text-secondary)]">还没有计划</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">最近三天没有安排</p>
           <p className="text-xs text-[var(--color-text-placeholder)] mt-2">
             在上面写一句「今天要做什么」，选定日期后回车即可
           </p>
@@ -543,14 +581,12 @@ export default function PlanBoard() {
               today={today}
               tomorrow={tomorrow}
               yesterday={yesterday}
-              overdue={overdue}
               openPanelId={openPanelId}
               schedulingId={schedulingId}
               onToggleDone={handleToggleDone}
               onDelete={handleDelete}
               onUpdate={handleUpdate}
               onTogglePanel={(id) => setOpenPanelId((cur) => (cur === id ? null : id))}
-              onMoveToday={handleMoveToday}
             />
           ))}
 
@@ -568,6 +604,17 @@ export default function PlanBoard() {
           </DragOverlay>
         </DndContext>
       )}
+
+      <PlanArchiveDrawer
+        open={archiveOpen}
+        plans={archive}
+        loading={archiveLoading}
+        busyId={schedulingId}
+        onClose={() => setArchiveOpen(false)}
+        onToggleDone={handleToggleDone}
+        onDelete={handleDelete}
+        onMoveToday={handleMoveToday}
+      />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin, Trash2 } from 'lucide-react'
+import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin, Trash2, SlidersHorizontal, X } from 'lucide-react'
 import { notesApi } from '../api/notes'
 import type { Note, NoteListResponse } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
@@ -14,9 +14,6 @@ import { plainExcerpt } from '../utils/markdown'
 
 /** 列表每页条数。`loadNotes` 与 `hasMore` 必须共用这一个常量，不能各写一份 20 */
 const PAGE_SIZE = 20
-
-/** 标签栏里直接露出的个数。再多就是墙，剩下的进「全部 N」浮层 */
-const TAG_PREVIEW = 6
 
 const PREDEFINED_CATEGORIES = [
   { label: '全部', value: '' },
@@ -50,10 +47,15 @@ function getSavedOrder(): string[] {
 
 function buildCategoryList(customCategories: string[]) {
   const list = PREDEFINED_CATEGORIES.slice()
-  for (const cat of customCategories) {
-    if (!PREDEFINED_VALUES.has(cat)) {
-      list.push({ label: cat, value: cat })
-    }
+  for (const raw of customCategories) {
+    const cat = (raw || '').trim()
+    // 🔴 空字符串必须跳过（2026-11-16）：以前只挡了五个预置值，
+    // 只要有一篇笔记的 category 是空的，统计接口就会带回一个空分类，
+    // 页面上多出一个**空白蓝块**，而且因为 value 也是 ''，它和「全部」
+    // 同时被判为选中 —— 截图里那个空胶囊就是它。
+    if (!cat || PREDEFINED_VALUES.has(cat)) continue
+    if (list.some((item) => item.value === cat)) continue
+    list.push({ label: cat, value: cat })
   }
 
   const order = getSavedOrder()
@@ -458,76 +460,51 @@ export default function NoteList() {
             </button>
           </div>
 
-          <div className="flex gap-2 mb-6 flex-wrap">
-            {allCategories.map((cat) => (
-              <button
-                key={cat.value}
-                onClick={() => setCategory(cat.value)}
-                className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
-                  category === cat.value
-                    ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
-                    : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          {tagList.length > 0 && (
-            /**
-             * 标签筛选（2026-11-15 重做）。
-             *
-             * 之前平铺 12 个、每个都带计数、剩下折成 +32。问题不在数量，在**权重**：
-             * 44 个标签里 32 个只有一两篇，平铺出来是一堵一样重的墙，
-             * 用户扫一遍找不到东西，计数反而在抢视线。
-             *
-             * 现在：只留 6 个高频（计数悬停才出现），其余进可搜索的浮层。
-             * 计数没有消失，只是挪到了真正需要比较的地方。
-             */
-            <div className="flex items-center gap-2 mb-6 flex-wrap">
-              <span className="text-[11px] text-[var(--color-text-tertiary)] shrink-0">标签</span>
-              {(activeTag && !tagList.slice(0, TAG_PREVIEW).some((t) => t.name === activeTag)
-                ? [{ name: activeTag, count: tagList.find((t) => t.name === activeTag)?.count ?? 0 }, ...tagList.slice(0, TAG_PREVIEW)]
-                : tagList.slice(0, TAG_PREVIEW)
-              ).map((item) => (
+          <div className="flex items-center justify-between gap-4 mb-4 border-b border-[var(--color-border-light)]">
+            <div className="flex items-center gap-5 overflow-x-auto min-w-0">
+              {allCategories.map((cat) => (
                 <button
-                  key={item.name}
-                  onClick={() => {
-                    // 与搜索互斥：搜索走向量检索，没有标签条件，两者同时开着结果会自相矛盾
-                    setSearchQuery('')
-                    setActiveTag(activeTag === item.name ? '' : item.name)
-                  }}
-                  className={`group px-2.5 py-1 text-xs rounded-md transition-colors ${
-                    activeTag === item.name
-                      ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
-                      : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]'
+                  key={cat.value}
+                  onClick={() => setCategory(cat.value)}
+                  className={`shrink-0 -mb-px border-b-2 pb-2 text-sm transition-colors ${
+                    category === cat.value
+                      ? 'border-[var(--color-text)] text-[var(--color-text)]'
+                      : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text)]'
                   }`}
                 >
-                  {item.name}
-                  <span className={`ml-1 text-[10px] transition-opacity ${
-                    activeTag === item.name
-                      ? 'text-[var(--color-accent)] opacity-60'
-                      : 'text-[var(--color-text-placeholder)] opacity-0 group-hover:opacity-100'
-                  }`}>
-                    {item.count}
-                  </span>
+                  {cat.label}
                 </button>
               ))}
-              {tagList.length > TAG_PREVIEW && (
-                <div ref={tagPanelRef} className="relative">
-                  <button
-                    onClick={() => { setTagPanelOpen((v) => !v); setTagQuery('') }}
-                    className={`px-2 py-1 text-[11px] rounded-md transition-colors ${
-                      tagPanelOpen
-                        ? 'bg-[var(--color-bg-tertiary)] text-[var(--color-text)]'
-                        : 'text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]'
-                    }`}
-                  >
-                    全部 {tagList.length}
-                  </button>
-                  {tagPanelOpen && (
-                    <div className="absolute left-0 top-full mt-2 z-30 w-[320px] rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-lg">
+            </div>
+
+            {/**
+             * 标签收进「筛选」（2026-11-16 改定）。
+             *
+             * 分类是主导航，做成下划线 tab；标签是可选的横切筛选。
+             * 两者原来都是同一种浅灰胶囊、上下两行 —— 长得一样、权重一样，
+             * 用户看不出哪个是主、哪个是筛选，页面就显脏。
+             * 现在只有一行 tab + 一个按钮，选中的标签以可撤销 chip 出现在下面。
+             */}
+            <div ref={tagPanelRef} className="relative shrink-0 pb-2">
+              <button
+                onClick={() => { setTagPanelOpen((v) => !v); setTagQuery('') }}
+                className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                  activeTag
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                    : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+                }`}
+              >
+                <SlidersHorizontal size={13} />
+                筛选
+                {activeTag && <span className="tabular-nums">1</span>}
+              </button>
+
+              {tagPanelOpen && (
+                <div className="absolute right-0 top-full mt-2 z-30 w-[300px] rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-lg">
+                  {tagList.length === 0 ? (
+                    <p className="text-xs text-[var(--color-text-tertiary)]">还没有标签</p>
+                  ) : (
+                    <>
                       <input
                         autoFocus
                         value={tagQuery}
@@ -542,6 +519,7 @@ export default function NoteList() {
                             <button
                               key={item.name}
                               onClick={() => {
+                                // 与搜索互斥：搜索走向量检索，没有标签条件，两者同时开着结果会自相矛盾
                                 setSearchQuery('')
                                 setActiveTag(activeTag === item.name ? '' : item.name)
                                 setTagPanelOpen(false)
@@ -560,10 +538,24 @@ export default function NoteList() {
                           <span className="text-xs text-[var(--color-text-tertiary)]">没有匹配的标签</span>
                         )}
                       </div>
-                    </div>
+                    </>
                   )}
                 </div>
               )}
+            </div>
+          </div>
+
+          {activeTag && (
+            <div className="flex items-center gap-2 mb-4">
+              <span className="text-[11px] text-[var(--color-text-tertiary)]">标签</span>
+              <button
+                onClick={() => setActiveTag('')}
+                title="清除标签筛选"
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--color-bg-secondary)] px-2 py-1 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]"
+              >
+                {activeTag}
+                <X size={12} className="text-[var(--color-text-tertiary)]" />
+              </button>
             </div>
           )}
         </>
