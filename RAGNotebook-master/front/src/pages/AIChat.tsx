@@ -762,11 +762,11 @@ export default function AIChat() {
           </button>
         </div>
       )}
-      {/* 会话标题栏：新建入口弱化，主导航已经在侧栏里 */}
+      {/* 会话标题栏：标题贴主区左上角（参考图的位置），不跟着内容列居中 */}
       <div className="shrink-0 px-6 h-12 flex items-center border-b border-[var(--color-border-light)] bg-[var(--color-card)]">
-        <div className="max-w-[700px] w-full mx-auto flex items-center justify-between gap-3">
+        <div className="w-full flex items-center justify-between gap-3">
           <h2 className="text-[13px] font-medium text-[var(--color-text)] truncate">
-            {currentTitle || t('chat.title')}
+            {currentTitle || t('nav.chat')}
           </h2>
           {messages.length > 0 && (
             <button

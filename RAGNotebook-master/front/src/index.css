@@ -8,9 +8,9 @@
   --font-heading: 'Noto Serif SC', 'Songti SC', serif;
   --font-body: 'Noto Sans SC', 'PingFang SC', 'SF Pro Display', 'Helvetica Neue', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', 'Consolas', monospace;
-  --color-bg: #F7F6F3;
-  --color-bg-secondary: #F0EFEC;
-  --color-bg-tertiary: #F0EFEC;
+  --color-bg: #F7F7F7;
+  --color-bg-secondary: #F0F0F0;
+  --color-bg-tertiary: #F0F0F0;
   --color-card: #FFFFFF;
   --color-card-hover: #F9F9F8;
   --color-text: #111111;
