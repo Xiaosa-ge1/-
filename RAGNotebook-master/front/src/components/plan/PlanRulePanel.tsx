@@ -120,7 +120,7 @@ export default function PlanRulePanel({ onChanged }: Props) {
         </span>
         {rules.filter((r) => r.active).length > 0 && (
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-accent-bg)] text-[var(--color-accent)]">
-            自动推送中
+            自动生成中
           </span>
         )}
         <ChevronDown
@@ -135,7 +135,7 @@ export default function PlanRulePanel({ onChanged }: Props) {
         <div className="px-3 pb-3 pt-1 border-t border-[var(--color-border)]">
           {rules.length === 0 ? (
             <p className="text-[11px] text-[var(--color-text-placeholder)] py-2">
-              还没有日常任务。比如「每周一 09:00 开周会」「每天 22:30 睡前反思」。
+              还没有日常任务。
             </p>
           ) : (
             <ul className="space-y-1 mb-3">
@@ -259,9 +259,8 @@ export default function PlanRulePanel({ onChanged }: Props) {
             </button>
           </form>
 
-          <p className="mt-2 text-[10px] text-[var(--color-text-placeholder)] leading-relaxed">
-            打开计划页时自动生成最近 7 天，关着应用不会补。停用或删除规则不影响已生成的计划；
-            每月 31 号在没有 31 天的月份会落到当月最后一天。
+          <p className="mt-2 text-[11px] text-[var(--color-text-placeholder)]">
+            自动生成最近 7 天，停用或删除不影响已生成的计划。
           </p>
           {error && <p className="mt-1 text-[10px] text-[var(--color-danger,#ef4444)]">{error}</p>}
         </div>
