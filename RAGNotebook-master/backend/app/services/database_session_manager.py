@@ -205,19 +205,6 @@ class DatabaseSessionManager:
                 await db.commit()
                 logger.info(f"【数据库会话管理】会话 {session_id} 已清除，属于用户: {user_id}")
 
-    async def get_all_session_ids(self, user_id: str | None = None) -> list[str]:
-        """获取所有会话 ID，如果提供了 user_id，则只返回该用户的会话"""
-        async with AsyncSessionLocal() as db:
-            if user_id:
-                sessions = await db.run_sync(
-                    lambda session: session.query(ChatSession).filter(ChatSession.user_id == user_id).all()
-                )
-            else:
-                sessions = await db.run_sync(
-                    lambda session: session.query(ChatSession).all()
-                )
-            return [session.id for session in sessions]
-
     async def get_user_sessions(self, user_id: str) -> list[dict]:
         """获取用户所有会话详细信息，按更新时间降序排列"""
         async with AsyncSessionLocal() as db:

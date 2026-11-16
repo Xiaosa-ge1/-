@@ -69,27 +69,6 @@ async def check_redis_connection() -> bool:
         return False
 
 # 设置和读取redis
-async def get_redis_cache_str(key: str) -> str | None:
-    """根据key获取redis缓存 (字符串类型)"""
-    try:
-        redis_client = await connect_redis()
-        return await redis_client.get(key)
-    except Exception as e:
-        logger.warning(f"获取redis缓存失败: {e}")
-        return None
-
-async def get_redis_cache_json(key: str) -> dict | None:
-    """根据key获取redis缓存 (字典或列表类型)"""
-    try:
-        redis_client = await connect_redis()
-        data = await redis_client.get(key)
-        if data:
-            return json.loads(data)
-        return None
-    except Exception as e:
-        logger.warning(f"获取redis的JSON缓存失败: {e}")
-        return None
-
 async def set_redis_cache(key: str, value: Any, expire: int = 3600) -> bool:
     """
     根据key设置redis缓存

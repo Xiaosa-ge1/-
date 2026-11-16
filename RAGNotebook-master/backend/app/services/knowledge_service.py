@@ -307,7 +307,6 @@ class KnowledgeService:
     ) -> tuple[TaskQueue, ThreadPoolExecutor, list]:
         """启动多线程切片，返回 (队列, 执行器, future列表)"""
         queue = TaskQueue(maxsize=10)
-        queue.set_total_count(len(valid_files))
 
         slice_tasks = [
             (info['content'], info['filename'], info['file_index'], user_id)
@@ -420,13 +419,6 @@ class KnowledgeService:
         )
 
         yield self._yield_finish_event(start_time, total_files, state.success_count, state.failed_count)
-
-    def _calculate_progress(self, sliced_count: int, written_count: int, total: int) -> int:
-        if total == 0:
-            return 0
-        slice_progress = (sliced_count / total) * 60
-        write_progress = (written_count / total) * 40
-        return int(min(99, slice_progress + write_progress))
 
     async def clean_user_upload(self, user_id: str) -> None:
         """处理删除用户上传的所有向量逻辑"""

@@ -6,7 +6,6 @@ from fastapi.routing import APIRouter
 
 from app.core.rate_limit import rate_limit
 from app.core.success_response import success_response
-from app.router.knowledge_service import KnowledgeService, get_knowledge_service
 from app.schemas.models import (
     DocumentChunksResponse,
     KnowledgeDocumentDetail,
@@ -14,6 +13,7 @@ from app.schemas.models import (
     MD5ListResponse,
     MD5Record,
 )
+from app.services.knowledge_service import KnowledgeService, get_knowledge_service
 from app.utils.auth_utils import get_current_user_id
 
 # 图片相关工具：定位存储目录，构建文件路径

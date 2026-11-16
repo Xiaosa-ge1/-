@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
+from app.utils.attachment_io import load_documents, resolve_uploaded
 
 #: 单份资料最多取这么多字。取 8000 而不是全文：一篇两万字的文档塞进去，
 #: 后面用户自己那句话就被稀释得看不见了，模型容易答非所问。
@@ -82,17 +83,16 @@ async def _from_file(ref: dict) -> tuple[str, str]:
 
     复用 `/note/upload/file` 落的那批文件 —— 编辑器里「插入附件」和对话里
     「附一份资料」用的是同一份磁盘目录，没有第二套清理逻辑。
-    """
-    # 同一份路径校验与解析分派，别在两处各写一遍：`_resolve_uploaded`
-    # 挡的是路径穿越，复制一份就等于多一个漏点。
-    from app.router.note_media_router import _load_documents, _resolve_uploaded
 
+    校验与分派都在 `app.utils.attachment_io`：那是 router 和 service 的公共下游，
+    service 不必（也不该）反向依赖 router。
+    """
     name = (ref.get("name") or "").strip()
     if not name:
         raise ValueError("缺少文件名")
-    path = _resolve_uploaded(name)
+    path = resolve_uploaded(name)
     ext = os.path.splitext(path)[1].lower()
-    documents = await _load_documents(path, ext)
+    documents = await load_documents(path, ext)
     text = "\n\n".join((d.page_content or "").strip() for d in documents if d.page_content)
     return ref.get("title") or os.path.basename(name), text
 

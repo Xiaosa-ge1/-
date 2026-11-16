@@ -1,10 +1,6 @@
 import json
 from dataclasses import asdict, dataclass
 
-EVENT_RESPONSE = "response"
-EVENT_ERROR = "error"
-EVENT_DONE = "done"
-
 
 @dataclass
 class SSEEvent:
@@ -57,14 +53,3 @@ class SliceResult:
         result.success = False
         result.error = error
         return result
-
-    def to_dict(self) -> dict:
-        return {
-            'file_index': self.file_index,
-            'filename': self.filename,
-            'documents': self.documents,
-            'md5': self.md5,
-            'success': self.success,
-            'error': self.error,
-            'chunk_count': self.chunk_count
-        }

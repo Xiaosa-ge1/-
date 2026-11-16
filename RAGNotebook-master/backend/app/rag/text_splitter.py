@@ -105,18 +105,6 @@ class AsyncTextSplitter:
         split_docs = self.splitter.split_documents(documents)
         return self._apply_semantic_merge_docs_sync(split_docs)
 
-    def split_text_sync(self, text: str) -> list[str]:
-        """
-        同步分割文本（用于多线程场景）
-
-        Args:
-            text: 要分割的文本
-
-        Returns:
-            List[str]: 分割后的文本片段列表
-        """
-        return self._apply_semantic_merge(self.splitter.split_text(text))
-
     # ---------------------------------------------------------------- 语义合并
 
     def _embed_batch(self, texts: list[str]) -> list[list[float]]:

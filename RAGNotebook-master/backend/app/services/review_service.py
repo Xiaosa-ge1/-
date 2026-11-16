@@ -512,8 +512,3 @@ class ReviewService:
 
 
 review_service = ReviewService()
-
-
-def get_review_service() -> ReviewService:
-    """依赖注入工厂函数。"""
-    return review_service

@@ -280,30 +280,6 @@ class VisionService:
             return content_list[0].get("text", "")
         return str(content_list) if content_list else ""
 
-    async def describe_page(self, image_path: str, existing_text: str = "") -> str:
-        """异步单页视觉描述"""
-        if not os.path.exists(image_path):
-            logger.error(f"【视觉服务】图片文件不存在: {image_path}")
-            return ""
-
-        try:
-            img_b64, mime = self._encode_image(image_path)
-
-            if self._is_ollama():
-                # Ollama：使用 LangChain 的 ChatOllama，支持多模态 HumanMessage
-                message = self._build_message_from_b64(img_b64, mime, existing_text)
-                response = await self._get_model().ainvoke([message])
-                return str(response.content)
-            else:
-                # 阿里云百炼：DashScope 的 API 不兼容 LangChain 的 HumanMessage 格式，
-                # 需要使用 DashScope 原生 SDK 调用（通过 asyncio.to_thread 避免阻塞事件循环）
-                return await asyncio.to_thread(
-                    self._dashscope_describe, img_b64, mime, existing_text
-                )
-        except Exception as e:
-            logger.error(f"【视觉服务】视觉模型调用失败: {e}")
-            return ""
-
     # 笔记插图只要一句 alt，不要文档页那种分点长描述：
     # alt 会被写进 Markdown 的图片语法里，长了会把正文撑乱，
     # 也会在语义检索时压过真正的正文内容。
@@ -374,25 +350,6 @@ class VisionService:
         except Exception as e:
             logger.error(f"【视觉服务】插图描述失败: {e}")
             return ""
-
-    def describe_page_sync(self, image_path: str, existing_text: str = "") -> str:
-        """同步单页视觉描述（用于 ThreadPoolExecutor 环境）"""
-        if not os.path.exists(image_path):
-            logger.error(f"【视觉服务】图片文件不存在: {image_path}")
-            return ""
-
-        try:
-            img_b64, mime = self._encode_image(image_path)
-
-            if self._is_ollama():
-                message = self._build_message_from_b64(img_b64, mime, existing_text)
-                response = self._get_model().invoke([message])
-                return str(response.content)
-            else:
-                return self._dashscope_describe(img_b64, mime, existing_text)
-        except Exception as e:
-            logger.error(f"【视觉服务·同步】调用失败: {e}")
-            return existing_text if existing_text.strip() else ""
 
     async def describe_pages_batch(
         self,

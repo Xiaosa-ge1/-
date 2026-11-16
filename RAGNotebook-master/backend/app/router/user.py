@@ -27,6 +27,7 @@ from app.utils.auth_utils import (
     security,
     verify_password,
 )
+from app.utils.paths import AVATAR_DIR, ensure_dir
 
 user_router = APIRouter(tags=["user"], prefix="/user")
 file_router = APIRouter(tags=["file"], prefix="/file")
@@ -227,25 +228,16 @@ async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
     return {"message": "用户注销成功"}
 
 
-MEDIA_DIR = None
-
-
-def _get_media_dir():
-    global MEDIA_DIR
-    if MEDIA_DIR is None:
-        MEDIA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "media")
-    os.makedirs(os.path.join(MEDIA_DIR, "img"), exist_ok=True)
-    return MEDIA_DIR
-
-
 @file_router.post("/upload/")
 async def upload_file(
     file: UploadFile,
     user_id: str = Depends(get_current_user_id),
 ):
-    media_dir = _get_media_dir()
+    # 目录常量统一在 app.utils.paths：此前这里、main.py 的 StaticFiles 挂载、
+    # note_media_router 三处各自从 __file__ 往上数 dirname，层级一变就分叉
+    avatar_dir = ensure_dir(AVATAR_DIR)
     filename = short_uuid() + os.path.splitext(file.filename or ".bin")[1]
-    filepath = os.path.join(media_dir, "img", filename)
+    filepath = os.path.join(avatar_dir, filename)
 
     try:
         content = await file.read()

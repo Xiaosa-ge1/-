@@ -191,16 +191,6 @@ def _release_indexing(note_id: str) -> None:
 
 
 
-def _get_next_interval(review_count: int) -> int:
-    """
-    根据回顾次数返回下一次回顾间隔天数。
-    超出预定义数组后固定使用 30 天间隔。
-    """
-    if review_count < len(INTERVALS):
-        return INTERVALS[review_count]
-    return INTERVALS[-1]
-
-
 def unique_note_ids(documents: list) -> list[str]:
     """
     从检索结果里按**首现顺序**取出不重复的 note_id
@@ -2303,15 +2293,3 @@ class NoteService:
         result = await db.execute(stmt)
         await db.commit()
         return result.rowcount
-
-
-_note_service_instance: "NoteService | None" = None
-
-
-def get_note_service() -> NoteService:
-    """依赖注入工厂函数。"""
-    global _note_service_instance
-    if _note_service_instance is None:
-        from app.core.background_init import init_manager
-        _note_service_instance = init_manager.note_service
-    return _note_service_instance

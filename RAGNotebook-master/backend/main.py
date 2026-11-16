@@ -27,6 +27,7 @@ from app.router.skill_router import skill_router
 from app.router.user import file_router, user_router
 from app.services.database_session_manager import init_database_session_manager
 from app.services.mcp_server_manager import mcp_server_manager
+from app.utils.paths import MEDIA_ROOT, ensure_dir
 
 # 加载环境变量
 load_dotenv()
@@ -38,11 +39,8 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# 集成限流中间件（暂时注释掉，以免在调试阶段干扰正常请求）
-# RateLimitMiddleware 基于令牌桶实现，每 60 秒允许 100 个请求
-# 正式部署时可根据接口负载调整限流策略
-# 所有限流（包括路由上的 Depends(rate_limit(...))）通过 RATE_LIMIT_ENABLED=false 一键关闭
-# app.add_middleware(RateLimitMiddleware, limit=100, window=60)
+# 限流目前只挂在具体路由上（`Depends(rate_limit(...))`），没有全局中间件。
+# 调试阶段可以用 RATE_LIMIT_ENABLED=false 一键关掉所有限流。
 
 @app.middleware("http")
 async def add_process_time_header(request: Request, call_next):
@@ -79,10 +77,10 @@ app.add_middleware(
     allow_headers=["*"], # 允许的请求头
 )
 
-# 挂载媒体文件目录（头像等上传文件）
-media_dir = os.path.join(os.path.dirname(__file__), "media")
-os.makedirs(media_dir, exist_ok=True)
-app.mount("/media", StaticFiles(directory=media_dir), name="media")
+# 挂载媒体文件目录（头像、笔记插图与附件）
+# 🔴 目录只从 app.utils.paths 取：这里、user.py、note_media_router.py 此前各算一遍，
+#    层级或打包形态一变三处就分叉，表现为「传上去了但打不开」
+app.mount("/media", StaticFiles(directory=ensure_dir(MEDIA_ROOT)), name="media")
 
 # 注册异常处理函数
 register_exception_handlers(app)
@@ -160,11 +158,6 @@ else:
             "message": "Hello World",
             "hint": "front/dist 不存在，先在 front/ 下执行 npm run build",
         }
-
-
-@app.get("/hello/{name}")
-async def say_hello(name: str):
-    return {"message": f"Hello {name}"}
 
 
 @app.on_event("startup")

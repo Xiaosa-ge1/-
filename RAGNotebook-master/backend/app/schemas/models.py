@@ -70,27 +70,9 @@ class AgentStep(BaseModel):
     tool_output: str | None = None
 
 
-class AgentResponse(BaseModel):
-    """Agent响应模型"""
-    response: str
-    session_id: str
-    steps: list[AgentStep] | None = None
-
-
 class RAGResponse(BaseModel):
     """RAG检索响应模型"""
     response: str
-
-
-class ReorderRequest(BaseModel):
-    """重排序请求模型"""
-    query: str
-    documents: list[str]
-
-
-class ReorderResponse(BaseModel):
-    """重排序响应模型"""
-    documents: list[dict]
 
 
 class KnowledgeDocument(BaseModel):
@@ -342,11 +324,6 @@ class NoteListResponse(BaseModel):
     total_count: int
 
 
-class NoteSearchRequest(BaseModel):
-    """笔记搜索请求模型"""
-    query: str
-
-
 class RelatedNoteItem(BaseModel):
     """关联笔记项模型"""
     id: str
@@ -354,19 +331,6 @@ class RelatedNoteItem(BaseModel):
     content_preview: str
     similarity: float
     source: str  # 来源：knowledge_base 或 note
-
-
-class RelatedNotesResponse(BaseModel):
-    """关联笔记列表响应模型"""
-    notes: list[RelatedNoteItem]
-
-
-class PageRequest(BaseModel):
-    """分页请求模型"""
-    page: int = 1
-    page_size: int = 20
-    category: str | None = None
-    tag: str | None = None
 
 
 class BatchIdsRequest(BaseModel):
@@ -453,4 +417,3 @@ class ReviewRecomputeResult(BaseModel):
     enabled: int = 0          # 实际打开数（预览时为 0）
     spread: int = 0           # 实际分散数
     sample: list[str] = Field(default_factory=list)
-

@@ -41,6 +41,8 @@
 **同源的第二个不可达端点**：`POST /chat/reorder`（`router/chat.py:90` → `handle_reorder`），
 前端 `endpoints.ts:37` 的 `reorderDocuments` 同样**零调用**（四条独立证据见 log §9.5-①）。
 
+> ✅ 该端点已于 2026-11-16 随死代码清理退役，本节保留为当时的证据链。
+
 ### 1.2 长文链路的 BM25 实现（要收编的东西）
 
 - `rag/retrievers/hybrid_retriever.py:80` `get_retriever()` → `EnsembleRetriever([向量, BM25], weights)`
@@ -167,7 +169,7 @@ query
 | 评测基线 | **C 轮基线（`report.C-chunk-rerank`）在 B 批执行后即失效，须重跑**（99 条 ≈ 37 分钟） |
 | 依赖 | 仅当 §8 · B 项选 jieba 时新增依赖 → 需单独拍板 |
 | 长文链路 | D 批删除；删除前它已不可达（前端零调用），**对用户无感** |
-| 前端 | D 批删 `endpoints.ts` 两个死端点（`ragQuery`/`reorderDocuments`）。⚠️ 后者对应 `/chat/reorder` 端点（**同类不可达**，见 log §9.5-③），是否一并退役需你确认 |
+| 前端 | D 批删 `endpoints.ts` 两个死端点（`ragQuery`/`reorderDocuments`）。✅ 2026-11-16 已执行：两个常量与 `/chat/reorder` 端点、`handle_reorder`、`ReorderService.reorder_documents` 一并删除（`ragQuery` 因 `/chat/rag/query` 仍注册而在后端保留） |
 
 ---
 

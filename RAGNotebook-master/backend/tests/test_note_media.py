@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from PIL import Image
 
 from app.router import note_media_router as media
+from app.utils import attachment_io
 from app.utils.input_sanitizer import sanitize_content
 
 
@@ -42,19 +43,19 @@ def test_空文件被拒():
 # ── 扩展名白名单 ──────────────────────────────────────────────────────
 
 def test_允许的扩展名返回小写():
-    assert media._safe_ext("报告.PDF", media.FILE_EXTS) == ".pdf"
-    assert media._safe_ext("截图.PNG", media.IMAGE_EXTS) == ".png"
+    assert attachment_io.safe_ext("报告.PDF", attachment_io.FILE_EXTS) == ".pdf"
+    assert attachment_io.safe_ext("截图.PNG", media.IMAGE_EXTS) == ".png"
 
 
 def test_不在白名单的扩展名被拒():
     with pytest.raises(HTTPException) as e:
-        media._safe_ext("evil.exe", media.FILE_EXTS)
+        attachment_io.safe_ext("evil.exe", attachment_io.FILE_EXTS)
     assert e.value.status_code == 415
 
 
 def test_无扩展名被拒():
     with pytest.raises(HTTPException):
-        media._safe_ext("README", media.FILE_EXTS)
+        attachment_io.safe_ext("README", attachment_io.FILE_EXTS)
 
 
 # ── 路径穿越 ──────────────────────────────────────────────────────────
@@ -62,21 +63,21 @@ def test_无扩展名被拒():
 @pytest.mark.parametrize("name", ["../.env", "..\\..\\main.py", "a/b.txt", ""])
 def test_路径穿越一律拒绝(name):
     with pytest.raises(HTTPException):
-        media._resolve_uploaded(name)
+        attachment_io.resolve_uploaded(name)
 
 
 def test_正常文件名但文件不存在时返回404(tmp_path, monkeypatch):
-    monkeypatch.setattr(media, "FILE_DIR", str(tmp_path))
+    monkeypatch.setattr(attachment_io, "NOTE_FILE_DIR", str(tmp_path))
     with pytest.raises(HTTPException) as e:
-        media._resolve_uploaded("missing.txt")
+        attachment_io.resolve_uploaded("missing.txt")
     assert e.value.status_code == 404
 
 
 def test_已上传文件能解析出路径(tmp_path, monkeypatch):
-    monkeypatch.setattr(media, "FILE_DIR", str(tmp_path))
+    monkeypatch.setattr(attachment_io, "NOTE_FILE_DIR", str(tmp_path))
     p = tmp_path / "note.txt"
     p.write_text("内容", encoding="utf-8")
-    assert os.path.samefile(media._resolve_uploaded("note.txt"), p)
+    assert os.path.samefile(attachment_io.resolve_uploaded("note.txt"), p)
 
 
 # ── 向量化前的图片清洗 ────────────────────────────────────────────────

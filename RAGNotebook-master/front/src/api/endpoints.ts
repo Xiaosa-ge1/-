@@ -17,7 +17,6 @@ export const endpoints = {
   // Sessions
   getSession: (id: string) => `/chat/session/${id}`,
   deleteSession: (id: string) => `/chat/session/${id}`,
-  getAllSessions: '/chat/sessions',
   getUserSessions: (userId: string) => `/chat/sessions/${userId}`,
 
   // Knowledge Base
@@ -32,9 +31,6 @@ export const endpoints = {
   knowledgeMd5List: '/knowledge/md5/list',
   knowledgeMd5Delete: (md5: string) => `/knowledge/md5/delete/${md5}`,
   knowledgeDeleteFilename: '/knowledge/delete/filename',
-
-  // Documents reorder
-  reorderDocuments: '/chat/reorder',
 
   // Notes
   noteCreate: '/note/create',

@@ -1,5 +1,4 @@
 import os
-from typing import Any
 
 from dotenv import load_dotenv
 
@@ -177,98 +176,6 @@ class ReorderService:
     async def model(self):
         """获取模型实例（懒加载）"""
         return await self._get_model()
-
-    async def reorder_documents(self, query: str, documents: list[str], thinking_callback=None) -> dict[str, Any]:
-        """
-        对文档进行重排序
-        :param query: 查询语句
-        :param documents: 文档列表
-        :param thinking_callback: 思考过程回调函数
-        :return: 包含重排序结果的字典，格式为：
-                 {"success": bool, "documents": List[Dict], "error": str}
-        """
-        try:
-            if not documents:
-                return {
-                    "success": True,
-                    "documents": [],
-                    "error": ""
-                }
-
-            if thinking_callback:
-                await thinking_callback({
-                    "type": "thinking",
-                    "stage": "reorder",
-                    "content": f"正在计算 {len(documents)} 个文档的相关性分数..."
-                })
-
-            # 构造查询+文档对
-            pairs = [(query, doc) for doc in documents]
-
-            # 使用模型进行批量预测（batch_size=1避免padding令牌报错）
-            model = await self.model
-            # 🔴 不在这里包 `torch.no_grad()`：
-            # ① 本地 CrossEncoder.predict 内部已自带 no_grad；
-            # ② API 版重排（RERANK_PROVIDER=api）下 torch 可能根本没装，
-            #    包一层会直接 ImportError，把整条重排降级成「永远失败」。
-            scores = model.predict(pairs, batch_size=1)
-
-            # 构建结果列表
-            scored_documents = []
-            for doc, score in zip(documents, scores):
-                scored_documents.append({
-                    "document": doc,
-                    "similarity": float(score)
-                })
-                logger.info(f"【重排序服务】文档相似度分数: {score:.4f}")
-
-            if thinking_callback:
-                score_details = []
-                for i, (doc, score) in enumerate(zip(documents, scores), 1):
-                    score_details.append({
-                        "index": i,
-                        "score": round(float(score), 4),
-                        "preview": doc[:100] + "..." if len(doc) > 100 else doc
-                    })
-                await thinking_callback({
-                    "type": "thinking",
-                    "stage": "reorder",
-                    "content": f"已计算完成 {len(documents)} 个文档的相关性分数，按分数降序排序",
-                    "details": {
-                        "scores": score_details
-                    }
-                })
-
-            # 按相似度分数降序排序
-            sorted_docs = sorted(scored_documents, key=lambda x: x["similarity"], reverse=True)
-            logger.info(f"【重排序服务】文档重排序成功，返回 {len(sorted_docs)} 个文档")
-
-            return {
-                "success": True,
-                "documents": sorted_docs,
-                "error": ""
-            }
-        except Exception as e:
-            error_msg = str(e)
-            logger.error(f"【重排序服务】重排序失败: {error_msg}")
-            return {
-                "success": False,
-                "documents": [],
-                "error": error_msg
-            }
-
-    @staticmethod
-    async def format_reorder_result(sorted_docs: list[dict]) -> str:
-        """
-        格式化重排序结果
-        :param sorted_docs: 重排序后的文档列表
-        :return: 格式化后的字符串
-        """
-        formatted_result = "重排序后的文档列表：\n"
-        for i, doc in enumerate(sorted_docs, 1):
-            formatted_result += f"{i}. 相似度: {doc.get('similarity', 0):.4f}\n"
-            formatted_result += f"   内容: {doc.get('document', '')}\n\n"
-        return formatted_result
 
 
 # 全局重排序服务实例

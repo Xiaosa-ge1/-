@@ -7,8 +7,8 @@ from fastapi.routing import APIRouter
 from app.agent.agent import get_agent_stream_response
 from app.core.rate_limit import rate_limit
 from app.core.success_response import success_response
-from app.router.chat_service import ChatService, get_router_service
-from app.schemas.models import QueryRequest, RAGRequest, RAGResponse, ReorderRequest, ReorderResponse, SessionResponse
+from app.schemas.models import QueryRequest, RAGRequest, RAGResponse, SessionResponse
+from app.services.chat_service import ChatService, get_router_service
 from app.utils.auth_utils import get_current_user_id
 
 chat_router = APIRouter(prefix="/chat", tags=["chat"])
@@ -78,13 +78,6 @@ async def delete_session(session_id: str, user_id: str = Depends(get_current_use
     return success_response(message=f"Session {session_id} deleted successfully")
 
 
-@chat_router.get("/sessions")
-async def get_all_sessions(router_service: ChatService = Depends(get_router_service)):
-    """获取所有会话ID"""
-    session_ids = await router_service.handle_get_all_sessions()
-    return success_response(data={"sessions": session_ids})
-
-
 @chat_router.get("/sessions/{user_id}")
 async def get_user_sessions(
     user_id: str,
@@ -94,14 +87,3 @@ async def get_user_sessions(
     """获取用户所有会话ID"""
     session_ids = await router_service.handle_get_user_sessions(user_id, current_user_id)
     return success_response(data={"sessions": session_ids})
-
-
-@chat_router.post("/reorder", response_model=ReorderResponse)
-async def reorder_documents(
-        request: ReorderRequest,
-        router_service: ChatService = Depends(get_router_service),
-        _: None = Depends(rate_limit(limit=20, window=60))
-):
-    """使用Ollama本地的嵌入模型对文档进行中文重排序"""
-    sorted_docs = await router_service.handle_reorder(request.query, request.documents)
-    return success_response(data=ReorderResponse(documents=sorted_docs))

@@ -1,6 +1,7 @@
 # 死代码处置清单（2026-10-29 复核）
 
-> 状态：🟡 **待拍板**（本文只做清点，代码零改动）
+> 状态：🟡 **部分执行** —— 2026-11-16 已清 A2 清单与两个死前端端点（见 §7），A1 / A3 剩余 / A4 依赖仍待拍板
+> 原始状态：本文只做清点，代码零改动
 > 范围：`backend/app/` 71 个模块、`front/src/` 全部 ts/tsx、`pyproject.toml` 40 项直接依赖
 > 关系：**接续** [`../notes/deadcode-audit.md`](../notes/deadcode-audit.md)（2026-09-30 审计），**不替代**它。
 > 那份留作历史快照（含归因证据），本文是它的可执行处置版。
@@ -59,6 +60,8 @@
 ⚠️ 删前必须确认：**有没有人用 curl / Postman 调过 `/chat/rag/query`**。如果有，它对你就是活的，只能标「未接入前端」。
 
 ### A2. 死函数 / 死方法（19 行表格，约 362 行）
+
+> ⚠️ **2026-11-16 已执行本表绝大多数条目**（含后来因入口删除而失效的 `reorder_documents`）。逐项现状以 §7 为准，本表保留当时的判断依据。
 
 | 位置 | 符号 | 约行数 | 补充 |
 |---|---|---|---|
@@ -176,20 +179,20 @@
 | 旧审计条目 | 现状 | 说明 |
 |---|---|---|
 | `app/cache/redis_decorator.py`（167 行，整模块孤立） | ✅ **已删除** | 目录已不存在。旧审计的「方案 B」已被执行 |
-| `RerankerModelFactory` | 🔴 仍在 | 行号 `273` → **`363`** |
-| `reranker_model` 全局变量 | 🔴 仍在 | 行号 `282` → **`372`**，现共 4 个全局变量 |
-| `describe_page` / `describe_page_sync` | 🔴 仍在 | 行号未变（279 / 303） |
-| `get_note_service` / `get_review_service` | 🔴 仍在 | 730 → **794** / 179 未变 |
-| `handle_agent_query` | 🔴 仍在 | `chat_service.py:16` 未变 |
-| `_get_next_interval` | 🔴 仍在 | 34 → **55** |
-| `split_text_sync` | 🔴 仍在 | 96 → **108** |
-| `format_reorder_result` | 🔴 仍在 | 170 → **207** |
-| `compute_route_score` | 🔴 仍在 | 124 未变 |
-| `_calculate_progress` | 🔴 仍在 | 404 → **406** |
-| `task_queue` 四个方法 | 🔴 仍在 | 60/65/70/79 未变 |
-| `EVENT_*` 三个常量 + `to_dict` | 🔴 仍在 | 4/5/6、61 未变 |
-| `schemas` 8 个 pydantic 模型 | 🔴 仍在 | 行号全部未变 |
-| `RateLimitMiddleware` | 🔴 仍在 | `rate_limit.py:57` 未变 |
+| `RerankerModelFactory` | ✅ **已删除** | 行号 `273` → **`363`** |
+| `reranker_model` 全局变量 | ✅ **已删除** | 行号 `282` → **`372`**，现共 4 个全局变量 |
+| `describe_page` / `describe_page_sync` | ✅ **已删除** | 行号未变（279 / 303） |
+| `get_note_service` / `get_review_service` | ✅ **已删除** | 730 → **794** / 179 未变 |
+| `handle_agent_query` | ✅ **已删除** | `chat_service.py:16` 未变 |
+| `_get_next_interval` | ✅ **已删除** | 34 → **55** |
+| `split_text_sync` | ✅ **已删除** | 96 → **108** |
+| `format_reorder_result` | ✅ **已删除** | 170 → **207** |
+| `compute_route_score` | ✅ **已删除** | 124 未变 |
+| `_calculate_progress` | ✅ **已删除** | 404 → **406** |
+| `task_queue` 四个方法 | ✅ **已删除** | 60/65/70/79 未变 |
+| `EVENT_*` 三个常量 + `to_dict` | ✅ **已删除** | 4/5/6、61 未变 |
+| `schemas` 8 个 pydantic 模型 | ✅ **已删除** | 行号全部未变 |
+| `RateLimitMiddleware` | ✅ **已删除** | `rate_limit.py:57` 未变 |
 | `subtract_client_response` | ⚠️ **旧审计判错了** | 它是 `_NormalizedTongyi` 的方法覆写，由 Tongyi SDK 内部回调 ⇒ **框架调用，不是死代码**。只是当前配置走不到 |
 | **旧审计完全没发现的四类** | — | ① `rag_service.py` 整条链路死（定义级扫描看不见）② 4 个死 prompt ③ 6 个死依赖 ④ 5 个后端有前端没接的接口 |
 

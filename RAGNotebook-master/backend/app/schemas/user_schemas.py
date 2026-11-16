@@ -49,28 +49,3 @@ class UserResponse(BaseModel):
     date_joined: datetime | None = None
     last_login: datetime | None = None
     is_active: bool | None = None
-
-
-class LoginResponse(BaseModel):
-    message: str
-    user: UserResponse
-    token: str
-
-
-class RegisterResponse(BaseModel):
-    status: int
-    message: str
-    user: UserResponse
-    token: str
-
-
-class ActionResponse(BaseModel):
-    message: str
-    user: UserResponse | None = None
-    token: str | None = None
-
-
-class UserDetailResponse(BaseModel):
-    success: bool
-    message: str
-    data: UserResponse

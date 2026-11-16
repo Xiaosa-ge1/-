@@ -22,45 +22,20 @@ from shortuuid import uuid as short_uuid
 
 from app.core.logger_handler import logger
 from app.core.success_response import success_response
+from app.utils.attachment_io import FILE_EXTS, load_documents, resolve_uploaded, safe_ext
 from app.utils.auth_utils import get_current_user_id
-from app.utils.file_handler import (
-    markdown_loader,
-    pdf_loader,
-    ppt_loader,
-    txt_loader,
-    word_loader,
-)
+from app.utils.paths import NOTE_FILE_DIR, NOTE_IMAGE_DIR, ensure_dir
 
 note_media_router = APIRouter(prefix="/note", tags=["note-media"])
-
-# backend/media —— 和 main.py 的 StaticFiles 挂载、user.py 的头像目录保持一致
-MEDIA_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "media")
-IMAGE_DIR = os.path.join(MEDIA_ROOT, "note", "img")
-FILE_DIR = os.path.join(MEDIA_ROOT, "note", "files")
 
 IMAGE_MAX_BYTES = 10 * 1024 * 1024      # 10MB，截图量级足够
 FILE_MAX_BYTES = 30 * 1024 * 1024       # 30MB，再大请走知识库
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-FILE_EXTS = {".pdf", ".docx", ".pptx", ".md", ".txt"}
 
 # 解析后最多插这么多字。定 2 万字而不是无上限，是因为：
 # ① 再长用户也不会读，② 切块 + 向量化的成本按字数线性涨，
 # ③ 极长的笔记在移动端列表里会拖慢渲染。
 MAX_EXTRACT_CHARS = 20000
-
-
-def _ensure_dir(path: str) -> None:
-    os.makedirs(path, exist_ok=True)
-
-
-def _safe_ext(filename: str, allowed: set[str]) -> str:
-    ext = os.path.splitext(filename or "")[1].lower()
-    if ext not in allowed:
-        raise HTTPException(
-            status_code=415,
-            detail=f"不支持的文件类型 {ext or '（无扩展名）'}，可用：{'、'.join(sorted(allowed))}",
-        )
-    return ext
 
 
 def _validate_image(content: bytes) -> tuple[int, int]:
@@ -101,12 +76,12 @@ async def upload_note_image(
             detail=f"图片不能超过 {IMAGE_MAX_BYTES // 1024 // 1024}MB",
         )
 
-    ext = _safe_ext(file.filename or ".png", IMAGE_EXTS)
+    ext = safe_ext(file.filename or ".png", IMAGE_EXTS)
     width, height = _validate_image(content)
 
-    _ensure_dir(IMAGE_DIR)
+    ensure_dir(NOTE_IMAGE_DIR)
     name = short_uuid() + ext
-    path = os.path.join(IMAGE_DIR, name)
+    path = os.path.join(NOTE_IMAGE_DIR, name)
     with open(path, "wb") as f:
         f.write(content)
 
@@ -153,11 +128,11 @@ async def upload_note_file(
             detail=f"文件不能超过 {FILE_MAX_BYTES // 1024 // 1024}MB，更大的请上传到知识库",
         )
 
-    ext = _safe_ext(file.filename or "", FILE_EXTS)
+    ext = safe_ext(file.filename or "", FILE_EXTS)
 
-    _ensure_dir(FILE_DIR)
+    ensure_dir(NOTE_FILE_DIR)
     name = short_uuid() + ext
-    path = os.path.join(FILE_DIR, name)
+    path = os.path.join(NOTE_FILE_DIR, name)
     with open(path, "wb") as f:
         f.write(content)
 
@@ -180,29 +155,6 @@ class ExtractRequest(BaseModel):
     max_chars: int = MAX_EXTRACT_CHARS
 
 
-def _resolve_uploaded(name: str) -> str:
-    """把 name 还原成磁盘路径，并挡住路径穿越。"""
-    base = os.path.basename(name)
-    if base != name or not base:
-        raise HTTPException(status_code=400, detail="非法的文件名")
-    path = os.path.join(FILE_DIR, base)
-    if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="文件不存在或已被清理")
-    return path
-
-
-async def _load_documents(path: str, ext: str) -> list:
-    if ext == ".pdf":
-        return await pdf_loader(path)
-    if ext == ".docx":
-        return await word_loader(path)
-    if ext == ".pptx":
-        return await ppt_loader(path)
-    if ext == ".md":
-        return await markdown_loader(path)
-    return await txt_loader(path)
-
-
 @note_media_router.post("/extract")
 async def extract_note_file(
     payload: ExtractRequest,
@@ -214,12 +166,12 @@ async def extract_note_file(
     硬造 `##` 标题会把正文层级搞乱（PDF 里的一级标题和笔记标题不是一回事）。
     段落之间保留空行，前端按段落插入即可。
     """
-    path = _resolve_uploaded(payload.name)
+    path = resolve_uploaded(payload.name)
     ext = os.path.splitext(path)[1].lower()
 
     limit = max(500, min(payload.max_chars or MAX_EXTRACT_CHARS, MAX_EXTRACT_CHARS))
     try:
-        documents = await _load_documents(path, ext)
+        documents = await load_documents(path, ext)
     except Exception as e:
         logger.error(f"【笔记附件】解析失败 name={payload.name}: {e}")
         raise HTTPException(status_code=422, detail=f"解析失败：{e}") from e

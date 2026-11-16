@@ -1,5 +1,4 @@
 import queue
-import threading
 from typing import Any
 
 
@@ -17,19 +16,6 @@ class TaskQueue:
         :param maxsize: 队列最大容量，超过时put会阻塞
         """
         self._queue = queue.Queue(maxsize=maxsize)
-        self._completed_count = 0
-        self._total_count = 0
-        self._lock = threading.Lock()
-        self._finished = False
-
-    def set_total_count(self, count: int):
-        """
-        设置总任务数
-
-        :param count: 总任务数量
-        """
-        with self._lock:
-            self._total_count = count
 
     def put(self, item: Any, block: bool = True, timeout: float | None = None):
         """
@@ -53,33 +39,7 @@ class TaskQueue:
 
     def task_done(self):
         """标记一个任务已处理完成"""
-        with self._lock:
-            self._completed_count += 1
         self._queue.task_done()
-
-    def get_completed_count(self) -> int:
-        """获取已完成任务数"""
-        with self._lock:
-            return self._completed_count
-
-    def get_total_count(self) -> int:
-        """获取总任务数"""
-        with self._lock:
-            return self._total_count
-
-    def is_finished(self) -> bool:
-        """
-        判断是否所有任务都已完成
-
-        :return: 是否完成
-        """
-        with self._lock:
-            return self._finished and self._completed_count >= self._total_count
-
-    def set_finished(self):
-        """标记切片阶段已完成"""
-        with self._lock:
-            self._finished = True
 
     def join(self):
         """阻塞直到所有任务都被处理完成"""
