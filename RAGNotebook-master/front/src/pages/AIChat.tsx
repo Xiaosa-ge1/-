@@ -784,7 +784,7 @@ export default function AIChat() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="max-w-[700px] mx-auto space-y-6">
+        <div className="max-w-[770px] mx-auto space-y-6">
           {messages.length === 0 && !isLoading && (
             <div className="py-14 text-center space-y-7">
               <div className="flex justify-center">
@@ -992,8 +992,9 @@ export default function AIChat() {
         </div>
       </div>
 
-      <div className="bg-[var(--color-card)] px-6 pb-5 pt-2">
-        <div className="max-w-[700px] mx-auto">
+      {/* 输入区底色跟主内容区一致，气泡框白底浮在灰底上 */}
+      <div className="bg-[var(--color-bg)] px-6 pb-5 pt-2">
+        <div className="max-w-[770px] mx-auto">
           {inputTip && (
             <p className="mb-2 text-xs text-[var(--color-danger,#ef4444)]">{inputTip}</p>
           )}
