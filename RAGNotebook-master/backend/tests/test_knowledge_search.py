@@ -1,3 +1,5 @@
+import asyncio
+
 from langchain_core.messages import AIMessage, ToolMessage
 
 from app.rag.knowledge_search import (
@@ -5,6 +7,7 @@ from app.rag.knowledge_search import (
     build_suggestion_event,
     extract_sources_from_messages,
     format_for_model,
+    get_document_detail,
     has_created_note,
     parse_source_id,
     parse_sources_from_text,
@@ -237,3 +240,41 @@ def test_no_note_creation_for_other_tools():
     """调用别的工具不该被当成已沉淀"""
     assert has_created_note([_ai_message_with_tool_call("search_knowledge_tool")]) is False
     assert has_created_note([]) is False
+
+
+def test_detail_accepts_doc_level_kb_id(monkeypatch):
+    """文档级知识库 ID（无切片序号）必须拼回整篇
+
+    2026-11-17 实测：检索给的是 `c_<md5>_0`，模型常把 `_0` 当序号去掉再传
+    `c_<md5>`，Chroma 里没有这个 ID ⇒ 工具回「未找到该资料，可能已被删除」。
+    模型于是换着 ID 重试，单条样本连调 12 次（q_110）。
+    """
+    doc_id = "c_" + "a" * 32
+
+    async def fake_chunk(chunk_id):
+        return {f"{doc_id}_0": "第一段", f"{doc_id}_1": "第二段"}.get(chunk_id)
+
+    monkeypatch.setattr("app.rag.knowledge_search._get_chunk_content", fake_chunk)
+    text = asyncio.run(get_document_detail(f"kb:{doc_id}", "u1"))
+    assert text == "第一段\n\n第二段"
+
+
+def test_detail_keeps_slice_level_kb_id(monkeypatch):
+    """带序号的原样 ID 仍按单切片返回，不被拼篇逻辑改写"""
+
+    async def fake_chunk(chunk_id):
+        return "只有这一片" if chunk_id.endswith("_3") else None
+
+    monkeypatch.setattr("app.rag.knowledge_search._get_chunk_content", fake_chunk)
+    text = asyncio.run(get_document_detail("kb:c_" + "b" * 32 + "_3", "u1"))
+    assert text == "只有这一片"
+
+
+def test_detail_returns_none_for_unknown_kb_id(monkeypatch):
+    """真的不存在时仍要返回 None，让工具如实说「找不到」，不能编内容"""
+
+    async def fake_chunk(chunk_id):
+        return None
+
+    monkeypatch.setattr("app.rag.knowledge_search._get_chunk_content", fake_chunk)
+    assert asyncio.run(get_document_detail("kb:c_" + "c" * 32, "u1")) is None

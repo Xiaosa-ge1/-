@@ -22,7 +22,15 @@ current_user_id_var: ContextVar[str] = ContextVar('current_user_id', default=Non
 
 #: `_get_note_content` 返回的全文以「笔记《标题》」开头，详情工具从这里取标题，
 #: 避免为了一个标题再查一次库。
-_DETAIL_TITLE_RE = re.compile(r"^笔记《([^》\n]+)》")
+#:
+#: 🔴 **必须贪婪**（2026-11-17 修）：标题自身常带书名号，如
+#: 「读《非暴力沟通》：把指责翻译成需求」。用 `[^》]+` 会在标题内第一个「》」
+#: 处停下，得到「读《非暴力沟通」—— 于是详情工具吐出一行畸形的来源行
+#: （`笔记《读《非暴力沟通》`），下游 `parse_sources_from_text` 解析出的标题
+#: 也对不上，前端卡片显示错标题、评测的召回判定直接把命中算成未命中。
+#: 用 `[^\n]+` 靠「行尾最后一个『》』」收口，才能兼容标题里含《》的情况
+#: （与 `knowledge_search.SOURCE_LINE_PATTERN` 的写法保持一致）。
+_DETAIL_TITLE_RE = re.compile(r"^笔记《([^\n]+)》")
 
 def set_current_user_id(user_id: str):
     """设置当前用户ID到上下文"""

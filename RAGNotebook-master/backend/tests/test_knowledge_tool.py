@@ -75,6 +75,28 @@ def test_detail_tool_returns_content(monkeypatch):
     assert "索引失效的完整说明" in result
 
 
+def test_detail_tool_keeps_title_with_book_marks(monkeypatch):
+    """标题自带书名号时，来源行必须保留完整标题
+
+    2026-11-17 实测：`_DETAIL_TITLE_RE` 用 `[^》]+` 会在标题内第一个「》」处停下，
+    把《读《非暴力沟通》：把指责翻译成需求》截成「读《非暴力沟通」，
+    于是详情工具吐出一行畸形来源行 —— 前端卡片显示错标题，
+    评测里 `parse_sources_from_text` 解析出的标题对不上金标，
+    把已经命中的召回判成未命中（q_013/q_034/q_041 三条）。
+    """
+
+    async def fake_detail(source_id, user_id):
+        return "笔记《读《非暴力沟通》：把指责翻译成需求》\n\n正文从略"
+
+    monkeypatch.setattr("app.agent.agent_tools.get_document_detail", fake_detail)
+    set_current_user_id("u1")
+    result = asyncio.run(_invoke_detail("note:n1"))
+
+    parsed = parse_sources_from_text(result)
+    assert parsed, "详情工具必须给出可解析的来源行，否则前端没有对应卡片"
+    assert parsed[0]["title"] == "读《非暴力沟通》：把指责翻译成需求"
+
+
 def test_detail_tool_rejects_invalid_source_id():
     """非法 source_id 必须给出明确错误，不能让模型拿到空值乱猜"""
     set_current_user_id("u1")

@@ -376,13 +376,45 @@ async def _get_chunk_content(chunk_id: str) -> str | None:
     return documents[0]
 
 
+#: 文档级知识库 ID：`c_<32 位 md5>`，**没有切片序号**。
+#: 切片 ID 由 `source_formatter.derive_chunk_id` 生成为 `c_<md5>_<序号>`。
+_DOC_LEVEL_KB_ID = re.compile(r"^c_[0-9a-f]{32}$")
+
+#: 文档级 ID 回退时最多拼多少片。单篇知识库文档实测 1~8 片，
+#: 上限只是防呆（避免 ID 异常时无限试下去）。
+_MAX_CHUNKS_PER_DOC = 24
+
+
+async def _get_document_chunks(doc_id: str) -> str | None:
+    """
+    文档级 ID → 按切片序号拼回整篇
+
+    为什么需要（2026-11-17 实测）：检索返回的是切片 ID `c_<md5>_0`，
+    模型常把结尾的 `_0` 当成序号去掉、传 `c_<md5>`，而 Chroma 里没有这个 ID
+    ——工具回「未找到该资料，可能已被删除」。模型于是换着 ID 重试，
+    单条样本连调 12 次（q_110），既慢又把「资料还在」误导成「已删除」。
+
+    :param doc_id: 形如 `c_<32 位 md5>` 的文档级 ID
+    :return: 拼好的正文；一片都没有时返回 None
+    """
+    parts: list[str] = []
+    for index in range(_MAX_CHUNKS_PER_DOC):
+        text = await _get_chunk_content(f"{doc_id}_{index}")
+        if not text:
+            break
+        parts.append(text)
+    return "\n\n".join(parts) if parts else None
+
+
 async def get_document_detail(source_id: str, user_id: str) -> str | None:
     """
     按 source_id 取回资料全文（两级检索的第二级）
 
     一级检索只返回片段，命中但需要更多上下文时，模型可用此接口深挖全文。
 
-    :param source_id: 形如 "note:n_001" / "kb:chunk_abc"
+    :param source_id: 形如 "note:n_001" / "kb:c_<md5>_<序号>"
+        知识库也接受**文档级** ID（`kb:c_<md5>`，无序号），此时拼回整篇 ——
+        模型经常把结尾序号当冗余去掉，不兼容就会误报「资料已删除」。
     :param user_id: 用户 ID（笔记查询需要做归属校验）
     :return: 资料正文；不存在或无权访问返回 None
     """
@@ -394,7 +426,10 @@ async def get_document_detail(source_id: str, user_id: str) -> str | None:
     try:
         if source_type == "note":
             return await _get_note_content(doc_id, user_id)
-        return await _get_chunk_content(doc_id)
+        text = await _get_chunk_content(doc_id)
+        if text is None and _DOC_LEVEL_KB_ID.match(doc_id):
+            text = await _get_document_chunks(doc_id)
+        return text
     except Exception as e:
         logger.error(f"【二级检索】取全文失败 source_id={source_id}: {e}")
         return None
