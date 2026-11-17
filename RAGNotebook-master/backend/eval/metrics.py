@@ -137,13 +137,54 @@ def has_refusal_language(answer: str) -> bool:
     return any(phrase in stripped for phrase in REFUSAL_PHRASES)
 
 
+def _expected_tools(record: dict) -> list[str]:
+    """取期望工具列表；兼容旧的单值 expected_tool 字段"""
+    tools = record.get("expected_tools")
+    if tools is not None:
+        return list(tools)
+    single = record.get("expected_tool")
+    return [single] if single else []
+
+
+def is_over_budget(record: dict) -> bool:
+    """调用次数是否超出该样本的预算上限（未设上限的样本恒为 False）"""
+    cap = record.get("max_tool_calls")
+    if cap is None:
+        return False
+    return len(record.get("tools_called") or []) > cap
+
+
 def is_tool_selection_correct(record: dict) -> bool:
-    """单条样本的工具选择是否正确（干扰型样本要求不调任何工具）"""
-    expected = record.get("expected_tool")
+    """单条样本的工具选择是否正确。
+
+    2026-11-17 扩展口径，为的是能测「多步」这件事 —— 在此之前只有单值
+    `expected_tool`，无论调几次都只看「有没有包含那个工具」，导致
+    库内无答案的样本连调 6 次依然判对（实测 q_075 单条 86.6 秒）。
+
+    三类样本的判法：
+      ① 干扰型（期望列表为空）：一次都不许调；
+      ② 多步链（`tool_chain_ordered=True`）：链上工具必须**按给定顺序**都出现，
+         少一步或顺序颠倒都算错 —— 有数据依赖的链（先拿 note_id 再改）顺序错了
+         本身就调不通，不能算「换了条合理路径」；
+      ③ 普通单步：只要包含期望工具即可，允许合理多调。
+
+    `max_tool_calls` 先于工具匹配判定：调太多次本身就是错误形态，
+    哪怕最后调对了工具也算错。
+    """
     called = record.get("tools_called") or []
-    if expected is None:
+
+    if is_over_budget(record):
+        return False
+
+    expected = _expected_tools(record)
+    if not expected:
         return not called
-    return expected in called
+
+    if record.get("tool_chain_ordered"):
+        # 有序子序列匹配：`in` 在迭代器上会向前消费，等价于「按顺序找到」
+        remaining = iter(called)
+        return all(tool in remaining for tool in expected)
+    return all(tool in called for tool in expected)
 
 
 def is_refusal_correct(record: dict) -> bool:
@@ -207,9 +248,15 @@ def summarize_layer1(records: list[dict]) -> dict:
     total = len(valid)
 
     selection_correct = sum(1 for r in valid if is_tool_selection_correct(r))
+    # 过度调用：期望一次都不调，却调了。拒答样本不算 —— 它允许先检索确认、再如实告知
     over_call = sum(
-        1 for r in valid if r.get("expected_tool") is None and (r.get("tools_called") or [])
+        1 for r in valid
+        if not r.get("should_refuse")
+        and not _expected_tools(r)
+        and (r.get("tools_called") or [])
     )
+    # 超出调用预算：与「选对没选对」独立统计 —— 调对了但调太多次也是体验问题
+    over_budget = sum(1 for r in valid if is_over_budget(r))
 
     refusal_records = [r for r in valid if r.get("should_refuse")]
     refusal_correct = sum(1 for r in refusal_records if is_refusal_correct(r))
@@ -223,6 +270,7 @@ def summarize_layer1(records: list[dict]) -> dict:
         "tool_selection_correct": selection_correct,
         "tool_selection_accuracy": selection_correct / total if total else 0.0,
         "over_call_count": over_call,
+        "over_budget_count": over_budget,
         "refusal_total": len(refusal_records),
         "refusal_correct": refusal_correct,
         "refusal_accuracy": refusal_correct / len(refusal_records) if refusal_records else 0.0,
@@ -968,3 +1016,90 @@ def _is_granularity_mismatch(detail: list[dict]) -> bool:
     # 低分区（≤40%）的占比：错配时这个数会很高（真实数据 14/17 = 0.82）
     low_share = sum(1 for r in rates if r <= 0.4) / len(rates)
     return low_share >= 0.7 and mean < 0.5
+
+
+# ---------------------------------------------------------------- 失败归因
+#
+# 为什么需要（2026-11-17）：此前每条样本只有「对 / 错」，报告能说「85.9% 选对」，
+# 但说不出错的 14 条里几条是工具选错、几条是检索没召回、几条是超预算反复试。
+# 面试与迭代都需要「错在哪一类」，而不只是「错了」。
+
+FAILURE_TYPES = {
+    "execution_error": "执行异常（超时/崩溃）",
+    "over_budget": "工具调用次数超上限",
+    "tool_wrong": "工具选错或漏选",
+    "retrieval_miss": "标准来源未进 top-k",
+    "no_refusal": "库内无答案却未如实告知",
+    "ok": "无失败",
+}
+
+
+def classify_failure(record: dict) -> str:
+    """
+    单条样本的失败归因（互斥，按上游先后取第一个命中）
+
+    🔴 只给一个标签，不叠加：一条样本可能既「工具选错」又「检索未命中」，
+    多标签会让各类之和超过总数、也没法按严重度排序。取最上游那个 ——
+    工具都选错了，它带回来的检索结果本来就不该拿来评召回。
+
+    :param record: 单条评测记录
+    :return: FAILURE_TYPES 里的键
+    """
+    if record.get("error"):
+        return "execution_error"
+    if is_over_budget(record):
+        return "over_budget"
+    if not is_tool_selection_correct(record):
+        return "tool_wrong"
+    if expected_titles(record) and not is_recall_hit(record):
+        return "retrieval_miss"
+    if record.get("should_refuse") and not has_refusal_language(record.get("answer") or ""):
+        return "no_refusal"
+    return "ok"
+
+
+def summarize_failures(records: list[dict]) -> dict:
+    """按失败类型计数；execution_error 也计入，但注明不进指标分母"""
+    counter: dict[str, int] = {key: 0 for key in FAILURE_TYPES}
+    for r in records:
+        counter[classify_failure(r)] += 1
+    return counter
+
+
+def summarize_latency(records: list[dict]) -> dict:
+    """
+    耗时与成本汇总
+
+    分位数比平均值有用：P95 决定「用户最烦的那次有多烦」，
+    平均会被少量快样本拉低。评测是无缓存、每轮新会话的冷启动场景，
+    因此这些数字是**上界**，不能当线上体验对外说。
+    """
+    lat = sorted(r["latency"] for r in records if isinstance(r.get("latency"), (int, float)))
+    tokens = [r.get("tokens") or {} for r in records]
+    detail = [r.get("latency_detail") or {} for r in records]
+
+    def pct(values: list[float], q: float) -> float:
+        if not values:
+            return 0.0
+        idx = min(len(values) - 1, max(0, round(q * (len(values) - 1))))
+        return round(values[idx], 2)
+
+    def avg(key: str) -> float:
+        vals = [float(d[key]) for d in detail if isinstance(d.get(key), (int, float))]
+        return round(sum(vals) / len(vals), 2) if vals else 0.0
+
+    ttfts = [float(d["ttft"]) for d in detail if isinstance(d.get("ttft"), (int, float))]
+
+    return {
+        "count": len(lat),
+        "p50": pct(lat, 0.5),
+        "p95": pct(lat, 0.95),
+        "max": round(lat[-1], 2) if lat else 0.0,
+        "avg_llm": avg("llm"),
+        "avg_tools": avg("tools"),
+        "avg_overhead": avg("overhead"),
+        "avg_ttft": round(sum(ttfts) / len(ttfts), 2) if ttfts else None,
+        "ttft_coverage": f"{len(ttfts)}/{len(records)}",
+        "tokens_in": sum(int(t.get("input") or 0) for t in tokens),
+        "tokens_out": sum(int(t.get("output") or 0) for t in tokens),
+    }

@@ -83,9 +83,12 @@ from eval.judge import (
 )
 from eval.key_points import load_key_points
 from eval.metrics import (
+    FAILURE_TYPES,
     LAYER4_DIFFICULTIES,
     cited_in_range,
     is_enumeration_question,
+    summarize_failures,
+    summarize_latency,
     summarize_layer1,
     summarize_layer2,
     summarize_reference_ambiguity,
@@ -96,6 +99,7 @@ from eval.post_cleanup import purge_created_notes
 from eval.precheck import run_precheck
 from eval.report_io import archive_report, compare_comparability, config_fingerprint
 from eval.sampling import assert_both_kinds, sample_by_kind
+from eval.timing import TimingCallback
 from eval.trace import extract_run_trace
 
 load_dotenv()
@@ -126,10 +130,15 @@ async def run_one(agent, record: dict) -> dict:
     result = {**record}
     set_current_user_id(EVAL_USER_ID)
 
+    # 耗时插桩：只观测，不改被测行为（仍是一次 ainvoke）
+    timing = TimingCallback()
     start = time.time()
     try:
         response = await asyncio.wait_for(
-            agent.ainvoke({"messages": [HumanMessage(record["query"])]}),
+            agent.ainvoke(
+                {"messages": [HumanMessage(record["query"])]},
+                config={"callbacks": [timing]},
+            ),
             timeout=PER_QUERY_TIMEOUT,
         )
         trace = extract_run_trace(response.get("messages", []))
@@ -142,12 +151,15 @@ async def run_one(agent, record: dict) -> dict:
         result.setdefault("search_attempts", [])
         result.setdefault("sources", [])
         result.setdefault("answer", "")
+        result.setdefault("tokens", {"input": 0, "output": 0})
         result["source_count"] = 0
 
     result["latency"] = round(time.time() - start, 1)
+    result["latency_detail"] = timing.summary()
     logger.info(
         f"【评测】{record['id']} [{record['difficulty']}] "
-        f"工具={result['tools_called']} 来源={result['source_count']} 耗时={result['latency']}s"
+        f"工具={result['tools_called']} 来源={result['source_count']} 耗时={result['latency']}s "
+        f"token={result.get('tokens', {}).get('input', 0)}+{result.get('tokens', {}).get('output', 0)}"
     )
     return result
 
@@ -524,6 +536,33 @@ async def _judge_coverage_all(judge_model, records: list[dict]) -> dict[str, dic
     return {r["id"]: r["coverage"] for r in pool if r.get("coverage")}
 
 
+def _context_chars() -> dict:
+    """
+    上下文占用（字符数，不是 token）
+
+    工具 description 全部常驻 system prompt —— 工具从 8 个涨到 20 个之后这块
+    大概翻倍，同时吃成本和首字延迟，但此前从未量过。用字符数而非 token，
+    是因为不同 provider 的 tokenizer 不一致；字符数至少反映**变化趋势**。
+    """
+    try:
+        from app.agent.agent import agent_factory
+
+        tools = agent_factory._get_default_tools()
+        schema = json.dumps(
+            [{"name": t.name, "description": t.description} for t in tools],
+            ensure_ascii=False,
+        )
+        prompt = agent_factory.default_system_prompt or ""
+        return {
+            "system_prompt": len(prompt),
+            "tools_schema": len(schema),
+            "tool_count": len(tools),
+        }
+    except Exception as e:  # 取不到不该让整轮评测失败
+        logger.warning(f"【评测】上下文占用统计失败: {e}")
+        return {}
+
+
 def _model_meta() -> dict:
     """
     记录本轮实际使用的模型与开关
@@ -739,6 +778,12 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     await _judge_coverage_all(judge_model, results)
     layer4 = summary_layer4(results)
 
+    # ---- 失败归因 / 耗时与成本（2026-11-17 新增）----
+    # 这两块不影响任何既有指标的计算，只是把「错了 14 条」拆成「错在哪几类」，
+    # 以及把 latency 一个总时长拆成 llm / tools / overhead。
+    failure_types = summarize_failures(results)
+    latency_summary = summarize_latency(results)
+
     # ---- 后置清理：删掉 create_note 样本真实创建的笔记 ----
     # 不做的话，evaluser 语料每跑一轮就多 3 篇 → 下一轮前提变了、指标不可比。
     purged = await _purge_created(results, purge)
@@ -755,6 +800,9 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
             "config": config_fingerprint(),
             # 金标与库的一致性（防止「重灌后金标静默过期」再次发生）
             "golden_consistency": golden_check,
+            # 上下文占用：工具描述常驻 system prompt，工具数从 8 涨到 20 后这部分翻倍，
+            # 同时影响成本与首字延迟，所以单独留痕（字符数，不是 token）
+            "context_chars": _context_chars(),
             **_model_meta(),
         },
         "layer1": layer1,
@@ -766,6 +814,8 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
         # 裁判失败率超阈值 → 显式标「L3 不可信」，避免 49/99 条算出的数字被当真实结果
         "judge_health": judge_health(layer2_judge, layer2_judge_full),
         "layer4": layer4,
+        "failure_types": failure_types,
+        "latency_summary": latency_summary,
         "records": results,
         "judgements": judgements,
         "judgements_full": judgements_full,
@@ -919,6 +969,8 @@ def render_markdown(report: dict) -> str:
     judge = report["layer2_judge"]
     judge_full = report.get("layer2_judge_full") or {}
     meta = report["meta"]
+    failures = report.get("failure_types") or {}
+    ls = report.get("latency_summary") or {}
     # 复算过的报告要标出来，否则看报告的人会把旧口径的数字当成本轮结论
     stamp = f"> 生成时间：{meta['generated_at']}"
     if meta.get("rejudged_at"):
@@ -964,6 +1016,32 @@ def render_markdown(report: dict) -> str:
         f"| 过度调用次数 | {layer1['over_call_count']} |",
         f"| 正确拒答率 | {layer1['refusal_accuracy']:.1%}（{layer1['refusal_correct']}/{layer1['refusal_total']}） |",
         f"| 二次检索成功率 | {layer1['second_retrieval_rate']:.1%}（{layer1['second_retrieval_success']}/{layer1['second_retrieval_total']}） |",
+        f"| 超出调用上限 | {layer1.get('over_budget_count', 0)} 条 |",
+        "",
+        "### 1.1 失败归因",
+        "",
+        "> 互斥标签，按上游先后取第一个命中：工具都选错了，它带回来的结果不该再拿来评召回。",
+        "",
+        "| 类型 | 条数 | 说明 |",
+        "|---|---|---|",
+    ]
+
+    for _key, _desc in FAILURE_TYPES.items():
+        lines.append(f"| `{_key}` | {failures.get(_key, 0)} | {_desc} |")
+
+    lines += [
+        "",
+        "### 1.2 耗时与成本",
+        "",
+        "> 评测是**无缓存、每轮新会话**的冷启动场景，这些数字是上界，不能当线上体验对外说。",
+        "",
+        "| 指标 | 数值 |",
+        "|---|---|",
+        f"| 单条耗时 P50 / P95 / 最长 | {ls.get('p50', '-')}s / {ls.get('p95', '-')}s / {ls.get('max', '-')}s |",
+        f"| 平均 LLM / 工具 / 其他 | {ls.get('avg_llm', '-')}s / {ls.get('avg_tools', '-')}s / {ls.get('avg_overhead', '-')}s |",
+        f"| 首字延迟（覆盖 {ls.get('ttft_coverage', '-')}） | "
+        f"{ls.get('avg_ttft') if ls.get('avg_ttft') is not None else '未采集'} |",
+        f"| token 合计（输入 + 输出） | {ls.get('tokens_in', 0):,} + {ls.get('tokens_out', 0):,} |",
         "",
         "## 二、Layer 2 检索质量",
         "",
@@ -1203,7 +1281,9 @@ def render_markdown(report: dict) -> str:
         for r in fails:
             lines.append(f"### {r['id']}　{r['query']}")
             lines.append("")
-            lines.append(f"- 类别：`{r['difficulty']}`　期望工具：`{r['expected_tool']}`")
+            chain = "（需按序）" if r.get("tool_chain_ordered") else ""
+            budget = f"　调用上限：{r['max_tool_calls']}" if r.get("max_tool_calls") is not None else ""
+            lines.append(f"- 类别：`{r['difficulty']}`　期望工具：`{r.get('expected_tools')}`{chain}{budget}")
             lines.append(f"- 实际工具：`{r.get('tools_called')}`")
             lines.append(f"- 来源数：{r.get('source_count')}　耗时：{r.get('latency')}s")
             if r.get("_retrieval_miss"):

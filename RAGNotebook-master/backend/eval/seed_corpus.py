@@ -195,6 +195,134 @@ async def seed_review_records(notes: list[dict], user_id: str) -> list[dict]:
     return seeded
 
 
+# ---------------------------------------------------------------- 计划语料
+#
+# 为什么单独灌：计划与笔记同表（`note_type='plan'`），但 `corpus.json` 只有
+# 笔记与知识库文档。没有计划数据时，`update_plan` / `delete_plan` 类样本必然
+# 失败 —— 查不到可改的对象，测出来的是「工具用对了但对象不存在」，看不出能力。
+#
+# 三条覆盖三种形态：今天未完成（可改时长）、明天未完成（可删）、
+# 明天已完成（测「别把已完成的当成待办」）。
+#
+# ⚠️ 走 ORM 直插而不是 create_note：计划**不进向量库**（约定是「与笔记同表，
+# 但只在计划页/工具里出现，不进笔记列表与检索」），走 service 会被后台任务
+# 向量化，污染语义检索结果。
+PLAN_SEEDS = [
+    {"title": "读书一小时", "offset_days": 0, "duration": 60, "done": False},
+    {"title": "跑步五公里", "offset_days": 1, "done": False},
+    {"title": "需求评审会", "offset_days": 1, "start": "10:00", "done": True},
+]
+
+
+async def seed_plans(user_id: str) -> list[dict]:
+    """
+    灌入计划（幂等：同用户同标题已存在则跳过）
+
+    :param user_id: 归属用户
+    :return: [{"plan_id", "title", "plan_date", "done"}, ...]
+    """
+    import uuid
+    from datetime import date, time, timedelta
+
+    from sqlalchemy import select
+
+    from app.db.db_config import AsyncSessionLocal
+    from app.models.note import Note
+
+    seeded: list[dict] = []
+    today = date.today()
+    async with AsyncSessionLocal() as db:
+        for spec in PLAN_SEEDS:
+            plan_date = today + timedelta(days=spec["offset_days"])
+            exists = await db.execute(
+                select(Note.id).where(
+                    Note.user_id == user_id,
+                    Note.title == spec["title"],
+                    Note.note_type == "plan",
+                )
+            )
+            if exists.scalar_one_or_none():
+                logger.info(f"【灌库】计划已存在，跳过: {spec['title']}")
+                seeded.append({"title": spec["title"], "plan_date": str(plan_date), "action": "skipped"})
+                continue
+            note = Note(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                title=spec["title"],
+                content="",
+                category=None,
+                note_type="plan",
+                plan_date=plan_date,
+                plan_done=spec.get("done", False),
+                plan_start=time.fromisoformat(spec["start"]) if spec.get("start") else None,
+                plan_duration=spec.get("duration"),
+                plan_priority="urgent" if spec.get("urgent") else "normal",
+            )
+            db.add(note)
+            await db.commit()
+            seeded.append({
+                "plan_id": note.id, "title": note.title,
+                "plan_date": str(plan_date), "done": note.plan_done,
+            })
+            logger.info(f"【灌库】计划已写入: {spec['title']}（{plan_date}）")
+    return seeded
+
+
+# ---------------------------------------------------------------- 记忆语料
+#
+# forget_tool 必须先有 memory_id 才能忘，没有数据时这条工具永远测不到。
+# 只灌一条 —— 记忆的边界是「付出过试错成本才得到的知识」，
+# 批量灌会把这个边界演示歪。
+MEMORY_SEEDS = [
+    {
+        "purpose": "写周报时保持固定结构，避免每次重想格式",
+        "content": "周报固定三段：本周结论、关键进展、下周计划。结论放最前，别按时间流水写。",
+        "kind": "decision",
+    },
+]
+
+
+async def seed_memories(user_id: str) -> list[dict]:
+    """灌入记忆（幂等：同用户同 purpose 已存在则跳过）"""
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.db.db_config import AsyncSessionLocal
+    from app.models.user_memory import UserMemory
+
+    seeded: list[dict] = []
+    async with AsyncSessionLocal() as db:
+        for spec in MEMORY_SEEDS:
+            exists = await db.execute(
+                select(UserMemory.id).where(
+                    UserMemory.user_id == user_id,
+                    UserMemory.purpose == spec["purpose"],
+                    UserMemory.status != "deleted",
+                )
+            )
+            if exists.scalar_one_or_none():
+                logger.info(f"【灌库】记忆已存在，跳过: {spec['purpose']}")
+                seeded.append({"purpose": spec["purpose"], "action": "skipped"})
+                continue
+            row = UserMemory(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                scope="l2",
+                kind=spec["kind"],
+                purpose=spec["purpose"],
+                content=spec["content"],
+                trust_level="T2",
+                volatility="low",
+                status="active",
+            )
+            db.add(row)
+            await db.commit()
+            seeded.append({"memory_id": row.id, "purpose": row.purpose})
+            logger.info(f"【灌库】记忆已写入: {spec['purpose']}")
+    return seeded
+
+
 def review_reset_values(now: datetime | None = None) -> dict:
     """
     重置回顾记录时应写入的字段值
@@ -322,14 +450,17 @@ async def main(user_id: str) -> None:
     notes = await seed_notes(corpus, user_id)
     kb_docs = await seed_knowledge_base(corpus, user_id)
     reviews = await seed_review_records(notes, user_id)
+    plans = await seed_plans(user_id)
 
     INDEX_PATH.write_text(
-        json.dumps({"user_id": user_id, "notes": notes, "kb_docs": kb_docs, "reviews": reviews},
+        json.dumps({"user_id": user_id, "notes": notes, "kb_docs": kb_docs,
+                    "reviews": reviews, "plans": plans},
                    ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     target = "评测隔离账号" if user_id == EVAL_USER_ID else f"账号 {user_id}"
-    print(f"\n✅ 灌库完成：笔记 {len(notes)} 篇 / 知识库 {len(kb_docs)} 篇 / 回顾记录 {len(reviews)} 条")
+    print(f"\n✅ 灌库完成：笔记 {len(notes)} 篇 / 知识库 {len(kb_docs)} 篇 / "
+          f"回顾记录 {len(reviews)} 条 / 计划 {len(plans)} 条")
     print(f"   归属：{target}")
     print(f"   索引已写入 {INDEX_PATH}")
     if user_id != EVAL_USER_ID:

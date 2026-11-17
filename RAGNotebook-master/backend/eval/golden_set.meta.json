@@ -1,10 +1,7 @@
 {
-  "seed": 42,
-  "sampled_notes": 18,
-  "sampled_kb": 6,
-  "total": 99,
-  "max_retry_per_doc": 1,
-  "min_unique_bigrams": 100,
+  "schema_version": 2,
+  "corpus_sha256": "93666536fde0c126",
+  "total": 114,
   "distribution": {
     "simple": 36,
     "medium": 19,
@@ -16,6 +13,85 @@
     "no_answer": 8,
     "distractor": 10,
     "management": 4,
-    "review": 4
+    "review": 4,
+    "tool_single": 6,
+    "tool_chain": 9
+  },
+  "batches": [
+    {
+      "batch_id": "v1-initial",
+      "generated_at": null,
+      "generated_at_note": "未记录。文件首次入库于 2026-09-30 20:26",
+      "model": null,
+      "model_note": "未记录，且**事后不可追溯**：生成走 `agent_factory._create_chat_model(None)`，模型名由进程环境变量 LLM_TYPE 运行时解析。这是 v1 最大的可复现性缺陷 —— 重跑一次可能就是另一个模型。",
+      "scripts": [
+        "eval/golden_set.py",
+        "eval/expand_golden_set.py"
+      ],
+      "seed": 42,
+      "sampled_notes": 18,
+      "sampled_kb": 6,
+      "added": 99,
+      "known_bias": "出题人与答题人是同一个模型（均经 agent_factory），模型偏好的问法自己更容易答对，指标可能系统性偏乐观。反向出题保证 ground truth 确定，但不能消除这一偏差。"
+    },
+    {
+      "batch_id": "v2-tool-coverage",
+      "generated_at": "2026-11-17T11:11:28+08:00",
+      "script": "eval/gen_tool_samples.py",
+      "model": {
+        "class": "ChatOpenAI",
+        "name": "qwen3.8-flash",
+        "llm_type": "OPENAI_COMPAT"
+      },
+      "candidates_generated": 36,
+      "accepted_from_candidates": 9,
+      "rewritten": 2,
+      "handwritten_chain": 2,
+      "handwritten_tool": 4,
+      "added": 15,
+      "rejected": 18,
+      "rejection_reasons": {
+        "依赖上下文（单轮无「刚才」，转下期多轮）": 9,
+        "术语腔（记忆/技能/长期经验是内部词）": 3,
+        "内容是产品内部讨论，不像真实笔记": 2,
+        "语义不通": 1,
+        "无数据可依": 2,
+        "与现有样本重复": 1
+      },
+      "gates": {
+        "tool_exists": "passed",
+        "semantic_match": "passed",
+        "why_this_tool_required": "passed",
+        "max_tool_calls": "19 条设了上限（库内无答案 ≤3）"
+      },
+      "seed_added": {
+        "plans": [
+          "读书一小时（今天）",
+          "跑步五公里（明天）",
+          "需求评审会（明天，已完成）"
+        ],
+        "memories": [
+          "写周报时保持固定结构"
+        ],
+        "why": "update_plan / delete_plan / forget 必须先有对象可改，否则测的是「工具对但对象不存在」"
+      },
+      "review_file": "eval/_candidates/review.md"
+    }
+  ],
+  "revisions": [
+    {
+      "revised_at": "2026-11-17T11:12:00+08:00",
+      "what": "11 条 expected_tool 错标修正 + 18 条 expected_tool_sequence 迁移为 expected_tools",
+      "reason": "① get_note_stats_tool 已于 2026-11-05 删除，4 条金标仍指向它 —— 必定判错，而报告会显示成「模型选错工具」；② mark_reviewed 需先拿 note_id，单值装不下；③ 枚举型「都找出来」应走 find_notes 而非语义检索；④ expected_tool_sequence 字段写入过但 metrics.py 从未读取，18 条多步链的第二跳形同虚设",
+      "backup": "eval/_history/golden_set.before-v2.json"
+    }
+  ],
+  "field_schema": {
+    "expected_tools": "数组；单步与多步统一用这个字段",
+    "tool_chain_ordered": "true 时按顺序匹配（有数据依赖的链）",
+    "max_tool_calls": "调用总数上限；库内无答案样本固定 3",
+    "why_this_tool": "一句话说明为什么是这条路径，标注过期时据此快速判断",
+    "added_in": "批次标识",
+    "gold_ambiguity": "单轮指代歧义标记，下期多轮样本的来源"
   }
 }

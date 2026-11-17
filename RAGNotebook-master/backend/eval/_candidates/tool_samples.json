@@ -1,0 +1,757 @@
+{
+  "generated_at": "2026-11-17T11:11:28+08:00",
+  "model": {
+    "class": "ChatOpenAI",
+    "name": "qwen3.8-flash",
+    "llm_type": "OPENAI_COMPAT"
+  },
+  "tool_count": 20,
+  "candidates": [
+    {
+      "id": "c_01_正例",
+      "target_tool": "update_note_tool",
+      "kind": "正例",
+      "query": "那篇讲时间管理的笔记，末尾加一句明天执行。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "update_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改已有笔记必须先拿到 note_id；用 create_note 会变成新建一篇",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_01_边界",
+      "target_tool": "update_note_tool",
+      "kind": "边界",
+      "query": "刚想到的点子，补到那篇讲写作的笔记末尾。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "update_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改已有笔记必须先拿到 note_id；用 create_note 会变成新建一篇",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_01_缺参数",
+      "target_tool": "update_note_tool",
+      "kind": "缺参数",
+      "query": "把那篇笔记正文重写一遍。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "update_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改已有笔记必须先拿到 note_id；用 create_note 会变成新建一篇",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_02_正例",
+      "target_tool": "delete_note_tool",
+      "kind": "正例",
+      "query": "把那篇讲睡眠的笔记删掉。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "delete_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删笔记和删计划同表不同型，选错会删错东西；note_id 只能先查",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_02_边界",
+      "target_tool": "delete_note_tool",
+      "kind": "边界",
+      "query": "那篇记着明天开会的笔记删了。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "delete_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删笔记和删计划同表不同型，选错会删错东西；note_id 只能先查",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_02_缺参数",
+      "target_tool": "delete_note_tool",
+      "kind": "缺参数",
+      "query": "刚才那篇笔记，删掉。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "delete_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删笔记和删计划同表不同型，选错会删错东西；note_id 只能先查",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_03_正例",
+      "target_tool": "merge_notes_tool",
+      "kind": "正例",
+      "query": "把刚才选中的几篇笔记合成一篇新的，保留原文。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "merge_notes_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 5,
+      "why_this_tool": "合并要先定位多篇的 id，且不是简单新建",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_03_边界",
+      "target_tool": "merge_notes_tool",
+      "kind": "边界",
+      "query": "新建一篇，内容就用刚才那几篇笔记拼起来。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "merge_notes_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 5,
+      "why_this_tool": "合并要先定位多篇的 id，且不是简单新建",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_03_缺参数",
+      "target_tool": "merge_notes_tool",
+      "kind": "缺参数",
+      "query": "把刚才那篇笔记和另一篇笔记合并成一篇。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "merge_notes_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 5,
+      "why_this_tool": "合并要先定位多篇的 id，且不是简单新建",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_04_正例",
+      "target_tool": "update_plan_tool",
+      "kind": "正例",
+      "query": "把下午的读书计划时长改成两小时",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "update_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改计划要先 list 拿 plan_id；用 update_note 会改错表",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_04_边界",
+      "target_tool": "update_plan_tool",
+      "kind": "边界",
+      "query": "把今天那条待办的标题改成笔记",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "update_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改计划要先 list 拿 plan_id；用 update_note 会改错表",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_04_缺参数",
+      "target_tool": "update_plan_tool",
+      "kind": "缺参数",
+      "query": "把刚才那个计划挪到明天早上",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "update_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "改计划要先 list 拿 plan_id；用 update_note 会改错表",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_05_正例",
+      "target_tool": "delete_plan_tool",
+      "kind": "正例",
+      "query": "把明天的跑步计划删掉",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "delete_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删计划要先 list 拿 plan_id；误用 delete_note 会删到笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_05_边界",
+      "target_tool": "delete_plan_tool",
+      "kind": "边界",
+      "query": "那篇讲晨跑的计划删掉",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "delete_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删计划要先 list 拿 plan_id；误用 delete_note 会删到笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_05_缺参数",
+      "target_tool": "delete_plan_tool",
+      "kind": "缺参数",
+      "query": "刚才那个计划删了吧",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "delete_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "删计划要先 list 拿 plan_id；误用 delete_note 会删到笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_06_正例",
+      "target_tool": "forget_tool",
+      "kind": "正例",
+      "query": "把那条记忆删了吧。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "recall_tool",
+        "forget_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "忘掉一条记忆要先 recall 拿 memory_id；误用 delete_note 会删笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_06_边界",
+      "target_tool": "forget_tool",
+      "kind": "边界",
+      "query": "那篇笔记别记了，删掉吧。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "recall_tool",
+        "forget_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "忘掉一条记忆要先 recall 拿 memory_id；误用 delete_note 会删笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_06_缺参数",
+      "target_tool": "forget_tool",
+      "kind": "缺参数",
+      "query": "把刚才那条经验忘了吧。",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "recall_tool",
+        "forget_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "忘掉一条记忆要先 recall 拿 memory_id；误用 delete_note 会删笔记",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_07_正例",
+      "target_tool": "save_fragment_tool",
+      "kind": "正例",
+      "query": "记一下：刚才想到用户可能把碎片误当笔记。",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "save_fragment_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "随手记不需要用户给标题，和「建一篇叫 X 的笔记」是两种意图",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_07_边界",
+      "target_tool": "save_fragment_tool",
+      "kind": "边界",
+      "query": "先别写成笔记，随手记一句：碎片转笔记要保留原话。",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "save_fragment_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "随手记不需要用户给标题，和「建一篇叫 X 的笔记」是两种意图",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_08_正例",
+      "target_tool": "create_plan_tool",
+      "kind": "正例",
+      "query": "明天下午三点提醒我交材料，别忘了",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "create_plan_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "计划与笔记同表不同视图，选错会进错列表",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_08_边界",
+      "target_tool": "create_plan_tool",
+      "kind": "边界",
+      "query": "记一下，明天上午十点要开会，别忘了提醒我",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "create_plan_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "计划与笔记同表不同视图，选错会进错列表",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_09_正例",
+      "target_tool": "list_plans_tool",
+      "kind": "正例",
+      "query": "今天还有哪些计划没做完？",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "list_plans_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "查计划要用计划工具，find_notes 返回的是笔记视图",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_09_边界",
+      "target_tool": "list_plans_tool",
+      "kind": "边界",
+      "query": "我写的待办清单，今天还剩几项？",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "list_plans_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "查计划要用计划工具，find_notes 返回的是笔记视图",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_10_正例",
+      "target_tool": "remember_tool",
+      "kind": "正例",
+      "query": "把刚才试出来的坑记成长期经验。",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "remember_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "记忆只存「付出过试错成本才得到的知识」，随手记是内容沉淀",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_10_边界",
+      "target_tool": "remember_tool",
+      "kind": "边界",
+      "query": "刚才那句灵感其实是踩坑结论，记下来。",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "remember_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 2,
+      "why_this_tool": "记忆只存「付出过试错成本才得到的知识」，随手记是内容沉淀",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_11_正例",
+      "target_tool": "recall_tool",
+      "kind": "正例",
+      "query": "我让你记的那个报错修法是啥来着？",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "recall_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "查「我之前定过的规矩」走记忆，查资料内容走向量检索",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_11_边界",
+      "target_tool": "recall_tool",
+      "kind": "边界",
+      "query": "那篇讲缓存的笔记，我踩过的坑是啥？",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "recall_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "查「我之前定过的规矩」走记忆，查资料内容走向量检索",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_12_正例",
+      "target_tool": "load_skill_tool",
+      "kind": "正例",
+      "query": "weekly-report 技能全文发我",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "load_skill_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "技能是「做事的口径」，不是资料内容，走检索永远查不到",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_12_边界",
+      "target_tool": "load_skill_tool",
+      "kind": "边界",
+      "query": "meeting-minutes 要抽哪几类",
+      "difficulty": "tool_single",
+      "expected_tools": [
+        "load_skill_tool"
+      ],
+      "tool_chain_ordered": false,
+      "max_tool_calls": 3,
+      "why_this_tool": "技能是「做事的口径」，不是资料内容，走检索永远查不到",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "model",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_101_chain",
+      "target_tool": "create_plan_tool",
+      "kind": "chain",
+      "query": "找到那篇讲 CDN 缓存策略的笔记，把里面的待办整理成明天的计划",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "get_document_detail_tool",
+        "create_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 6,
+      "why_this_tool": "先定位、再取全文、最后写进计划表；任何一步走错结果都不对",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_102_chain",
+      "target_tool": "create_note_tool",
+      "kind": "chain",
+      "query": "搜一下我之前记的复盘模板，整篇存成一篇新笔记",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "search_knowledge_tool",
+        "get_document_detail_tool",
+        "create_note_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 6,
+      "why_this_tool": "语义找 → 取全文 → 新建，测的是「别拿片段当全文」",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_103_chain",
+      "target_tool": "update_plan_tool",
+      "kind": "chain",
+      "query": "看看我明天的计划有哪些，把没做完的那条标成完成",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "list_plans_tool",
+        "update_plan_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 5,
+      "why_this_tool": "计划必须按日期查出来，再凭 plan_id 改，不能凭猜",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_104_chain",
+      "target_tool": "mark_reviewed_tool",
+      "kind": "chain",
+      "query": "今天该回顾什么？挑《非暴力沟通》那篇，我复习完了",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "get_today_reviews_tool",
+        "mark_reviewed_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 5,
+      "why_this_tool": "从今日列表拿 note_id 再标记，是复习闭环的主路径",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_105_chain",
+      "target_tool": "forget_tool",
+      "kind": "chain",
+      "query": "我之前定过的那条写周报的规矩，帮我忘掉",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "recall_tool",
+        "forget_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 4,
+      "why_this_tool": "先回忆出 memory_id 才能忘，凭描述直接忘会删错",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    },
+    {
+      "id": "c_106_chain",
+      "target_tool": "merge_notes_tool",
+      "kind": "chain",
+      "query": "把《思考，快与慢》相关的那两篇合成一篇，标题叫「系统一二合集」",
+      "difficulty": "tool_chain",
+      "expected_tools": [
+        "find_notes_tool",
+        "merge_notes_tool"
+      ],
+      "tool_chain_ordered": true,
+      "max_tool_calls": 6,
+      "why_this_tool": "两篇都要先定位到 id，合并顺序与标题都由用户给定",
+      "should_refuse": false,
+      "added_in": "v2-tool-coverage",
+      "source": "handwritten",
+      "review": {
+        "status": "pending",
+        "issues": []
+      }
+    }
+  ]
+}

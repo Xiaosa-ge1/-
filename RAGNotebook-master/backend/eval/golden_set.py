@@ -620,21 +620,28 @@ async def main(seed: int, note_count: int, kb_count: int) -> None:
     GOLDEN_PATH.write_text(
         json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    meta = {
+        "seed": seed,
+        "sampled_notes": note_count,
+        "sampled_kb": kb_count,
+        "total": len(records),
+        "max_retry_per_doc": MAX_RETRY_PER_DOC,
+        "min_unique_bigrams": MIN_UNIQUE_BIGRAMS,
+        "distribution": stats["distribution"],
+    }
+    # 🔴 保留历史批次记录（2026-11-17）：本脚本重跑只更新上面这几个字段，
+    # **不能**把别的批次（如 v2 工具覆盖）的模型与时间记录冲掉 ——
+    # 一旦冲掉，那批金标又变成「不知道谁在什么时候用什么模型生成的」。
+    if META_PATH.exists():
+        try:
+            old = json.loads(META_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            old = {}
+        for key in ("schema_version", "corpus_sha256", "batches"):
+            if old.get(key):
+                meta[key] = old[key]
     META_PATH.write_text(
-        json.dumps(
-            {
-                "seed": seed,
-                "sampled_notes": note_count,
-                "sampled_kb": kb_count,
-                "total": len(records),
-                "max_retry_per_doc": MAX_RETRY_PER_DOC,
-                "min_unique_bigrams": MIN_UNIQUE_BIGRAMS,
-                "distribution": stats["distribution"],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
     print(f"\n✅ golden set 已写入 {GOLDEN_PATH}（参数见 {META_PATH.name}）")

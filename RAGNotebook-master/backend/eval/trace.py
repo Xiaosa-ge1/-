@@ -99,6 +99,17 @@ def extract_run_trace(messages: list) -> dict:
                     "hit_count": count_hits(outputs_by_id.get(call_id, "")),
                 })
 
+    # 第三遍累加 token：一次 Agent 运行可能有多轮 LLM（每轮工具调用后模型再说一次），
+    # 必须全部累加 —— 只取最后一条会严重低估成本。
+    tokens_in = 0
+    tokens_out = 0
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        usage = getattr(message, "usage_metadata", None) or {}
+        tokens_in += int(usage.get("input_tokens") or 0)
+        tokens_out += int(usage.get("output_tokens") or 0)
+
     return {
         "tools_called": tools_called,
         "tool_args": tool_args,
@@ -106,6 +117,7 @@ def extract_run_trace(messages: list) -> dict:
         "search_attempts": attempts,
         "sources": extract_sources_from_messages(messages),
         "answer": _final_answer(messages),
+        "tokens": {"input": tokens_in, "output": tokens_out},
     }
 
 
