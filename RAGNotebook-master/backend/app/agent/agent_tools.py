@@ -177,15 +177,15 @@ async def _literal_note_fallback(user_id: str, query: str) -> list[dict]:
 
 
 @tool(description=(
-    "在用户的笔记与知识库中做语义检索，返回最相关的资料片段。"
-    "**只用于用户记不清措辞、只能描述内容或场景的情况**"
-    "（如「那个讲怎么把想法变成可检索的东西的笔记」「数据库查询很慢怎么优化」）。"
-    "若用户能给出可枚举条件——标题里的词、时间范围、分类、篇数"
-    "（「有几篇」「上周写的」「标题带 XX 的」）——改用 find_notes_tool，"
-    "它是 SQL 精确匹配，保证不漏；本工具只保证相关，不保证找全。"
-    "参数 query 为语义检索词，建议用关键词而非整句话；top_k 为返回条数（默认5）。"
-    "返回结果带 [n] 编号，回答时请在关键结论后标注对应编号；"
-    "编号在本轮对话内唯一，同一篇资料再次检索到时仍是原编号。"
+    "找**内容**：回答「讲了什么 / 结论是什么 / 怎么做」时用它 —— "
+    "即使能说出是哪一篇，也优先用它，一步就能拿到片段。"
+    "说不清是哪篇、只能描述场景时更要用它；问「跟某篇思路接近的还有哪些」也用它。"
+    "返回最相关的资料片段 + [n] 引用编号，可直接摘录引用。"
+    "⚠️ 只保证相关、**不保证找全**，不要用它回答「有几篇」「都有哪些」；"
+    "要清单 / 数量，或定了篇要取全文 / 改 / 删 / 合并 → find_notes_tool。"
+    "参数 query 用关键词或短句，不要塞整段话；top_k 为返回条数（默认5）。"
+    "返回带 [n] 编号，关键结论后标注它；编号本轮唯一，同一篇再次检索到时复用原号。"
+    "信息不足时用 get_document_detail_tool 按 source_id 取全文。"
 ))
 async def search_knowledge_tool(
     query: str, top_k: int = 5, config: RunnableConfig = None
@@ -332,16 +332,19 @@ def _parse_date_bound(value: str, *, end_of_day: bool) -> datetime.datetime | No
 
 
 @tool(description=(
-    "按条件精确查询笔记，返回「符合条件的总条数、分类分布、明细列表」。"
-    "用户问「有几篇」「上周/这个月写了什么」「标题里带某词的有哪些」「某分类下有哪些笔记」时"
-    "必须用本工具，**不要用 search_knowledge_tool** —— 后者是语义相似度检索，只保证相关、不保证找全。"
-    "反过来，用户**记不清标题、只能描述内容或场景**（「那个讲怎么把想法变成可检索的东西的笔记」）时，"
-    "改用 search_knowledge_tool；本工具要求关键词字面命中，描述性问法在这里查不到。"
-    "参数：keyword 关键词（同时匹配标题与正文，按字面包含）；"
+    "找**条目**：回答「有哪几篇 / 几篇 / 是哪篇」时用 —— 标题里的词、时间范围、分类、篇数"
+    "（「有几篇」「上周/这个月写了什么」「标题里带某词的有哪些」「某分类下有哪些笔记」）；"
+    "也用于定了篇、接着要取全文 / 改 / 删 / 合并 / 建计划的定位（本工具给 note_id）。"
+    "返回总条数 + 分类分布 + 清单（含 note_id）+ 末尾可解析的来源行。"
+    "⚠️ 只给标题和 note_id，**答不了「结论是什么」**——问内容的改用 search_knowledge_tool；"
+    "也**只能按字面命中**，说不清是哪篇、或问「跟某篇接近的还有哪些」，同样改用 search_knowledge_tool。"
+    "参数：keyword 关键词（同时匹配标题、正文与标签，按字面包含）；"
     "since/until 创建时间范围，格式 YYYY-MM-DD，含端点；"
     "category 分类，取值 work/study/life/project；limit 明细条数上限（默认20，不影响总条数）。"
     "返回值里「标题命中」是标题含该词的条数，「正文命中」是正文含该词的条数："
     "问「标题里带某词」看前者，问「提到某词」看后者。"
+    "末尾「参考来源」里的 [n] 是引用编号（与检索工具共用同一套），"
+    "需要引用具体某篇时在结论后标注；只回答「有几篇」这类数量问题时不必逐一标注。"
 ))
 async def find_notes_tool(
     keyword: str = "",
@@ -349,6 +352,7 @@ async def find_notes_tool(
     until: str = "",
     category: str = "",
     limit: int = 20,
+    config: RunnableConfig = None,
 ) -> str:
     """
     精确查询工具：走 SQL，保证「不漏」
@@ -357,10 +361,16 @@ async def find_notes_tool(
       - `search_knowledge_tool`：语义召回 top-k，回答「哪几条最像」
       - `find_notes_tool`：条件筛选全量，回答「符合条件的有几条」
 
-    🔴 返回格式刻意用 `1.` 而不是 `[1]`：
-    `parse_sources_from_text` 的正则是 `^\\[(\\d+)\\] 笔记《…》(source_id: …)`，
-    用 `[1]` 会让清单被当成「引用来源」进账本 —— 计数问题会凭空多出一批
-    没有 snippet 的来源，裁判只能判「不支持」，污染引用支持率。
+    🔴 两处编号，用途不同，不能混：
+      - **明细**用 `1.` 序号 —— 它是清单的阅读顺序，不进引用账本；
+      - **末尾「参考来源」**用 `[n]` —— 只有这一块能被
+        `parse_sources_from_text` 解析成来源（正则要求 `^\\[(\\d+)\\] 笔记《…》(source_id: …)`）。
+
+    为什么必须补这一块（2026-11-17）：在此之前，走本工具的回答在评测里
+    `sources` 恒为空 —— 召回、引用支持率、来源卡片一律当成「没找到」，
+    哪怕它已经把正确那篇连同 note_id 交回去了（实测 q_062/064/065/071）。
+    编号由 `_assign_source_indexes` 分配，与检索工具共用本轮注册表，
+    同一篇笔记第二次出现时复用原编号。
     """
     user_id = get_current_user_id_from_context()
     if not user_id:
@@ -462,6 +472,26 @@ async def find_notes_tool(
         lines.append(
             f"{index}. 《{row['title']}》  {created}  [{label}]  source_id: note:{row['id']}"
         )
+
+    # 可解析的来源行：评测抓 sources、前端出卡片、引用裁判找原文都认这一行。
+    # 放在最后，是为了让每条的 snippet 为空 —— 正文已经在明细里，不必再塞一遍。
+    if rows:
+        items = [
+            {
+                "source_id": f"note:{row['id']}",
+                "source_type": "note",
+                "title": row["title"] or "无标题",
+            }
+            for row in rows
+        ]
+        indexes = _assign_source_indexes(items, config)
+        lines.append("")
+        lines.append("参考来源（编号与检索工具共用，引用具体某篇时标注）：")
+        # ⚠️ 不要压缩这里换行：`SOURCE_LINE_PATTERN` 的 snippet 组是
+        #   `(?:\n(?P<snippet>[\s\S]*?))?(?=\n\[\d+\]|\Z)` —— 两条来源紧邻（只隔一个
+        #   `\n`）时，前一条会把后一条吞进 snippet，最终只解析出第一条。
+        #   块之间那个空行是**解析契约的一部分**，不是排版。
+        lines.append(format_for_model(items, indexes).strip())
 
     return "\n".join(lines)
 

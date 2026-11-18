@@ -28,7 +28,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -83,7 +83,7 @@
     "overlap": 0.6667,
     "notes": "反向生成自《下单超时联合复盘笔记》（笔记，词汇重合 67%）",
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -176,7 +176,7 @@
     "overlap": 0.4118,
     "notes": "反向生成自《五月预算与睡眠：工作记忆缓存、读书复盘》（笔记，词汇重合 41%）",
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -286,7 +286,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -383,7 +383,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -443,7 +443,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -824,7 +824,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -906,7 +906,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -923,7 +923,7 @@
     "overlap": 0.5556,
     "notes": "反向生成自《读《非暴力沟通》：把指责翻译成需求》（笔记，词汇重合 56%）",
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -1025,7 +1025,7 @@
       "note": "金标文档在语料中有兄弟篇，且题目用指代措辞，唯一答案不成立。未召回此条时应先怀疑标注，而非直接归因于检索。"
     },
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1"
   },
@@ -1538,7 +1538,7 @@
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
     "expected_tools": [
-      "search_knowledge_tool",
+      "find_notes_tool",
       "get_document_detail_tool"
     ],
     "added_in": "v1",
@@ -1555,7 +1555,7 @@
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
     "expected_tools": [
-      "search_knowledge_tool",
+      "find_notes_tool",
       "get_document_detail_tool"
     ],
     "added_in": "v1",
@@ -1623,7 +1623,7 @@
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → mark_reviewed_tool",
     "expected_tools": [
-      "search_knowledge_tool",
+      "find_notes_tool",
       "mark_reviewed_tool"
     ],
     "tool_chain_ordered": true,
@@ -1640,7 +1640,7 @@
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → mark_reviewed_tool",
     "expected_tools": [
-      "search_knowledge_tool",
+      "find_notes_tool",
       "mark_reviewed_tool"
     ],
     "tool_chain_ordered": true,
@@ -1756,7 +1756,7 @@
     "should_refuse": false,
     "notes": "多来源样本，期望命中 5 篇。期望组 = 标题含书名的全部 5 篇（4 笔记 + 1 知识库）。《深度工作》那篇虽为双书名共读，但标题含《思考，快与慢》，必须计入否则漏召回。",
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1",
     "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
@@ -1795,7 +1795,7 @@
     "should_refuse": false,
     "notes": "多来源样本，期望命中 4 篇。期望组 = 标题含「索引」的全部 4 篇。《订单中心慢 SQL 笔记》等虽正文提及索引，但主题不是索引，排除。",
     "expected_tools": [
-      "search_knowledge_tool"
+      "find_notes_tool"
     ],
     "added_in": "v1",
     "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"

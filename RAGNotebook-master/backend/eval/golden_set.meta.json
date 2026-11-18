@@ -84,6 +84,12 @@
       "what": "11 条 expected_tool 错标修正 + 18 条 expected_tool_sequence 迁移为 expected_tools",
       "reason": "① get_note_stats_tool 已于 2026-11-05 删除，4 条金标仍指向它 —— 必定判错，而报告会显示成「模型选错工具」；② mark_reviewed 需先拿 note_id，单值装不下；③ 枚举型「都找出来」应走 find_notes 而非语义检索；④ expected_tool_sequence 字段写入过但 metrics.py 从未读取，18 条多步链的第二跳形同虚设",
       "backup": "eval/_history/golden_set.before-v2.json"
+    },
+    {
+      "revised_at": "2026-11-17T22:23:37+08:00",
+      "what": "16 条 expected_tools 的首跳由 search_knowledge_tool 改为 find_notes_tool（12 条单步 + 4 条链式）",
+      "reason": "工具边界改定为「要条目/定位 → find_notes，要内容/引用 → search」。这 16 条查询都指名到篇、且主要求定位/枚举/取全文/标记复习，find_notes 是更短且能给出 note_id 的路径。逐条用真实库核对：按查询里的关键词跑 find_notes，标准来源均在前 5 条内（q_013 第 4 位，其余 1–2 位），路径可达。⚠️ 另有 5 条（q_016/022/024/036/041）同样指名，但关键词是带「和/、/与」的多词串，整串 LIKE 命中 0 条 —— 等 keyword 支持多词匹配后再改，先保留 search。⚠️ 知识库文档类（q_044/047/049/051/053/061/067）与语义近邻类（q_062/063）也保持不变：find_notes 只查笔记、给不出近邻。",
+      "backup": "eval/_history/golden_set.before-tool-boundary.json"
     }
   ],
   "field_schema": {

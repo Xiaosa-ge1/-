@@ -14,7 +14,7 @@ import math
 import os
 import re
 
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from app.core.logger_handler import logger
 from app.rag.note_chunker import NOTE_RECALL_EXPANSION
@@ -78,11 +78,54 @@ def extract_sources_from_messages(messages: list) -> list[dict]:
     return sources
 
 
+#: 回答里标注的引用编号（`[1]`、`[12]`）
+CITATION_PATTERN = re.compile(r"\[(\d{1,3})\]")
+
+
+def _cited_indexes(text: str) -> set[int]:
+    """从回答正文里取出标注过的引用编号"""
+    if not text:
+        return set()
+    return {int(match.group(1)) for match in CITATION_PATTERN.finditer(text)}
+
+
+def _answer_text(messages: list) -> str:
+    """取最后一条有正文的 AI 消息（跳过只带 tool_calls 的中间步）"""
+    for message in reversed(messages or []):
+        if not isinstance(message, AIMessage):
+            continue
+        content = message.content
+        if isinstance(content, str):
+            if content.strip():
+                return content
+        elif isinstance(content, list):
+            joined = "".join(
+                part.get("text", "") if isinstance(part, dict) else str(part)
+                for part in content
+            )
+            if joined.strip():
+                return joined
+    return ""
+
+
 def build_sources_event(messages: list, session_id: str) -> dict | None:
     """
     构造 sources 的 SSE 事件
 
     无来源时返回 None（前端不必渲染空卡片）。
+
+    🔴 **账本与展示是两件事**（2026-11-17）：
+    - **账本** = `extract_sources_from_messages`：本轮所有工具返回过的来源，
+      评测的召回率、引用支持率都靠它算，**不做任何过滤**；
+    - **展示** = 本函数返回的 `items`：只留回答里真正标注过的编号。
+
+    不筛的后果实测过：同一句话问两次，一次 1 张卡、一次 7 张 —— 差别只是
+    它先用宽关键词「灰度」查了一遍（6 条无关笔记进账本），再换成「AB实验」
+    查到目标。回答只引用了 `[1]`，另外 6 张全是噪声。
+
+    ⚠️ 两种退回全量的情形，都不要清空卡片：
+    ① 回答没标任何编号（纯总结/拒答）；
+    ② 标了编号但一条都对不上（模型标错号）。
 
     ⚠️ **items 里带 snippet 是刻意的**（2026-10-21）：
     同一篇知识库文档的多个块 **title 完全相同**（都是文件名），
@@ -102,6 +145,13 @@ def build_sources_event(messages: list, session_id: str) -> dict | None:
     sources = extract_sources_from_messages(messages)
     if not sources:
         return None
+
+    cited = _cited_indexes(_answer_text(messages))
+    if cited:
+        cited_sources = [item for item in sources if item.get("index") in cited]
+        # 标错号时不清空 —— 宁可多显示，也不要让用户面对一片空白
+        if cited_sources:
+            sources = cited_sources
 
     return {
         "type": "sources",
@@ -708,8 +758,7 @@ BM25_RRF_SMOOTHING = 60
 def _bm25_enabled() -> bool:
     """BM25 混合检索开关（**默认关**）
 
-    与 `RERANK_ENABLED`（默认开）不同：BM25 是**新增能力**，
-    默认关才能保证「不改即不变」；验证收益后再决定是否改默认值。
+    与 `RERANK_ENABLED`（默认开）不同：这是新增能力，默认关才能保证「不改即不变」。
     """
     return os.getenv(BM25_ENABLED_ENV, "0").strip().lower() in ("1", "true", "yes", "on")
 
