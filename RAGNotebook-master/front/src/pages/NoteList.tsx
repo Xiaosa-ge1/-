@@ -499,7 +499,7 @@ export default function NoteList() {
           </div>
 
           <div className="flex items-center justify-between gap-4 mb-4 border-b border-[var(--color-border-light)]">
-            <div className="flex items-center gap-5 overflow-x-auto min-w-0">
+            <div className="flex items-center gap-5 overflow-x-auto hide-scrollbar min-w-0">
               {allCategories.map((cat) => (
                 <button
                   key={cat.value}

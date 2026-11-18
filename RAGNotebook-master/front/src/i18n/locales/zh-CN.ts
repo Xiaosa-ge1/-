@@ -76,6 +76,7 @@ const zhCN = {
     welcomeHint: '直接提问，或者先从下面找个入口开始',
     quickQuestions: '快速提问',
     viewMore: '查看更多 ({{count}})',
+    viewLess: '收起',
     timeJustNow: '刚刚',
     timeMinutes: '{{n}}分钟',
     timeHours: '{{n}}小时',

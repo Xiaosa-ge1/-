@@ -292,7 +292,7 @@ export default function AIChat() {
   // 标题栏显示当前会话名；侧栏已经拉过列表，这里只读同一份 store
   const sessions = useSessionStore((s) => s.sessions)
   const currentTitle = sessions.find((s) => s.id === sessionId)?.title || ''
-  const { start, loading } = useSSE()
+  const { start, loading, abort } = useSSE()
   const [input, setInput] = useState('')
   // 本轮手动选中的技能。只对这一条消息生效，发出去就清掉 ——
   // 它表达的是「这次按周报的口径写」，不是「以后都按周报写」，后者是设置页的开关。
@@ -348,6 +348,31 @@ export default function AIChat() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef('')
   const rafRef = useRef<number | null>(null)
+
+  /**
+   * 「新对话」：侧栏的 + 按钮通过导航 state 通知这里。
+   *
+   * `/chat/:id` → `/chat` 是**同一个组件实例**，不重建；只改 URL 的话
+   * 旧消息会原样留在屏幕上，用户点 + 看起来像没反应（2026-11-17 修）。
+   * 处理完把 state 擦掉，避免刷新/回退时又清一次。
+   */
+  const location = useLocation()
+  useEffect(() => {
+    const fresh = (location.state as { freshChat?: number } | null)?.freshChat
+    if (!fresh) return
+    // 正在流式输出时切新对话要先掐断，否则 onResponse 会把正文追加回空会话
+    abort()
+    // 这是一次性响应「导航事件」，不是渲染期派生状态 —— 没有更合适的落点：
+    // 点击发生在侧栏，状态在这里，只能靠导航 state 传过来。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMessages([])
+    setToolTrace([])
+    setCurrentSteps([])
+    setCurrentThinking('')
+    setTraceDone(true)
+    contentRef.current = ''
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate, abort])
 
   const flushContent = useCallback(() => {
     setMessages((prev) => {
@@ -762,17 +787,22 @@ export default function AIChat() {
           </button>
         </div>
       )}
-      {/* 会话标题栏：标题贴主区左上角（参考图的位置），不跟着内容列居中 */}
-      <div className="shrink-0 px-6 h-12 flex items-center border-b border-[var(--color-border-light)] bg-[var(--color-card)]">
-        <div className="w-full flex items-center justify-between gap-3">
+      {/* 会话标题栏：只留文字，不加底色 —— 整页统一灰底，白框会显得突兀（2026-11-17） */}
+      <div className="shrink-0 px-6">
+        <div className="mx-auto flex h-12 max-w-[770px] items-center justify-between gap-3">
           <h2 className="text-[13px] font-medium text-[var(--color-text)] truncate">
             {currentTitle || t('nav.chat')}
           </h2>
           {messages.length > 0 && (
             <button
               onClick={() => {
+                abort()
                 sessionStorage.removeItem('lastSessionId')
                 setMessages([])
+                setToolTrace([])
+                setCurrentThinking('')
+                setTraceDone(true)
+                contentRef.current = ''
                 navigate('/chat')
               }}
               className="shrink-0 flex items-center gap-1 text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
@@ -1041,11 +1071,11 @@ export default function AIChat() {
               }}
             />
 
-            <div className="rounded-[18px] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-colors focus-within:border-[var(--color-text-tertiary)]">
+            <div className="rounded-[18px] border border-[var(--color-border)] bg-[var(--color-bg-secondary)] transition-colors focus-within:border-[var(--color-text-tertiary)]">
               {(activeSkill || refs.length > 0) && (
                 <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
                   {activeSkill && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-card)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]">
                       <BookMarked size={11} className="text-[var(--color-text-secondary)]" />
                       {activeSkill.title}
                       <button
@@ -1063,7 +1093,7 @@ export default function AIChat() {
                     return (
                       <span
                         key={key}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-tertiary)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-card)] py-1 pl-2 pr-1 text-xs text-[var(--color-text)]"
                         title={r.kind === 'document' ? '知识库文档' : r.kind === 'file' ? '临时文件' : '笔记'}
                       >
                         <Icon size={11} className="shrink-0 text-[var(--color-text-secondary)]" />
@@ -1087,10 +1117,10 @@ export default function AIChat() {
                 onKeyDown={handleKeyDown}
                 placeholder={recording ? '正在录音…说完再按一次' : t('chat.input')}
                 rows={1}
-                className="w-full resize-none bg-transparent px-4 pb-1 pt-2.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none"
+                className="max-h-[200px] min-h-[64px] w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none"
               />
 
-              <div className="flex items-center justify-between px-2 pb-2">
+              <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
                 <button
                   onClick={() => {
                     // 三个面板互斥：同时开着会叠在一起，也说不清点的是哪个
@@ -1101,10 +1131,10 @@ export default function AIChat() {
                   data-skill-toggle
                   data-chat-plus-toggle
                   title={refs.length ? `附加资料 ${refs.length} 份` : '附加资料或选技能'}
-                  className={`relative flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
                     plusOpen || skillOpen || refOpen || refs.length
                       ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
-                      : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+                      : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-border)]'
                   }`}
                 >
                   <Plus size={14} />
@@ -1123,7 +1153,7 @@ export default function AIChat() {
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-40 ${
                       recording
                         ? 'animate-pulse border-transparent bg-[var(--color-danger,#ef4444)] text-white'
-                        : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)]'
+                        : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-border)]'
                     }`}
                   >
                     {asrBusy ? (

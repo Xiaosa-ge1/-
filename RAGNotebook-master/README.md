@@ -271,8 +271,7 @@ separators: ["\n\n", "\n", "。", "！", "？", "!", "?", " ", ""]
 │   │   │   ├── NoteEditor.tsx   # 笔记编辑器
 │   │   │   ├── NoteList.tsx     # 笔记列表
 │   │   │   ├── DailyReview.tsx  # 每日回顾
-│   │   │   ├── AIChat.tsx       # AI 聊天
-│   │   │   ├── Sessions.tsx     # 会话管理
+│   │   │   ├── AIChat.tsx       # AI 聊天（会话列表在侧栏就地展开）
 │   │   │   ├── KnowledgeBase.tsx# 知识库管理
 │   │   │   ├── Login.tsx / Register.tsx
 │   │   │   ├── Profile.tsx / Settings.tsx

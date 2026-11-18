@@ -41,7 +41,13 @@ const bottomItems = [
   { path: '/about', icon: Info, labelKey: 'nav.about' },
 ]
 
-/** 侧栏最多展示几条，剩下的走「查看更多」进会话页 */
+/**
+ * 折叠时展示几条。
+ *
+ * 展开是**就地续排**，不跳独立页（2026-11-17 改定）：
+ * 会话是导航的一部分，跳走会把上下文（当前在哪）丢掉；
+ * 原来那个 `/sessions` 页已删除。
+ */
 const SESSION_PREVIEW = 5
 
 interface SidebarProps {
@@ -57,6 +63,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const userId = useUserStore((s) => s.userInfo?.uuid || s.userInfo?.user_id || s.userInfo?.id || '')
   const { sessions, setSessions, removeSession } = useSessionStore()
   const [sessionsOpen, setSessionsOpen] = useState(true)
+  const [sessionsExpanded, setSessionsExpanded] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null)
 
   const currentSessionId = location.pathname.startsWith('/chat/')
@@ -82,7 +89,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
   const startNewSession = () => {
     sessionStorage.removeItem('lastSessionId')
-    navigate('/chat')
+    // 🔴 带上导航标记：从 /chat/abc 到 /chat 是同一个 AIChat 实例，不会重建，
+    // 只改 URL 的话旧消息会原样留在屏幕上（2026-11-17 修）。
+    // AIChat 收到 freshChat 才清空消息。
+    navigate('/chat', { state: { freshChat: Date.now() } })
   }
 
   const handleDelete = async () => {
@@ -192,7 +202,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
             {sessionsOpen && (
               <div className="mt-1 space-y-0.5">
-                {sessions.slice(0, SESSION_PREVIEW).map((session) => {
+                {(sessionsExpanded ? sessions : sessions.slice(0, SESSION_PREVIEW)).map((session) => {
                   const active = session.id === currentSessionId
                   return (
                     <div
@@ -231,10 +241,12 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
                 {sessions.length > SESSION_PREVIEW && (
                   <button
-                    onClick={() => navigate('/sessions')}
+                    onClick={() => setSessionsExpanded((v) => !v)}
                     className="w-full px-2 py-1.5 text-left text-[11px] text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
                   >
-                    {t('chat.viewMore', { count: sessions.length - SESSION_PREVIEW })}
+                    {sessionsExpanded
+                      ? t('chat.viewLess')
+                      : t('chat.viewMore', { count: sessions.length - SESSION_PREVIEW })}
                   </button>
                 )}
               </div>

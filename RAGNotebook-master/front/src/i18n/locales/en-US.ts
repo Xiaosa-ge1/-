@@ -76,6 +76,7 @@ const enUS = {
     welcomeHint: 'Ask anything, or pick a starting point below',
     quickQuestions: 'Quick Questions',
     viewMore: 'View more ({{count}})',
+    viewLess: 'Show less',
     timeJustNow: 'just now',
     timeMinutes: '{{n}}m',
     timeHours: '{{n}}h',

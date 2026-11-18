@@ -118,6 +118,17 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--color-text-tertiary); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-text-secondary); }
 
+/**
+ * 隐掉滚动条但保留滚动能力。
+ *
+ * 用在「横向滚动的 tab 条」这类地方：`overflow-x: auto` 会把另一轴也算成 auto，
+ * 于是 `-mb-px` 造成的 1px 纵向溢出让右侧长出一条几乎占满高度的竖向滑块
+ * （2026-11-17 修的「其他」右边那根竖杠就是它）。
+ * 这里不动版式，只把那条没有意义的滑块藏掉。
+ */
+.hide-scrollbar { scrollbar-width: none; }
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+
 /* ==== Tiptap Editor overrides ==== */
 
 .tiptap-wrapper {
