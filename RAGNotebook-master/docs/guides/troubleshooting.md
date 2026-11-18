@@ -7,9 +7,11 @@
 **问题**：`Invalid API Key` 或 `API Key expired`
 
 **解决方法**：
-- 检查 `.env` 文件中的 `DASHSCOPE_API_KEY` 是否正确
-- 确保 API Key 没有过期或权限不足
-- 访问阿里云 DashScope 控制台检查 API Key 状态
+- 先看 `LLM_TYPE` 决定该查哪个键：`ALIYUN` → `ALIYUN_ACCESS_KEY_SECRET`；
+  `OPENAI_COMPAT` → `CHAT_API_KEY`（配 `CHAT_BASE_URL`）
+- 裁判是**独立端点**：`JUDGE_API_KEY` + `JUDGE_BASE_URL`（当前 SiliconFlow），
+  对话能跑**不代表**裁判有额度（见常见问题 5 后面那条）
+- ⚠️ 旧版本文写的 `DASHSCOPE_API_KEY` **在项目里不存在**，别再照着改
 
 ### 2. 数据库连接失败
 
@@ -42,14 +44,15 @@
 
 ### 5. ModelScope 模型加载失败
 
-**问题**：`RuntimeError: 重排序模型加载失败: [Errno 2] No such file or directory`
+**问题**：`重排序模型检查失败` / `未配置 RERANKER_MODEL_PATH`
 
-**解决方法**：
+**解决方法**（⚠️ 先确认模式，2026-11-05 起重排默认走 API）：
 
-- 检查 `.env` 文件中的 `RERANKER_MODEL_PATH` 是否正确
-- 确保模型文件完整下载
-- 检查文件权限
-- 尝试重新下载模型：删除模型目录后重启服务
+- 看 `.env` 的 `RERANK_PROVIDER`：默认 **`api`**（`Qwen/Qwen3-Reranker-8B` @ 硅基流动 `/v1/rerank`）
+  - `api` 模式**不加载本地模型**，也不需要 `RERANKER_MODEL_PATH`；报这个错先查 `RERANK_API_KEY`
+    （`background_init.py:127-131` 在 api 模式会**跳过**本地模型检查）
+  - 只有 `local` 模式才需要 `RERANKER_MODEL_PATH` 指向 bge-reranker-v2-m3
+- ⚠️ 网上「删掉模型目录重启会自动下载」只对 `local` 模式成立，`api` 下删了也没用
 
 ### 6. CUDA 内存不足
 
@@ -58,12 +61,12 @@
 **解决方法**：
 - 降低 `max_length` 参数（默认为512）
 - 减小 `batch_size`（当前设置为1）
-- 使用 CPU 模式：在 `reorder_service.py` 中将 `device` 强制设置为 `"cpu"`
+- 只有 `local` 模式能用 GPU；`api` 模式没有 device 概念（`device` 已按 CUDA 可用性自动选，`reorder_service.py:123`）
 - 关闭其他占用 GPU 内存的程序
 
 ### 7. 依赖安装失败
 
-**问题**：安装 `sentence-transformers` 或 `torch` 失败
+**问题**：安装 `sentence-transformers` 或 `torch` 失败（⚠️ 版本已锁：`5.3.0` / `2.11.0`，见 `pyproject.toml`）
 
 **解决方法**：
 - 更新 pip：`pip install --upgrade pip`
@@ -86,7 +89,7 @@
 
 **解决方法**：
 - 检查文件大小是否超过限制（单个文件20MB，多个文件总计200MB）
-- 确保文件类型为 PDF 或 TXT
+- 允许的扩展名是 **`.pdf / .txt / .md / .pptx / .docx`**（`knowledge_service.py:34`），不止 PDF/TXT
 - 检查文件权限
 
 ### 10. 会话历史丢失

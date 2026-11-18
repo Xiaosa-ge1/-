@@ -1,8 +1,16 @@
 # Agent 技能（Skill）· 方案与实施
 
-> 状态：🟢 **两期均已实施**（2026-11-15）｜ 实施者：Agent
+> 状态：🟢 **两期均已实施**（2026-11-15）｜ 实施者：Agent ｜ 复核：2026-11-18
+>
+> 🔴 **2026-11-18 复核：三处字数统计已过期**（提示词长了一截）
+> | 位置 | 旧写法 | 现状 |
+> |---|---|---|
+> | L11 | `main_prompt.txt` 79 行 / 4208 字 | **96 行 / 4562 字**（去空白 4167） |
+> | L91 | 「基础 + 3 技能 ≈ 5686 字」 | 4562 + 490 + 995 ≈ **6047 字** |
+> | L89 | 技能清单 484 字 | 按现有 3 个 md 现算 ≈ **490 字**（差 6 字，可忽略） |
+> 真开口：技能模板差异展示/合并（只埋了 `template_outdated` 布尔）、工具瘦身、界面未在浏览器实测。
 > 一期「清单常驻、正文按需」（用户「按你的想法全做」）；二期「用户可改造 + 对话里可手选」（用户「开工」）。
-> 定位：`Memory / Skill / MCP` 三层能力里的 **P1**。P0 见 [`memory-system-plan.md`](./memory-system-plan.md)。
+> 定位：`Memory / Skill / MCP` 三层能力里的 **P1**。P0 见 [`memory-system-plan.md`](../archive/memory-system-plan.md)。
 
 ---
 
@@ -25,7 +33,7 @@
 | **工具** | 「能做一件事」——`find_notes_tool` 能查笔记 | `agent_tools.py` |
 | **技能** | 「这件事按什么口径做」——周报取哪几天、哪些不该写 | `app/skills/*.md` |
 | **记忆** | 「用户的长期事实」——他的项目用 MySQL、Text 列不能设默认值 | `user_memories` 表 |
-| **MCP** | 「外部世界的事实」——某个接口在 v3 被废弃 | 已落地浏览器（[`mcp-browser-plan.md`](./mcp-browser-plan.md)） |
+| **MCP** | 「外部世界的事实」——某个接口在 v3 被废弃 | 已落地浏览器（[`mcp-browser-plan.md`](../archive/mcp-browser-plan.md)） |
 
 一句话：**技能不含新能力**。周报用现有 `find_notes_tool` + `get_document_detail_tool`
 就能取数，缺的只是「取哪几天、按什么结构写、数字能不能四舍五入」这套口径。
@@ -216,6 +224,6 @@ skill_override_service     只负责读写覆盖表 → dict[str, SkillOverride]
 MCP 提供**外部事实**，属于 L0，不进记忆；它产出的结论可以进 L2 并带 `system_version`。
 技能与 MCP 正交：技能可以**写**「怎么用某个 MCP 工具」。
 
-第一个 MCP 已落地（浏览器，见 [`mcp-browser-plan.md`](./mcp-browser-plan.md)），
+第一个 MCP 已落地（浏览器，见 [`mcp-browser-plan.md`](../archive/mcp-browser-plan.md)），
 但两者还没接上：现在没有哪个技能 md 会提到 `browse_webpage`。真正有产品感的组合是
 「工具提供能力、技能提供口径」（例如「把某个 issue 整理成我们组的模板」），**未做**。

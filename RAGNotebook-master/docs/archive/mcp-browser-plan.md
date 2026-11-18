@@ -1,8 +1,15 @@
 # 浏览器 MCP（读网页）· 方案与实施
 
-> 状态：🟢 **已实施**（2026-11-15）｜实施者：Agent｜拍板：用户「验 MCP 链路」→「打开应用就能读网页」
+> 状态：📦 **已归档（2026-11-18，只读）** ｜ 原状态：已实施（2026-11-15）｜实施者：Agent｜拍板：用户「验 MCP 链路」→「打开应用就能读网页」｜复核：2026-11-18
+>
+> 🔴 **2026-11-18 复核：方案已闭环，但六项能力边界均**仍未做**，别把本文当成「浏览器能力已完备」：**
+> 设置页 MCP 管理界面、剪藏直接落库、点击/填表/滚动/下载、网页正文指令注入剥离、与技能的组合、
+> 打包 Node 运行时（仍 `npx -y @playwright/mcp@latest`）。
+> 另：L34「官方 25 个工具 / schema 22238 字符」是当时拉 `tools/list` 的实测，**仓库里没有缓存该数字**，
+> 换版本后会变；L83「1200 passed」是快照，现测试总数已不同。
+> ⇒ **建议归档**（结论已闭环），移入前先把 §5 六个坑并进 `notes/project-internals.md`。
 > 定位：`Memory / Skill / MCP` 三层能力里的 **MCP**。前两层见
-> [`memory-system-plan.md`](./memory-system-plan.md) 与 [`skill-system-plan.md`](./skill-system-plan.md)。
+> [`memory-system-plan.md`](./memory-system-plan.md) 与 [`skill-system-plan.md`](../decision-tracking/skill-system-plan.md)。
 > 本文是 MCP 这一层的第一份，也是目前唯一一份。
 
 ---
@@ -101,7 +108,7 @@
 - 多工具：点击、填表、滚动、下载
 - 网页正文的指令注入剥离
 - 与技能的组合（「工具提供能力、技能提供口径」），见
-  [`skill-system-plan.md`](./skill-system-plan.md) §8
+  [`skill-system-plan.md`](../decision-tracking/skill-system-plan.md) §8
 
 ## 9. 怎么自己验一遍
 

@@ -1,6 +1,6 @@
 # 项目内部机制（环境 / 链路 / 已知坑）
 
-> 状态：🟢 有效 ｜ 最后更新：2026-10-05
+> 状态：🟢 有效 ｜ 最后更新：2026-11-18（逐条复核过代码）
 > 作用：承载**实现层**的事实与坑。原先挤在 `.workbuddy/memory/MEMORY.md` 里，
 > 而那个文件**超注入上限会被截断**（10-05 出过事故）→ 明细迁到这里，记忆只留索引。
 > ⚠️ **口径 / 决策不在这里**：口径看 [`eval-plan.md`](./eval-plan.md)，
@@ -38,18 +38,25 @@
 ## 二、模型配置
 
 - `LLM_TYPE=OPENAI_COMPAT` → Agent `qwen3.8-flash` @ `maas.qianwenaiapi.com`；
-  裁判 `deepseek-flash` @ **DeepSeek 官方**（**与 CHAT 不同源**，这是刻意设计）。
+  裁判 `deepseek-ai/DeepSeek-V4.1-Flash` @ **SiliconFlow**（**与 CHAT 不同源**，这是刻意设计）。
+  🔴 **接入点变过三次**：maas → DeepSeek 官方（09-30）→ SiliconFlow（10-20，官方 402 停用）。
+  ① 本文旧版写的「裁判 @ DeepSeek 官方」**已失效**，以 `.env` 的 `JUDGE_BASE_URL` 为准。
 - ⚠️ **只切 `LLM_TYPE`，不动 `EMBED_*` / `VISION_*`** —— 改错 embedding 会 401，检索全瘫。
-- ⚠️ **「模型名」≠「API 调用名」**：官方只收 `deepseek-flash` / `deepseek-v4-pro`
+- ⚠️ **「模型名」≠「API 调用名」**：DeepSeek 官方只收 `deepseek-flash` / `deepseek-v4-pro`
   （传 `deepseek-v4.1-flash` 实测 **400**）；而官方元数据里 `name = DeepSeek-V4.1-Flash` → **同一个模型**。
-- ⚠️ **官方端点关不掉思考** → `JUDGE_MAX_TOKENS=4096` 兜底（思考吃 token，给小了会截断成空返回）。
+  SiliconFlow 侧反过来要用**全名** `deepseek-ai/DeepSeek-V4.1-Flash`。换网关时必须重对调用名。
+- ⚠️ **两个端点都关不掉思考** → `JUDGE_MAX_TOKENS=4096` 兜底（思考吃 token，给小了会截断成空返回）。
 - ⚠️ **CHAT / JUDGE 共用同一 key** → 额度绑在一起。`probe_quota` 探到 200 **不代表裁判有额度**。
 
 ## 三、检索链路（现行 = Agent 链路）
 
 链路：分块写入 → `_recall_k(5)=20` → 笔记侧抓 60 块（`NOTE_RECALL_EXPANSION=3`）
-→ 按 `note_id` 去重取最小距离块 → **阈值 1.1 过滤（拒答地基）** → reranker 重排 → 截 5。
+→ 按 `note_id` 去重取最小距离块 → **距离过滤（拒答地基）** → reranker 重排 → 截 5。
 
+- 🔴 **阈值是分源的，不是单一 1.1**（2026-11-18 复核，`source_formatter.py:99-100`）：
+  笔记 `NOTE_DISTANCE_CEILING = 1.155`、知识库 `KB_DISTANCE_CEILING = 1.09`。
+  另有一道**席位上限** `MAX_CHUNKS_PER_DOC = 2`（同篇最多占 2 块），
+  它是 Recall@5 从 80.3% 提到 82.0% 的那一刀，**删了会掉回去**。
 - ⚠️ **不能设块数上限**（静默截断会丢数据）。
 - ⚠️ **Markdown 小标题作分隔符已证伪**。
 - 🔴 **`_search_notes` 的 `top_k` 同时控制抓取量与返回量**（`items[:top_k]`）→
@@ -57,14 +64,16 @@
   `notes_store.similarity_search_with_score(...)`（不过阈值、不截断）。
 - ⚠️ reranker **不改 `score`**，另加 `rerank_score`；`RERANK_ENABLED` 默认开。
 - 🔴 **两条链路**：长文链路（HyDE + `EnsembleRetriever` 加权融合）**前端不可达** = 阶段一遗产，
-  **不是「坏掉」**；`vector_store.py:116` **未传 `preprocess_func`** → BM25 中文空转；
-  且 `EnsembleRetriever` **无分数**，与「阈值 1.1」的根本前提冲突。
+  **不是「坏掉」**；`EnsembleRetriever` **无分数**，与「按距离阈值过滤」的根本前提冲突。
+  ⚠️ 旧版此处写「`vector_store.py:116` 未传 `preprocess_func` → BM25 中文空转」——
+  **已修**（`knowledge_search.py:839` 传了 `tokenize_zh`），但 `BM25_ENABLED` 仍默认 `0`，
+  线上不跑这条通道。
 
 ## 四、知识处理与向量库
 
 - 两个 collection（`notes_collection` / `rag_collection`），**共用** `data/chromadb`。
 - 笔记向量 id = `{note_id}__c{index}`；**必须先 `delete(where={"note_id"})` 再写**，否则留孤儿向量。
-- 🔴 知识库**写库前必须 `assign_chunk_ids`**（`source_formatter.py:151`），
+- 🔴 知识库**写库前必须 `assign_chunk_ids`**（`source_formatter.py:339`，签名已加 `user_id`），
   否则 Chroma 自动生成 uuid → `source_id` 退化成临时路径 → **二级取全文必失败**。
 - ⚠️ `chunk_id` 只由内容 md5 派生、**不含 user_id** → 同语料灌两个账号会互相覆盖。
   评测侧已修，**线上未修**。
@@ -84,24 +93,50 @@
     （SQL 全量 + 计数 + `note_id` + 末尾来源行）。「能不能指名到篇」只决定 `find_notes` 是否可行。
     两者**共用同一张本轮编号表**（`configurable.source_index`），可串联：定位 → 取全文。
     `find_notes_tool` 取代了只给统计的 `get_note_stats_tool`（2026-11-05）。
-- ⚠️ **无独立查询改写**（只靠提示词让模型自行换词 ≤2 次）；**无 checkpointer**
-  （每次新建无状态 Agent，历史从 MySQL **全量**读出、无窗口截断）。
+- ⚠️ **无独立查询改写**（只靠提示词让模型自行换词，且提示词已收紧为**最多重试 1 次**）；
+  **无 checkpointer**（每次新建无状态 Agent，历史从 MySQL **全量**读出、无窗口截断）。
 - SSE 5 类：`response` / `sources` / `suggestion` / `error` / `done`。
 - ⚠️ LangGraph 坑：`wrap_*_call` 必须 `async def` + `await handler(request)`；
   **ContextVar 跨不过子任务边界** → 来源回传用「渲染 / 解析 roundtrip」；
   **来源只认 `ToolMessage`**（模型自写 `[1]` 是幻觉）；`sources` SSE 的**字段名是 `items`**。
+- 🔴 **MCP（浏览器）六个坑**（2026-11-15 实测；原 [`../archive/mcp-browser-plan.md`](../archive/mcp-browser-plan.md) §5，该文已归档）：
+  ① `/sse` 只是旧版兼容层，正式端点是 **`/mcp`**（Streamable HTTP）—— 能握手、`initialize` 也成功，
+  第三步 `notifications/initialized` 才报 400，最容易误判成自己的 client 有 bug；
+  ② POST 必须同时声明 `Accept: application/json, text/event-stream`，否则 406；
+  ③ `initialize` 返回的 `Mcp-Session-Id` 每个后续请求都要带；
+  ④ server 只监听 `[::1]`，用 `127.0.0.1` 连不上（项目其他服务都是 IPv4，沿用习惯会以为服务没起）；
+  ⑤ **系统代理会劫持 localhost**：连不存在的端口返回 **502** 而不是连接被拒 → client 必须 `trust_env=False`；
+  ⑥ profile 锁：第二次启动报 `Browser is already in use` → 必须带 `--isolated`。
 
 ## 六、已知半成品 / 未做
 
-- ❌ **未做**：主动推送与定时提醒 · 中文全文搜索 · 改删笔记工具 · **Layer 4 答案正确性** · 部署。
-- ⚠️ **半成品**：**docx 解析有缺陷**（`utils/file_handler.py:132-144` 用 `TextLoader` 读二进制 docx）·
-  编辑器图片插入无入口 · `/note/assist/stream` 后端有前端无 · 限流默认关 ·
-  `GET /chat/sessions` 无 user 过滤。
+> 🔄 **2026-11-18 逐条复核**：下面这张表原来列了 9 项，其中 5 项已完成，已划掉并给证据；
+> 剩下的才是真开口。**别拿旧版清单当待办**。
+
+- ❌ **仍未做**：主动推送与定时提醒（无业务实现）· 中文全文搜索（无 FULLTEXT/MATCH，`find_notes` 仍 `LIKE`）·
+  桌面打包部署（`desktop-packaging-plan.md` 仍待拍板）· 限流默认关 ·
+  `merge_notes_tool` 仍是按序拼接（无智能整合）·
+  **`get_document_detail_tool` 无长度上限**（`agent_tools.py:230-265` 直接返回全文，长文会吃满上下文）·
+  **`GET /memory/audit/queue` 待复核队列未做**（`memory_router.py` 只有 6 个接口）·
+  记忆 `kind` 无强校验（只 `[:32]` 截断）。
+  > 后三项来自已归档的 `feature-optimization-plan.md` 3.3 与 `memory-system-plan.md` §13.4，
+  > 2026-11-18 逐条核实仍成立，移交本节继续跟。
+- ✅ **已完成（原列在半成品里，2026-11-18 核实）**：
+  - ~~改删笔记工具~~ → `update_note_tool` / `delete_note_tool` / `merge_notes_tool` 均已注册（`agent.py:139-145`）
+  - ~~Layer 4 答案正确性~~ → 已接入（`report.layer4`，2026-11-17 判 18 条）
+  - ~~docx 解析缺陷~~ → `utils/file_handler.py:184-227` 改用 `python-docx`
+  - ~~编辑器图片插入无入口~~ → `/note/upload/image` + `TiptapEditor.tsx:503` 已接
+  - ~~`/note/assist/stream` 后端有前端无~~ → `endpoints.ts:48` + `notes.ts:assistStream` 已接
+  - ~~`GET /chat/sessions` 无 user 过滤~~ → 路径已带 `user_id`，`chat_service.py:24-28` 校验 403
 
 ## 七、死代码
 
-- 审计结论见 [`deadcode-audit.md`](./deadcode-audit.md)：30 处 / 281 行 + `redis_decorator.py` 167 行
-  ≈ **448 行（4.5%）**，**100% 原项目遗留、本轮新增 0**；处置口径**待拍板**。
+- ⚠️ **本节数字已过期，别引用**：原写「30 处 / 281 行 + `redis_decorator.py` 167 行 ≈ 448 行（4.5%）」，
+  那是 2026-09-30 的定义级扫描快照。**2026-11-16 已清掉 A2 清单（20 处）与两个死前端端点**
+  （commit `ed8fd2e`，净删 576 行），剩余项以
+  [`deadcode-cleanup-plan.md`](../decision-tracking/deadcode-cleanup-plan.md) §3 为准
+  （A1 `rag_service.py` 357 行 / A3 剩余端点 / A4 六个依赖，均仍待拍板）。
+- ⚠️ 历史快照见 [`deadcode-audit.md`](./deadcode-audit.md)（**只作证据，不是待办清单**）。
 - ⚠️ 该扫描器的两个坑：`ast.alias` 不是 `Name`；相对导入解析不了。
 
 ## 八、两条跨模块教训

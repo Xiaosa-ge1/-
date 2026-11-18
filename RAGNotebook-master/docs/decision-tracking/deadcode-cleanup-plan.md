@@ -3,6 +3,15 @@
 > 状态：🟡 **部分执行** —— 2026-11-16 已清 A2 清单与两个死前端端点（见 §7），A1 / A3 剩余 / A4 依赖仍待拍板
 > 原始状态：本文只做清点，代码零改动
 > 范围：`backend/app/` 71 个模块、`front/src/` 全部 ts/tsx、`pyproject.toml` 40 项直接依赖
+>
+> 🔴 **2026-11-18 复核：清点基数已变，A1/A3/A4 仍未执行。**
+> - 范围：`backend/app` 现 **101 个 .py**（原 71）、`pyproject.toml` 现 **41 项直接依赖**（原 40）
+>   ⇒ 这张表**可能漏项**，动手前必须重扫，不要照单执行。
+> - 三条判定已被代码推翻：① L100「活跃 prompt 只有 3 个」—— `prompt.yaml` 现 **7 个键**，
+>   `daily_summary_prompt` / `write_assistant_prompt` 都在用；② L95「`reorder_prompt` 零引用」——
+>   该键**早已删除**，条目作废；③ L119「`torch` 被 `reorder_service.py` 真实使用」——
+>   重排已切 API，该文件现无 torch 引用，**torch 能不能删要重新判**。
+> - 「约 700 行 + 6 依赖 + 180M」仍是**预测不是实测**（11-16 清 A2 实删 576 行）。
 > 关系：**接续** [`../notes/deadcode-audit.md`](../notes/deadcode-audit.md)（2026-09-30 审计），**不替代**它。
 > 那份留作历史快照（含归因证据），本文是它的可执行处置版。
 

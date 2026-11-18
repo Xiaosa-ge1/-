@@ -1,9 +1,16 @@
 # 语音输入与碎片记录 · 方案
 
-> 状态：🟢 **V1–V3 已落地；批次 1–3 全部完成；四个体验问题 + 唤醒词/指令边界 + 机械应答 + 回答长度 + 关思考回滚均已处置**（最后更新 2026-11-09）
+> 状态：🟢 **V1–V3 已落地；批次 1–3 全部完成；四个体验问题 + 唤醒词/指令边界 + 机械应答 + 回答长度 + 关思考回滚均已处置**（最后更新 2026-11-09，复核 2026-11-18）
+>
+> 🔴 **2026-11-18 复核：三条历史判定已被代码推翻，读 §3 / §8 时注意**
+> - L296「`plan_end` 就是结束时刻」→ **已废弃**，改由 `plan_start + plan_duration` 现算（`models/note.py:35-42`）。
+> - L668「Agent 提速未拍板、是 20s 主因」→ **已被 §8.12.1 推翻**：播报 20–29s 才是大头。
+> - L780「关思考省 1.7s」→ **已回滚**（`agent.py:646-650`）：真机上会让模型把「让我先看看」当最终回答。
+> 仍成立但未修的：托盘慢闪（`voice/tray.py:169-172`）、`IDI_QUESTION` 仍写 32515（应为 32514，`:99`）、
+> 口语化摘要未做、断网时 TTS 失败音频不留存（刻意取舍）。
 > 🔴 **无待拍板项**：Agent 侧提速 A 落地（口语约束；关思考已回滚，见 §8.14.1），B/C 基于实测判定不做，见 §8.12（§7 六条亦已全部拍板）。
 > 范围：① 写作助手能力边界 ② AI 对话区语音输入 ③ 口述→计划 ④ 碎片→每日回顾 ⑤ **桌面端全局语音唤醒（§8）**
-> 关系：计划模块的数据模型见 [`feature-optimization-plan.md`](./feature-optimization-plan.md) §3；Agent 工具路线见 [`agent-product-plan.md`](./agent-product-plan.md)。本文不重复，只做增量。
+> 关系：计划模块的数据模型见 [`feature-optimization-plan.md`](../archive/feature-optimization-plan.md) §3；Agent 工具路线见 [`agent-product-plan.md`](./agent-product-plan.md)。本文不重复，只做增量。
 >
 > ⚠️ **§0 表格、§2.2、§7 第 1 条是 11-06 的「网页前端视角」判断**（当时结论是放弃常驻唤醒词、改全局热键）。
 > 11-07 用户明确要求桌面端跨应用常驻唤醒，链路整体搬到启动器进程的 Python 线程，**这些结论已被覆盖**。
@@ -397,7 +404,7 @@ L5 落库     写 notes(note_type='plan') + 回执
 现在「每日回顾」底部的碎片区（`components/review/FragmentPanel.tsx`）自带输入框，
 并按天分组 + 可把窗口拉到近一年；后端配套 `GET /note/fragments/recent?days=`。
 细节与「为什么不做批量存成一篇笔记」见
-[`feature-optimization-plan.md`](./feature-optimization-plan.md) 第 17 条。
+[`feature-optimization-plan.md`](../archive/feature-optimization-plan.md) 第 17 条。
 
 4.4 那张表里的「录入方式」相应改成三条：对话里说一句 / 语音说一句 / 面板里直接写。
 

@@ -1,8 +1,16 @@
 # 功能层优化方案（2026-11-05）
 
-> 状态：🟢 **批次 1、2 已完成并验证 ｜ 批次 3 的 3.2 已接前端（11-06）**
+> 状态：📦 **已归档（2026-11-18，只读）** ｜ 原状态：批次 1、2 已完成并验证 ｜ 批次 3 的 3.2 已接前端（11-06）
+>
+> 🔴 **2026-11-18 复核：三条判定已被代码推翻，别当现状读**
+> | 位置 | 旧写法 | 现状（证据） | 风险 |
+> |---|---|---|---|
+> | L94 | `get_today_reviews` 不返回 `note_id` | **已修**：`agent_tools.py:516` 现输出 `note_id` | 会误判闭环未打通 |
+> | L112 | `review_records.note_id` 无唯一约束 | **已加** `uq_review_note`（`db_config.py:164`），服务层改 `.first()` | 同一复习会被重复插入的担心已不成立 |
+> | L370 | 详情工具加长度上限 | **仍未做**：`agent_tools.py:230-265` 仍直接返回全文 | 长文会吃满上下文 |
+> 其余（计划时长现算 30 分钟、三天窗口、拖动排程）仍成立。
 > 范围：① 今日回顾可用性 ② 计划模块 ③ Agent 工具能力
-> 关系：Agent 工具部分**接续** [`agent-product-plan.md`](./agent-product-plan.md) §3.2 工具集重构，不重复其评测体系；死代码部分仍以 [`deadcode-cleanup-plan.md`](./deadcode-cleanup-plan.md) 为准，本文不碰。
+> 关系：Agent 工具部分**接续** [`agent-product-plan.md`](../decision-tracking/agent-product-plan.md) §3.2 工具集重构，不重复其评测体系；死代码部分仍以 [`deadcode-cleanup-plan.md`](../decision-tracking/deadcode-cleanup-plan.md) 为准，本文不碰。
 
 ---
 
@@ -167,7 +175,7 @@ record = result.scalar_one_or_none()   # 出现两条就抛 MultipleResultsFound
 | 1 | **独立页面，侧边栏一级入口 `/plan`**（11-06 二次改定） | 计划与「笔记 / AI 对话 / 会话管理 / 每日回顾 / 知识库」并列，放在主菜单**最后一项**。**笔记页不做任何切换**，只显示笔记；计划页也不出现笔记 |
 | 2 | **不进语义检索**（不写 `notes_collection`） | 计划是待办不是知识。让它进向量库，问「Redis 缓存怎么保证一致性」可能检索出「周五前把集群扩容」并当作依据引用 |
 | 3 | **不进今日回顾** | 复习是记忆巩固（艾宾浩斯），计划是日程，两套节奏。计划没有「遗忘曲线」这回事 |
-| 4 | **独立 `plan_done` 布尔字段**，不靠正文 checkbox | 要按状态筛选「今天没做完的」，正文解析不可靠，且用户可能在正文里写 `- [ ]` 却不代表计划状态。同理时段与紧急度也是独立列：`plan_start` / `plan_end` / `plan_priority`（11-06 补，见 [`voice-assistant-plan.md`](./voice-assistant-plan.md) §3.5）。**`plan_end` 已于 11-07 废弃**——结束时刻改由 `plan_start + plan_duration` 现算，见 §3.5 |
+| 4 | **独立 `plan_done` 布尔字段**，不靠正文 checkbox | 要按状态筛选「今天没做完的」，正文解析不可靠，且用户可能在正文里写 `- [ ]` 却不代表计划状态。同理时段与紧急度也是独立列：`plan_start` / `plan_end` / `plan_priority`（11-06 补，见 [`voice-assistant-plan.md`](../decision-tracking/voice-assistant-plan.md) §3.5）。**`plan_end` 已于 11-07 废弃**——结束时刻改由 `plan_start + plan_duration` 现算，见 §3.5 |
 
 > 📌 **第 1 条变更过两次**：
 > ① 11-05 的结论是「默认隐藏 + 可切到全部」；
@@ -401,7 +409,7 @@ Agent 没有建规则的工具。用户说「以后每周一开会」，模型�
    不放搜索、分类、置顶、关联笔记、统计。
 7. ~~**写作助手（D1）挂起**~~ → **已实施（2026-11-06）**：选中文本出 BubbleMenu，
    扩写 / 缩写两档；续写与内联补全在新方案里都被否掉（理由见
-   [`voice-assistant-plan.md`](./voice-assistant-plan.md) §1.3）。
+   [`voice-assistant-plan.md`](../decision-tracking/voice-assistant-plan.md) §1.3）。
 8. **（11-06 二次改定，已实现）入口放左侧导航栏** —— 「计划」作为主菜单最后一项，
    独立路由 `/plan`；**笔记页不做任何切换**（原笔记页顶部的 `笔记 | 计划` 分段控件已删除，
    `NoteTabs.tsx` 一并移除）。
@@ -409,7 +417,7 @@ Agent 没有建规则的工具。用户说「以后每周一开会」，模型�
    🔴 后端 `update_note` 必须对 `note_type='plan'` **跳过向量写入**：不拦的话计划一保存就进
    `notes_collection`，与「计划不进语义检索」直接冲突。已验证：计划保存触发 0 次写向量、笔记 1 次。
 10. **（11-06）引用编号收敛** —— 不属于本方案原清单，但同批实施：编号全局唯一 + 详情全文进来源清单
-    + 卡片显示编号。详见 [`README.md`](./README.md) §P1。
+    + 卡片显示编号。详见 [`README.md`](../decision-tracking/README.md) §P1。
 11. **（11-06）计划可改可删 + 逾期提示** —— 补 `update_plan_tool` / `delete_plan_tool`（工具 10 → 12）。
     计划页「今天」分组顶部提示「之前还有 N 件没做完」。
     ~~只提示不顺延~~ → **已于 11-07 作废**：用户要求拖到今天的指定时段，
@@ -427,10 +435,10 @@ Agent 没有建规则的工具。用户说「以后每周一开会」，模型�
     打开计划页时补生成最近 7 天，幂等靠 `(规则 ID, 日期)`；daily / weekly / monthly
     三种，31 号落月末。详见 §3.6。
     **同时**把复习默认值从「参与」翻转为「不参与」并一次性关掉已有笔记
-    （见 [`review-and-summary-plan.md`](./review-and-summary-plan.md) 顶部二次改定，该规则现已废止）。
+    （见 [`review-and-summary-plan.md`](../decision-tracking/review-and-summary-plan.md) 顶部二次改定，该规则现已废止）。
     当时用户明确「复习模块等会再商量」；**后续已做**（同日三次改定：分类默认规则 /
     多题生成 / 成果展示），权威版本见
-    [`review-and-summary-plan.md`](./review-and-summary-plan.md) §1.4。
+    [`review-and-summary-plan.md`](../decision-tracking/review-and-summary-plan.md) §1.4。
 
 14. **（11-15）两处「输出不对劲」的修复** —— 用户截图报上来的，都不属于上面三个模块，
     但同属功能层体验，记在这里免得散落：
@@ -464,7 +472,7 @@ Agent 没有建规则的工具。用户说「以后每周一开会」，模型�
     **b. 列表页筛选区。** 分类与标签原来是两行同质的浅灰胶囊，分不出主次。
     分类改成下划线 tab，标签收进右侧「筛选」按钮（选中时显示计数），
     选中的标签以可撤销 chip 出现。详见
-    [`model-and-tag-plan.md`](./model-and-tag-plan.md) §1.5.1。
+    [`model-and-tag-plan.md`](../decision-tracking/model-and-tag-plan.md) §1.5.1。
 
     **c. 顺手修掉一个真 bug。** `buildCategoryList` 只挡了五个预置分类，
     没挡空字符串；只要有一篇笔记的 `category` 为空（实测库里 9 篇），

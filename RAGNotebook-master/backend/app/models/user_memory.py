@@ -1,6 +1,6 @@
 """Agent 记忆条目（`user_memories`）。
 
-🔴 这张表**不是第二个数据库**，边界比字段更重要（见 docs/decision-tracking/memory-system-plan.md §1）：
+🔴 这张表**不是第二个数据库**，边界比字段更重要（见 docs/archive/memory-system-plan.md §1）：
 
 - 能用工具实时查到的（系统配置 / 库存 / 余额 / 队列深度）**一律不入库**；
 - 能用脚本 100% 提取的（表结构 / 调用图 / 工具清单）**一律不入库**；

@@ -1,10 +1,20 @@
 # Agent 记忆系统（2026-11-12 方案 + 同日实施）
 
-> 状态：🟢 **审计与晋升已实施并评测**（2026-11-12）
-> 已落地：表 / 服务 / 3 个工具 / 提示词注入 / 5 个接口 / 调度器 / 35 单测 / 19 项真库评测
-> 未落地：前端面板、血缘接线、模型级评测（见 §13.4）
+> 状态：📦 **已归档（2026-11-18，只读）** ｜ 原状态：审计与晋升已实施并评测（2026-11-12）｜ 复核：2026-11-18
+> 已落地：表 / 服务 / 3 个工具 / 提示词注入 / **6 个接口** / 调度器 / 单测 / 机制评测
+> 未落地：~~前端面板~~（已做 `settings/MemoryPanel.tsx`）、~~血缘接线~~（已接 `note_service.py:654/2235`）、
+> ~~模型级评测~~（已做 `eval/memory_llm_eval.py`）—— 这三项**原文说未落地，实际都已完成**
+>
+> 🔴 **2026-11-18 复核：四处数字/默认值与代码不符**
+> | 位置 | 旧写法 | 现状（证据） | 风险 |
+> |---|---|---|---|
+> | L4 | 5 个接口 | **6 个**（`memory_router.py:53-127`，含 `/status`；**没有** `/audit/queue`） | 按旧清单接前端会漏一个 |
+> | L350 | `MEMORY_ENABLED` 默认 0 | **默认 True**（`memory_service.py:204`），`.env` 与 `.env.example` 都是 1 | 以为默认关 → 部署时误判行为 |
+> | L367 / L487 | 「43 项机制评测全过」/「19/19」 | 自相矛盾，且 `memory_eval.py` 条目数无法复核 | 引用评测结论不可信 |
+> | L115 | `main_prompt.txt` 58 行 | 现 **96 行 / 4562 字** | 按旧长度算 token 预算会低估 |
+> 真开口：`GET /memory/audit/queue`（待复核队列）**仍未做**；`kind` 无强校验（只 `[:32]` 截断）。
 > 定位：`Memory / Skill / MCP` 三层能力里的 **P0**（另两层见文末 §11）
-> 关联：[`agent-product-plan.md`](./agent-product-plan.md)（Agent 工具现状）、[`review-and-summary-plan.md`](./review-and-summary-plan.md)（用户级设置表范式）
+> 关联：[`agent-product-plan.md`](../decision-tracking/agent-product-plan.md)（Agent 工具现状）、[`review-and-summary-plan.md`](../decision-tracking/review-and-summary-plan.md)（用户级设置表范式）
 
 ---
 
@@ -398,7 +408,7 @@ if "custom_system_prompt" not in kwargs:          # 调用方显式传了就不�
 
 本方案只做 Memory。`Skill` 与 `MCP` 是另外两个独立议题：
 
-- **Skill**：🟢 **已立项并实施**（2026-11-15）——[`skill-system-plan.md`](./skill-system-plan.md)。
+- **Skill**：🟢 **已立项并实施**（2026-11-15）——[`skill-system-plan.md`](../decision-tracking/skill-system-plan.md)。
   它把「做事的口径」从常驻提示词挪到 `app/skills/*.md`，按触发词直注或
   `load_skill_tool` 取；**不含新取数能力**，与记忆正交。
 - **MCP**：🟢 **已落地第一个**（2026-11-15）——[`mcp-browser-plan.md`](./mcp-browser-plan.md)。

@@ -1,7 +1,7 @@
 """
 探针：重判「有 unsupported」的样本，用于验证编号映射改动
 
-**背景**（2026-10-28 见 `docs/notes/citation-audit.md` §7）：
+**背景**（2026-10-28 见 `docs/archive/citation-audit.md` §7）：
 29 条 unsupported 里 8 条是编号错位 —— 模型写「第 3 轮的第 3 条」，
 裁判按数组位置读成「数组第 3 条」。`build_judge_prompt` 改为按 `index`
 分组后，同号候选会被并排列出，任一支撑即算 supported。

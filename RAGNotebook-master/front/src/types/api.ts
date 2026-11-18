@@ -415,7 +415,7 @@ export interface KnowledgeSSEMessage {
   success_count?: number
 }
 
-/** Agent 记忆条目（user_memories）。见 docs/decision-tracking/memory-system-plan.md */
+/** Agent 记忆条目（user_memories）。见 docs/archive/memory-system-plan.md */
 export interface MemoryItem {
   id: string
   /** l1 = 常驻（拼进提示词），l2 = 经验库（按需召回） */

@@ -10,7 +10,7 @@
     cd backend && ./.venv/Scripts/python.exe eval/memory_eval.py
 
 不调模型：这四项都是后端机制，规则级验证比「问模型记不记得」更可靠也更便宜。
-模型是否遵守注入内容属于另一个问题（评测集见 docs/decision-tracking/memory-system-plan.md §7）。
+模型是否遵守注入内容属于另一个问题（评测集见 docs/archive/memory-system-plan.md §7）。
 
 脚本自带清理：所有数据挂在临时 user_id 下，跑完删干净。
 """

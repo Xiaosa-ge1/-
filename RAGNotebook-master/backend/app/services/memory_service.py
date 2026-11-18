@@ -7,7 +7,7 @@
 🔴 三条不可越过的边界：
 
 1. **可推导的不存**。能工具实时查的（配置/库存/余额/表结构）不入库 ——
-   存下来只会多一份会过期的副本。见 docs/decision-tracking/memory-system-plan.md §1。
+   存下来只会多一份会过期的副本。见 docs/archive/memory-system-plan.md §1。
 2. **T3 外部内容永不允许进入 L1**（2026-11-12 用户拍板）。外部文档可能夹带
    提示词注入，一旦晋升到常驻上下文就会污染全局。`PROMOTABLE_TRUST` 是唯一出口，
    任何新增晋升路径都必须走 `is_promotable`。

@@ -28,38 +28,38 @@
 
 | 文档 | 状态 | 作用 |
 |---|---|---|
-| [`eval-plan.md`](./notes/eval-plan.md) | 🟢 有效 | 评测**口径权威源头**（四层指标定义）。⚠️ 被 10 处代码注释按**章节号**引用，改内容时别打乱章节编号 |
-| [`project_develop.md`](./notes/project_develop.md) | 🟢 有效 | 项目变迁背景（阶段一「纯 RAG 对话服务」→ 阶段二 Agent） |
-| [`project-internals.md`](./notes/project-internals.md) | 🟢 有效 | **项目内部机制**：环境启动 / 模型配置 / 检索链路 / 向量库 / Agent 链路 / 已知半成品 / 跨模块教训。⚠️ 从 `MEMORY.md` 迁出（该文件超注入上限会被截断），**实现层的事实以本文件为准** |
-| [`deadcode-audit.md`](./notes/deadcode-audit.md) | ✅ 审计完成 | **死代码审计**：30 处定义 / 281 行 + 1 个整模块 / 167 行（≈448 行，4.5%）；归因 **100% 原项目遗留，本轮新增 0**。⚠️ 处置口径待拍板 |
-| [`citation-audit.md`](./notes/citation-audit.md) | ✅ 缺口已闭合 | **29 条不支持引用逐条核对 + 修复**：0 条是模型编造；17 条是引用账本缺陷（详情全文未入清单 / 编号不唯一）、7 条判定不稳定、5 条口径问题。裁判按 `index` 合并候选后 86.88% → **94.12%**（同轨迹重判，两次一致） |
+| [`eval-plan.md`](./notes/eval-plan.md) | 🟢 口径有效 / 🟡 数字已更新 | 评测**口径权威源头**（四层指标定义）。⚠️ 被 **12 处 / 7 个文件**的代码注释按**章节号**引用，改内容时别打乱章节编号。2026-11-18 已把样本数 99→114、裁判接入点等就地更正 |
+| [`project_develop.md`](./notes/project_develop.md) | 🟡 部分失效 | 项目变迁背景。⚠️ 原文承诺的 `base-rag` / `master` 分支**在远端均不存在**（只有 `main`），已标注，别对外引用 |
+| [`project-internals.md`](./notes/project-internals.md) | 🟢 有效（11-18 复核） | **项目内部机制**：环境启动 / 模型配置 / 检索链路 / 向量库 / Agent 链路 / 已知半成品 / 跨模块教训。⚠️ 从 `MEMORY.md` 迁出（该文件超注入上限会被截断），**实现层的事实以本文件为准** |
+| [`deadcode-audit.md`](./notes/deadcode-audit.md) | ⚠️ 历史快照（勿当待办） | 2026-09-30 的死代码定义级审计（30 处 / 281 行 + 1 整模块 167 行）。**11-16 已清掉 20 处**，剩余项以 [`deadcode-cleanup-plan.md`](./decision-tracking/deadcode-cleanup-plan.md) 为准 |
 
 ## ③ [`tools/`](./tools/) · 现行工具说明
 
 | 文档 | 状态 | 作用 |
 |---|---|---|
-| [`eval-scripts.md`](./tools/eval-scripts.md) | 🟢 有效 | 评测脚本说明书（9 个入口脚本干什么 / 怎么跑 / 耗时） |
+| [`eval-scripts.md`](./tools/eval-scripts.md) | 🟢 有效（11-18 复核） | 评测脚本说明书（**29 个**带 CLI 的入口，其中主链路 10 个 / 专项 6 个 / 探针 13 个）。⚠️ 含一条红线：别用 `golden_set --seed 42` 覆盖现有 114 条金标 |
 
 ## ④ [`decision-tracking/`](./decision-tracking/) · 待拍板（唯一入口）
 
 | 文档 | 状态 | 作用 |
 |---|---|---|
 | [`README.md`](./decision-tracking/README.md) | 🟢 现行 | **决策总览** —— 全部待拍板项一页看完 |
-| [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | ✅ P6 **7/7 达标** | Agent 化产品方案（P0–P6 全部闭环；引用支持率 94.12%） |
-| [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | ✅ 批次 11 完成 | 评测后续修正项（全部 11 个批次已闭环） |
+| [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | 🟡 P0–P6 已闭环 / **数据表已过期** | Agent 化产品方案。⚠️ 表里的 96.97% / 94.12% / 抗干扰 75.76% 是 99 条旧口径，**11-17 实测为 72.8% / 91.56% / 64.86%**；「max_iterations 5→8」「最多 2 次重试」也已被代码推翻 |
+| [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | 🟡 批次 11 完成 / 3 项仍开 | 评测后续修正项。⚠️ §0「当前基线」是 **10-26 的历史值**，不要当现状；3d 混合检索（未做）、受控 A/B（未做）、precheck 阈值硬编码（未改）仍是开口 |
 | [`model-and-tag-plan.md`](./decision-tracking/model-and-tag-plan.md) | 🟢 **已实施**（11-15） | 标签系统（聚合/归一化/筛选/检索）与自定义对话模型（Base URL + 模型名，切换免重启） |
 | [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **两期已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`）；二期加用户覆盖层——可改造、可开关、对话框里可手选，仍不开自建 |
-| [`mcp-browser-plan.md`](./decision-tracking/mcp-browser-plan.md) | 🟢 **已实施**（11-15） | MCP 第一层：浏览器读网页。只放行 1 个工具（官方 25 个、schema 22238 字符 → 1386，省 94%）；进程由后端自管，就绪前不注入工具与提示词 |
-| [`memory-system-plan.md`](./decision-tracking/memory-system-plan.md) | 🟢 **已实施并评测**（11-12） | Agent 记忆：四层 L0–L3、`purpose`/`trust_level`/双时态、3 个工具、设置页面板；审计不落库 |
 | [`review-and-summary-plan.md`](./decision-tracking/review-and-summary-plan.md) | 🟢 **已实施**；11-12 月历与每日文本 | 复习开关与每日总结：按分类/标签/关键词的用户级默认规则、`review_logs` 流水、月历热力图 |
-| [`feature-optimization-plan.md`](./decision-tracking/feature-optimization-plan.md) | 🟢 **批次 1、2 已完成**（11-07） | 功能层优化：今日回顾可用性、计划模块（`plan_rules` 重复计划、拖动排程）、Agent 工具能力 |
 | [`deadcode-cleanup-plan.md`](./decision-tracking/deadcode-cleanup-plan.md) | 🟡 **清单待拍板**（10-29） | 死代码处置：A 类可删约 700 行；C 类 14 项看着像死代码但不能删 |
 | [`desktop-packaging-plan.md`](./decision-tracking/desktop-packaging-plan.md) | 🟡 **方案待拍板**（10-29） | 桌面打包：数据本地、推理走 API、用户自填 Key；核心代价是换掉本地 reranker |
 | [`voice-assistant-plan.md`](./decision-tracking/voice-assistant-plan.md) | 🟢 **V1–V3 已落地**（11-09） | 语音输入与碎片记录：唤醒词、流式播报、断网补传；权威章节是 §8 |
 
+> 📦 **2026-11-18 归档四份**：`feature-optimization-plan`、`memory-system-plan`、`mcp-browser-plan`、
+> `citation-audit` —— 均已闭环，正文移入 [`archive/`](./archive/)；未做完的尾巴移交
+> [`notes/project-internals.md`](./notes/project-internals.md) §六。
+>
 > 📌 **2026-10-26**：原「切分统一 / 检索回退 / 分层架构」三条线一并处置 —— 分别
 > 交付完毕、关闭、不做，**正文已删除**，结论留档在
-> [`archive/README.md`](./archive/README.md#已作废正文已删除只留结论)。
+> [`archive/README.md`](./archive/README.md#已作废正文已删除只留处置记录)。
 
 ## ⑤ [`archive/`](./archive/) · 已完结（仅追溯）
 
@@ -69,8 +69,10 @@
 
 ## 结果产物（不在本目录）
 
-- 评测报告：`backend/eval/report.md` / `report.json`（**最近一轮 E**；活跃基线 **E** 的备份在
-  `backend/eval/_history/report.E-newchunk-baseline.*`；旧基线 **C**（400 粒度）在 `report.C-baseline-before-bm25.*`）
+- 评测报告：`backend/eval/report.md` / `report.json`（**最近一轮 = 2026-11-17 20:57，114 条**）。
+  它才是「当前数字」的唯一出处；历史基线 **E**（78.69%）在
+  `backend/eval/_history/report.E-newchunk-baseline.*`，旧基线 **C**（400 粒度）在
+  `report.C-baseline-before-bm25.*` —— 两者都**不是**活跃基线
 - 历史产物（备份、旧金标、作废报告）：`backend/eval/_history/`
 
 ---
@@ -91,7 +93,7 @@
    ```
    它会扫出**代码注释 / README 链接 / docs 内部相对链接**里所有指向不存在文档的引用；
    移动前记下、移动后复跑确认归零。
-   ⚠️ **历史教训**：本规则原来写「代码注释 **21 处**」，实测已漂到 **24 处** ——
-   手写的数字必然漂移，**只脚本口径可信**。
+   ⚠️ **历史教训**：本规则原来写「代码注释 **21 处**」，后来写「**24 处**」，
+   2026-11-18 实测已是 **37 处 / 涉及 10 份** —— 手写的数字必然漂移，**只脚本口径可信**。
 6. **一律 `git mv`**；移动前先确认文件已被跟踪（`git ls-files docs/`），
    **未跟踪的先 `git add`** —— 未跟踪文件没有版本历史，移错 / 删错 `git reset` 救不回来。
