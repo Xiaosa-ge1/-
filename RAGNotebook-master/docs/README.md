@@ -47,7 +47,6 @@
 | [`README.md`](./decision-tracking/README.md) | 🟢 现行 | **决策总览** —— 全部待拍板项一页看完 |
 | [`agent-product-plan.md`](./decision-tracking/agent-product-plan.md) | ✅ P6 **7/7 达标** | Agent 化产品方案（P0–P6 全部闭环；引用支持率 94.12%） |
 | [`eval-next-steps-plan.md`](./decision-tracking/eval-next-steps-plan.md) | ✅ 批次 11 完成 | 评测后续修正项（全部 11 个批次已闭环） |
-| [`retrieval-consolidation-plan.md`](./decision-tracking/retrieval-consolidation-plan.md) | ✅ 已验完 → **判定不合并** | 检索能力收编与长文链路退役（过程见 `archive/retrieval-consolidation-log.md`） |
 | [`model-and-tag-plan.md`](./decision-tracking/model-and-tag-plan.md) | 🟢 **已实施**（11-15） | 标签系统（聚合/归一化/筛选/检索）与自定义对话模型（Base URL + 模型名，切换免重启） |
 | [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **两期已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`）；二期加用户覆盖层——可改造、可开关、对话框里可手选，仍不开自建 |
 | [`mcp-browser-plan.md`](./decision-tracking/mcp-browser-plan.md) | 🟢 **已实施**（11-15） | MCP 第一层：浏览器读网页。只放行 1 个工具（官方 25 个、schema 22238 字符 → 1386，省 94%）；进程由后端自管，就绪前不注入工具与提示词 |

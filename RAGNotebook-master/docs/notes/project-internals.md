@@ -59,8 +59,6 @@
 - 🔴 **两条链路**：长文链路（HyDE + `EnsembleRetriever` 加权融合）**前端不可达** = 阶段一遗产，
   **不是「坏掉」**；`vector_store.py:116` **未传 `preprocess_func`** → BM25 中文空转；
   且 `EnsembleRetriever` **无分数**，与「阈值 1.1」的根本前提冲突。
-- BM25 的结论与限定见
-  [`../decision-tracking/retrieval-consolidation-plan.md`](../decision-tracking/retrieval-consolidation-plan.md)。
 
 ## 四、知识处理与向量库
 
@@ -76,11 +74,16 @@
 
 - = LangChain `create_agent`（LangGraph 运行时）：`model` ↔ `tools` 条件路由，
   **无工具调用即结束**；⚠️ **不是手写 StateGraph**。兜底 `ToolCallLimitMiddleware(run_limit=10)`。
-- **8 个工具**：统一检索 / 按 `source_id` 取全文 / 精确查询（数量·时间·标题·分类）/ 今日回顾 / 标记复习 /
-  建笔记 / 关联推荐 / 当前时间。🔴 **无改·删笔记工具**。
-  - ⚠️ **检索与精确查询是两条路**，不可互替：`search_knowledge_tool` 语义召回 top-k，
-    回答「哪几条最像」；`find_notes_tool` 走 SQL 全量，回答「符合条件的有几条」。
-    后者取代了只给统计的 `get_note_stats_tool`（2026-11-05）。
+- **20 个工具**（以 `AgentFactory._get_default_tools()` 为准）：检索 2（`search_knowledge_tool` /
+  `find_notes_tool`）+ 取全文 + 今日回顾 / 标记复习 + 笔记增改删合并 4 + 碎片 + 关联推荐 +
+  计划 4 + 记忆 3（`remember`/`recall`/`forget`）+ 当前时间 + 技能加载。
+  - 🔴 **两个检索工具按「要内容还是要条目」分**（2026-11-17 改定）：
+    要**内容 / 引用**（讲了什么、结论、怎么做）→ `search_knowledge_tool`（top-k 片段 + `[n]`），
+    哪怕能指名到篇也优先它，一步就够；
+    要**条目 / 数量 / 定位**（哪几篇、几篇、取全文、改删合并）→ `find_notes_tool`
+    （SQL 全量 + 计数 + `note_id` + 末尾来源行）。「能不能指名到篇」只决定 `find_notes` 是否可行。
+    两者**共用同一张本轮编号表**（`configurable.source_index`），可串联：定位 → 取全文。
+    `find_notes_tool` 取代了只给统计的 `get_note_stats_tool`（2026-11-05）。
 - ⚠️ **无独立查询改写**（只靠提示词让模型自行换词 ≤2 次）；**无 checkpointer**
   （每次新建无状态 Agent，历史从 MySQL **全量**读出、无窗口截断）。
 - SSE 5 类：`response` / `sources` / `suggestion` / `error` / `done`。
