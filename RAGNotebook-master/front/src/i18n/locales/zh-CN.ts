@@ -73,8 +73,6 @@ const zhCN = {
     reorder: '重排序文档',
     summarize: '生成回答',
     welcome: '你好！我是你的 AI 助手，有什么可以帮你的？',
-    welcomeHint: '直接提问，或者先从下面找个入口开始',
-    quickQuestions: '快速提问',
     viewMore: '查看更多 ({{count}})',
     viewLess: '收起',
     timeJustNow: '刚刚',

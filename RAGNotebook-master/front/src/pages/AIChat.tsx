@@ -265,12 +265,6 @@ function SourceCard({ group }: { group: SourceGroup }) {
   )
 }
 
-const quickQuestions = [
-  '帮我解释一下量子计算',
-  '写一首关于春天的诗',
-  '推荐几本提升思维的书',
-]
-
 /**
  * 空态的四个圆形入口。
  *
@@ -787,10 +781,10 @@ export default function AIChat() {
           </button>
         </div>
       )}
-      {/* 会话标题栏：只留文字，不加底色 —— 整页统一灰底，白框会显得突兀（2026-11-17） */}
-      <div className="shrink-0 px-6">
-        <div className="mx-auto flex h-12 max-w-[770px] items-center justify-between gap-3">
-          <h2 className="text-[13px] font-medium text-[var(--color-text)] truncate">
+      {/* 会话标题栏：贴主区左边缘，不再跟 770 内容列一起居中（2026-11-19） */}
+      <div className="shrink-0 px-8">
+        <div className="flex h-12 items-center justify-between gap-3">
+          <h2 className="text-[14.5px] font-medium text-[var(--color-text)] truncate">
             {currentTitle || t('nav.chat')}
           </h2>
           {messages.length > 0 && (
@@ -813,19 +807,20 @@ export default function AIChat() {
           )}
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="max-w-[770px] mx-auto space-y-6">
+      <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col">
+        {/* flex 链是为了让空态真正垂直居中：min-h-full 依赖父级确定高度，
+            在 overflow 容器里用 flex-1 撑开比写百分比稳 */}
+        <div className="mx-auto flex w-full max-w-[770px] flex-1 flex-col space-y-6">
           {messages.length === 0 && !isLoading && (
-            <div className="py-14 text-center space-y-7">
-              <div className="flex justify-center">
-                <Sparkles size={40} strokeWidth={1.25} className="text-[var(--color-text)]" />
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="text-[15px] font-medium text-[var(--color-text)]">{t('chat.welcome')}</h2>
-                <p className="text-[13px] text-[var(--color-text-tertiary)]">{t('chat.welcomeHint')}</p>
-              </div>
+            /* 空态：只有图标、一句话、四个入口。占满可视高度并居中，
+               删掉副标题与示例问题后不再靠 py-14 从顶部撑开（2026-11-19） */
+            <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+              <Sparkles size={44} strokeWidth={1.25} className="text-[var(--color-text)]" />
+              <h2 className="mt-4 text-[16px] font-medium text-[var(--color-text)]">
+                {t('chat.welcome')}
+              </h2>
               {/* 圆形入口是已有页面的跳转，不摆没有能力支撑的假按钮 */}
-              <div className="flex justify-center gap-5">
+              <div className="mt-8 flex justify-center gap-[30px]">
                 {emptyEntries.map(({ icon: Icon, labelKey, to }) => (
                   <button
                     key={to}
@@ -833,24 +828,12 @@ export default function AIChat() {
                     className="flex flex-col items-center gap-2 group"
                     title={t(labelKey)}
                   >
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] group-hover:bg-[var(--color-accent-bg)] group-hover:text-[var(--color-accent)] transition-colors">
-                      <Icon size={18} strokeWidth={1.5} />
+                    <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] group-hover:bg-[var(--color-accent-bg)] group-hover:text-[var(--color-accent)] transition-colors">
+                      <Icon size={20} strokeWidth={1.5} />
                     </span>
-                    <span className="text-[11px] text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-secondary)] transition-colors">
+                    <span className="text-[12px] text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-secondary)] transition-colors">
                       {t(labelKey)}
                     </span>
-                  </button>
-                ))}
-              </div>
-              {/* 原来的三条示例问题保留，降级成一行轻链接，不再占三块描边 chip */}
-              <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 pt-1">
-                {quickQuestions.map((q) => (
-                  <button
-                    key={q}
-                    onClick={() => handleSend(q)}
-                    className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-accent)] transition-colors"
-                  >
-                    {q}
                   </button>
                 ))}
               </div>
