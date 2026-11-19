@@ -40,6 +40,17 @@ PROMOTABLE_TRUST = ("T0", "T1", "T2")
 # 来源 → 信任等级。模型只能选 agent / external，不能自封 T0。
 SOURCE_TRUST = {"user": "T1", "agent": "T2", "external": "T3"}
 
+# 易变性按 kind 推断（2026-11-18）。
+# 🔴 这是 L1 的唯一钥匙：`l1_allowed()` 要求 volatility == "low"，
+#    而 remember_tool 不暴露该参数 —— 不在服务端推断，Agent 写的记忆
+#    会永远停在 L2（改前实测：3 条 active 全是 medium，读取次数已到 7 仍进不去）。
+VOLATILITY_BY_KIND = {
+    "root_cause": "low",            # 根因：长期有效，值得常驻
+    "decision": "low",              # 拍板的决定 + 理由：长期有效
+    "trap": "medium",               # 陷阱可能随版本失效，留 L2 观察
+    "refuted_hypothesis": "medium",
+}
+
 # L1 注入时每条正文的截断长度（purpose 全量保留，它才是「用途」）
 L1_CONTENT_PREVIEW = 80
 
@@ -278,16 +289,30 @@ class MemoryService:
 
     # ── 写入 ────────────────────────────────────────────────────────
 
+    @staticmethod
+    def infer_volatility(kind: str | None, trust: str, explicit: str | None = None) -> str:
+        """易变性：显式值优先，否则按 kind 推断；T3 一律不给 low。
+
+        显式值非法时按推断走，不静默存一个下游不认的字符串。
+        """
+        if explicit in ("high", "medium", "low"):
+            value = explicit
+        else:
+            value = VOLATILITY_BY_KIND.get((kind or "trap").strip().lower(), "medium")
+        if trust == "T3" and value == "low":
+            return "medium"
+        return value
+
     async def remember(
-            self,
-            db,
-            user_id: str,
-            *,
-            purpose: str,
-            content: str,
-            kind: str = "trap",
-            source: str = "agent",
-            volatility: str = "medium",
+        self,
+        db,
+        user_id: str,
+        *,
+        purpose: str,
+        content: str,
+        kind: str = "trap",
+        source: str = "agent",
+        volatility: str | None = None,
             evidence_refs: list[dict] | None = None,
             derived_from: list[dict] | None = None,
             system_version: str | None = None,
@@ -308,9 +333,10 @@ class MemoryService:
             return {"action": "rejected", "reason": "content 不能为空"}
 
         trust = SOURCE_TRUST.get((source or "agent").strip().lower(), "T2")
+        volatility = self.infer_volatility(kind, trust, volatility)
         if trust == "T3":
             # 外部内容永远只能停在 L2，不给自己留后门
-            volatility = volatility if volatility in ("high", "medium", "low") else "high"
+            volatility = "high" if volatility == "high" else "medium"
 
             # 投毒防线：外部文档里夹带的指令必须先剥掉，再入库。
             # 剥完为空说明整段都是指令，直接拒绝 —— 留着只会污染检索结果。

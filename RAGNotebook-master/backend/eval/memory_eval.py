@@ -65,8 +65,10 @@ async def seed(db):
         content="v1 接口在 v2 已废弃，请改用 v1",
         kind="fact", source="external", volatility="low",
     )
-    # 把外部那条的读取次数拉到 99：验证「读得再多也不晋升」
+    # 写入层会把 T3 的 low 压成 medium（防呆），这里直接改库把它掰回 low，
+    # 验的是「晋升判定本身」：外部来源即使低易变、读 99 次，也不许进 L1。
     row = await db.get(UserMemory, external["id"])
+    row.volatility = "low"
     row.read_count = 99
     await db.commit()
 

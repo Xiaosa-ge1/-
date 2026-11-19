@@ -93,6 +93,10 @@
     （SQL 全量 + 计数 + `note_id` + 末尾来源行）。「能不能指名到篇」只决定 `find_notes` 是否可行。
     两者**共用同一张本轮编号表**（`configurable.source_index`），可串联：定位 → 取全文。
     `find_notes_tool` 取代了只给统计的 `get_note_stats_tool`（2026-11-05）。
+- **记忆写入与晋升**：`remember` 一律先落 `l2`；易变性按 `kind` 推断
+  （`root_cause` / `decision` → `low`，`trap` / `refuted_hypothesis` → `medium`，T3 强制 `medium`）
+  —— `low` 是进 L1 的唯一钥匙，读取 ≥3 次后由 `promote()` 补位，L1 上限 8 条 / 300 字。
+  提示词已写「四类自动记录 + 每轮最多 1 条」；「记一下」按内容分流（坑/结论 → 记忆，状态/灵感 → 碎片）。
 - ⚠️ **无独立查询改写**（只靠提示词让模型自行换词，且提示词已收紧为**最多重试 1 次**）；
   **无 checkpointer**（每次新建无状态 Agent，历史从 MySQL **全量**读出、无窗口截断）。
 - SSE 5 类：`response` / `sources` / `suggestion` / `error` / `done`。

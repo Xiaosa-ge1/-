@@ -185,3 +185,45 @@ def test_prompt_checks_recent_notes_before_saying_no_pdf():
     assert "我刚上传的文件" in prompt
     assert "语义检索为空不等于没有" in prompt
     assert "find_notes_tool` 不带关键词" in prompt
+
+
+# ---------- 主动记忆契约（2026-11-18 补） ----------
+
+def test_prompt_allows_proactive_memory_without_explicit_ask():
+    """用户不必说「记一下」：提示词必须给出四类自动记录触发条件。
+
+    背景：此前全文没有 remember/recall 二字，是否记录完全取决于模型看工具描述，
+    表现为「换个说法它就不记了」。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "remember_tool" in prompt
+    assert "不用等用户开口" in prompt
+    for kw in ("根因", "证伪", "决定和理由", "隐性陷阱"):
+        assert kw in prompt
+
+
+def test_prompt_requires_explicit_kind_on_memory_write():
+    """kind 决定易变性、易变性决定能否进 L1 —— 漏传就按 trap（medium）处理，
+    等于自动记录永远停在 L2。四个 kind 必须在提示词里点名。"""
+    prompt = load_prompt("main_prompt")
+    for kind in ("root_cause", "refuted_hypothesis", "decision", "trap"):
+        assert kind in prompt
+
+
+def test_prompt_caps_memory_writes_per_turn():
+    """自动记录必须带抑制规则，否则会变成流水账、把 L1 名额占满。"""
+    prompt = load_prompt("main_prompt")
+    assert "一轮最多记 1 条" in prompt
+    assert "recall_tool" in prompt          # 写之前先查重
+
+
+def test_prompt_routes_jot_by_content_not_blanket_fragment():
+    """「记一下」不能一律进碎片：坑/结论走 remember，状态/灵感走碎片。
+
+    ⚠️ 实测（2026-11-18）：同一句「记一下」在两条会话里分别落了经验和碎片，
+    根因就是原提示词把它硬绑给 save_fragment_tool。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "先看内容" in prompt
+    assert "save_fragment_tool" in prompt
+    assert "踩过的坑" in prompt

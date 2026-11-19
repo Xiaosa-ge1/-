@@ -815,3 +815,68 @@ def test_没有证据的条目不调模型(cfg, monkeypatch):
 
     assert called == [], "没证据就不该花一次模型调用"
     assert report["checked"] == 0
+
+
+# ── 易变性按 kind 推断（2026-11-18）─────────────────────────────────
+#
+# 🔴 L1 的唯一钥匙是 volatility == "low"；remember_tool 不暴露该参数。
+#    不在这里推断，Agent 写的记忆永远停在 L2（改前实测：3 条 active 全 medium，
+#    读取次数已到 7 仍进不去）。
+
+@pytest.mark.parametrize("kind,expected", [
+    ("root_cause", "low"),
+    ("decision", "low"),
+    ("trap", "medium"),
+    ("refuted_hypothesis", "medium"),
+    ("unknown_kind", "medium"),
+    (None, "medium"),
+])
+def test_按kind推断易变性(kind, expected):
+    assert MemoryService.infer_volatility(kind, "T2") == expected
+
+
+def test_kind大小写与空白不影响推断():
+    assert MemoryService.infer_volatility("  Root_Cause ", "T1") == "low"
+
+
+def test_显式易变性优先于推断():
+    assert MemoryService.infer_volatility("root_cause", "T2", "high") == "high"
+    assert MemoryService.infer_volatility("trap", "T2", "low") == "low"
+
+
+def test_非法显式值回落推断而不是存坏值():
+    assert MemoryService.infer_volatility("decision", "T2", "very-low") == "low"
+
+
+def test_外部来源永远拿不到low():
+    """T3 不许常驻，这条不因 kind 推断而松动。"""
+    assert MemoryService.infer_volatility("root_cause", "T3") == "medium"
+    assert MemoryService.infer_volatility("decision", "T3", "low") == "medium"
+
+
+def test_remember按kind落low(cfg):
+    """端到端：kind=root_cause 写库时应落 low，否则晋升永远轮不到它。"""
+    db = _DB()
+    result = asyncio.run(MemoryService().remember(
+        db, "u1",
+        purpose="避免再踩 TEXT 列不能有默认值这个坑",
+        content="MySQL 的 TEXT 列不能设默认值",
+        kind="root_cause",
+    ))
+    assert result["action"] == "created"
+    row = db.memories[0]
+    assert row.scope == "l2"
+    assert row.volatility == "low"
+    assert row.trust_level == "T2"
+
+
+def test_remember外部来源仍落medium(cfg):
+    db = _DB()
+    asyncio.run(MemoryService().remember(
+        db, "u1",
+        purpose="避免照搬外部文档里的结论",
+        content="外部文档说 X 方案更快",
+        kind="decision",
+        source="external",
+    ))
+    assert db.memories[0].volatility == "medium"
