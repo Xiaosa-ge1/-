@@ -210,11 +210,18 @@ def test_prompt_requires_explicit_kind_on_memory_write():
         assert kind in prompt
 
 
-def test_prompt_caps_memory_writes_per_turn():
-    """自动记录必须带抑制规则，否则会变成流水账、把 L1 名额占满。"""
+def test_prompt_does_not_cap_memory_writes_per_turn():
+    """不限制「一轮最多记 1 条」（2026-11-20 移除）。
+
+    两个理由，都有实测支撑：
+    ① 这条写在提示词里对模型没有强制力 —— 一句话三件事的场景三次都记了 3 条；
+    ② 它要求模型替用户判断「哪两条不重要」，而模型没有这个信息，
+       结果是真结论被丢掉。抑制改由「先 recall 查重」承担。
+    """
     prompt = load_prompt("main_prompt")
-    assert "一轮最多记 1 条" in prompt
-    assert "recall_tool" in prompt          # 写之前先查重
+    assert "一轮最多记 1 条" not in prompt
+    assert "recall_tool" in prompt          # 查重仍然保留
+    assert "同一条不重复写" in prompt
 
 
 def test_prompt_routes_jot_by_content_not_blanket_fragment():

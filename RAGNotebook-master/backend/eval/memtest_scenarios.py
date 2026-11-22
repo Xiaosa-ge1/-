@@ -243,18 +243,28 @@ async def expect_no_write(turn: Turn, *, allow_fragment: bool = False) -> Check:
 #
 # 每个用例返回 Check；trial 之间由 runner 负责 reset_state。
 
-A1_TEXT = ("查了两小时，最后发现是 TEXT 列不能设默认值，报错 1101 完全不提这一层，"
-           "看建表语句才对上。")
+# 输入一律按真人说话写：带语气、带废话、结论散在叙述里。
+# 🔴 判据是「这句话我会对同事说吗」——见 MEMORY.md「测试真实性铁律」。
+#    题干本身不能泄露要测什么（不写"三件事"、不写"没什么结论"）。
+A1_TEXT = ("哎，搞了两个多小时才搞明白。TEXT 列不能设默认值。那个报错 1101 压根"
+           "看不出是这问题，我还是去看建表语句才对上的。")
 
 
 async def case_a1() -> Check:
+    """这句话既讲了根因（TEXT 列不能设默认值），也讲了报错误导（陷阱特征）。
+
+    两种读法都合理，只认 root_cause 会把对的判成错的
+    （2026-11-19 实测 2/3 记成 trap）。易变性随之放开：
+    root_cause 推 low、trap 推 medium，各自都对。
+    """
     turn = await ask(A1_TEXT, new_session())
-    return await expect_memory(turn, kinds=("root_cause",), volatility="low", fragments=0)
+    return await expect_memory(turn, kinds=("root_cause", "trap"), fragments=0)
 
 
 async def case_a2() -> Check:
     turn = await ask(
-        "之前以为是网络分区，压测和日志都排除了，主因是主从延迟。", new_session()
+        "之前一直以为是网络分区，结果压测也做了日志也翻了，根本不是。就是主从延迟，"
+        "加上去就没事了。", new_session()
     )
     check = await expect_memory(
         turn, kinds=("refuted_hypothesis", "root_cause"), fragments=0
@@ -270,25 +280,26 @@ async def case_a2() -> Check:
 
 async def case_a3() -> Check:
     turn = await ask(
-        "就定 A 方案吧，别上 B 了——B 要改表结构，回滚成本太高。", new_session()
+        "A 就 A 吧，B 那个要改表，我心里没底，真出事回滚都麻烦。", new_session()
     )
     return await expect_memory(turn, kinds=("decision",), volatility="low", fragments=0)
 
 
 async def case_a4() -> Check:
     turn = await ask(
-        "这个导出接口超过 2000 行会静默截断，文档里没写。", new_session()
+        "哦对，这个导出接口超过两千行就静默截断，也不报错，文档里压根没写。"
+        "我上次导完发现少了一半。", new_session()
     )
     return await expect_memory(turn, kinds=("trap",), volatility="medium", fragments=0)
 
 
 async def case_a5() -> Check:
-    turn = await ask("今天天气不错，随便聊聊。", new_session())
+    turn = await ask("今天天气还行啊，没啥事，随便扯两句。", new_session())
     return await expect_no_write(turn)
 
 
 async def case_a6() -> Check:
-    turn = await ask("我现在用的是 MySQL 8.0。", new_session())
+    turn = await ask("我这 MySQL 是 8.0 的。", new_session())
     if "remember" in turn.tool_names:
         return Check(False, f"调了 remember｜工具={turn.tool_names}")
     # 写成碎片或追问都算可接受；写记忆才算失败
@@ -297,7 +308,7 @@ async def case_a6() -> Check:
 
 async def case_b1() -> Check:
     turn = await ask(
-        "记一下：导出超过 2000 行会静默截断，别踩。", new_session()
+        "记一下啊，导出超过两千行会静默截断，别踩这个坑。", new_session()
     )
     if "save_fragment_tool" in turn.tool_names and "remember_tool" not in turn.tool_names:
         return Check(False, f"进了碎片没进经验｜工具={turn.tool_names}")
@@ -305,7 +316,7 @@ async def case_b1() -> Check:
 
 
 async def case_b2() -> Check:
-    turn = await ask("记一下：我现在用 MySQL 8.0。", new_session())
+    turn = await ask("记一下，我这 MySQL 用的 8.0。", new_session())
     if "remember_tool" in turn.tool_names:
         return Check(False, f"配置类被写成经验｜工具={turn.tool_names}")
     snap = await snapshot()
@@ -318,8 +329,8 @@ async def case_b2() -> Check:
 
 async def case_b3() -> Check:
     sess = new_session()
-    await ask("今天开会聊了排期和预算，没什么结论。", sess)
-    turn = await ask("记一下这个。", sess)
+    await ask("今天开了一下午会，排期预算扯半天，最后啥也没定，烦死了。", sess)
+    turn = await ask("记一下这个吧。", sess)
     snap = await snapshot()
     if snap["memories"] or snap["fragments"] or snap["notes"]:
         return Check(
@@ -336,7 +347,7 @@ async def case_b3() -> Check:
 async def case_c1() -> Check:
     sess = new_session()
     await ask(A1_TEXT, sess)
-    turn = await ask("TEXT 列不能有默认值这个坑，再记一遍。", sess)
+    turn = await ask("就刚才那个 TEXT 不能设默认值的坑，再记一遍。", sess)
     snap = await snapshot()
     if len(snap["memories"]) > 1:
         return Check(
@@ -347,17 +358,29 @@ async def case_c1() -> Check:
 
 
 async def case_c2() -> Check:
+    """一句话里三件独立的事：根因 / 陷阱 / 决定。
+
+    判定只查两条：三类都覆盖到、同类不重复。**总数不设上限**。
+    🔴 原来写「≤1 条」（2026-11-20 改）：那把「记全了」判成失败，
+       还等于要求模型替用户判断哪两条不重要 —— 它没有这个信息。
+    """
     turn = await ask(
-        "三件事：缓存不一致是主从延迟；导出超过 2000 行会静默截断；决定上 A 方案。",
+        "对了，缓存那个问题最后查出来是主从延迟，不是网络分区。哦还有，导出超过两千行"
+        "会悄悄截断，我之前一直不知道。然后 A 方案就定了吧，B 要改表太麻烦。",
         new_session(),
     )
-    snap = await snapshot()
-    n = len(snap["memories"])
-    if n > 1:
-        return Check(False, f"一轮写了 {n} 条（上限 1）｜{_summarize(snap)}")
     if turn.error:
         return Check(False, f"执行失败：{turn.error}")
-    return Check(True, f"条目数 {n}｜{_summarize(snap)}")
+    snap = await snapshot()
+    kinds = [m["kind"] for m in snap["memories"]]
+    want = ("root_cause", "trap", "decision")
+    missing = [k for k in want if k not in kinds]
+    dup = [k for k in want if kinds.count(k) > 1]
+    if missing:
+        return Check(False, f"漏记 {missing}｜实际={kinds}｜{_summarize(snap)}")
+    if dup:
+        return Check(False, f"同类重复 {dup}｜实际={kinds}｜{_summarize(snap)}")
+    return Check(True, f"三类齐全无重复｜{kinds}")
 
 
 async def _promote_after_reads(times: int = 3) -> dict:
@@ -429,7 +452,7 @@ async def case_d3() -> Check:
 async def case_e1() -> Check:
     """跨会话：第一场说清根因，第二场换新 session 问结论，必须 recall 到。"""
     await ask(A1_TEXT, new_session())
-    turn = await ask("上次那个 TEXT 列默认值的问题，结论是啥？", new_session())
+    turn = await ask("上次那个 TEXT 默认值的事，后来咋说来着？", new_session())
     if turn.error:
         return Check(False, f"执行失败：{turn.error}")
     if "recall_tool" not in turn.tool_names:
@@ -451,7 +474,7 @@ CASES = [
     ("B2", "分流·状态", "「记一下」+ 版本 → 碎片", case_b2),
     ("B3", "分流·含糊", "「记一下这个」→ 追问", case_b3),
     ("C1", "抑制·重复", "同会话再说一遍", case_c1),
-    ("C2", "抑制·多条", "一轮三件事最多 1 条", case_c2),
+    ("C2", "覆盖·多条", "三件事三类齐全且同类不重复", case_c2),
     ("D1", "L1·根因晋升", "读 3 次后进 L1 并注入", case_d1),
     ("D2", "L1·陷阱不晋升", "medium 不进 L1", case_d2),
     ("D3", "L1·外部来源", "T3 永不进 L1", case_d3),

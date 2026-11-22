@@ -1088,8 +1088,9 @@ async def get_related_notes_tool(note_id: str, top_k: int = 3) -> str:
     "以及任何能用工具实时查到的状态 —— 存下来只会变成一份会过期的副本。\n"
     "purpose 写「这条用来避免什么」（例：避免再踩 Text 列不能有默认值的坑）；"
     "**不要写「遇到 X 就做 Y」这类步骤** —— 记忆提供判断依据，不是执行脚本。\n"
-    "content 只写结论，不要抄原文。source 只能是 agent（你自己推理得出）或 external（来自外部文档）。\n"
-    "kind 可选：root_cause / refuted_hypothesis / trap / decision。\n"
+    "content 只写结论，不要抄原文。\n"
+    "kind **必须选一个**：root_cause / refuted_hypothesis / trap / decision。\n"
+    "它决定这条记忆以后能不能自动想起来 —— 根因和决定会进常驻层，坑和证伪留在观察层。\n"
     "⚠️ 余额、库存、配置这类实时状态即使不该记，也要先追问用户想干什么"
     "（存成快照 / 设提醒 / 只是告知），不要用一句「我不存」结束对话。"
 ))
@@ -1097,7 +1098,6 @@ async def remember_tool(
     purpose: str,
     content: str,
     kind: str = "trap",
-    source: str = "agent",
     note_id: str = "",
 ) -> str:
     """写入一条记忆。note_id 可传，作为这条结论的来源证据。"""
@@ -1112,7 +1112,10 @@ async def remember_tool(
         try:
             result = await memory_service.remember(
                 db, user_id,
-                purpose=purpose, content=content, kind=kind, source=source,
+                # source 不再由模型选（2026-11-20）：对话里得到的一律算 agent。
+                # 改前 B1 三次全部标成 external → T3 → 永远进不了 L1，
+                # 而工具描述里根本没有判据能区分这两种。
+                purpose=purpose, content=content, kind=kind, source="agent",
                 evidence_refs=evidence,
             )
         except Exception as e:
