@@ -83,6 +83,19 @@ def test_prompt_freezes_output_format_rules():
     assert "不要用表格" in prompt       # 清单类输出禁止表格
 
 
+def test_prompt_bans_hash_headings_in_answers():
+    """小标题必须用加粗，不能用 # 系标题（2026-11-22 用户反馈）。
+
+    实测：同一会话里模型有时写 `**根因**`、有时写 `## 根因`，
+    前端渲染出来字号忽大忽小。提示词里旧的「分节用 `##` 标题」
+    正是混用的源头，必须改成统一加粗并显式禁用 # 系标题。
+    """
+    prompt = load_prompt("main_prompt")
+    assert "不要用 `#` / `##` 标题" in prompt
+    # 旧的「分节用 ## 标题」指引必须删掉，否则两条规则自相矛盾
+    assert "分节用 `##` 标题" not in prompt
+
+
 def test_prompt_hides_source_id_from_answer_body():
     """source_id 是给 get_document_detail_tool 用的内部句柄，不该出现在正文里。
 

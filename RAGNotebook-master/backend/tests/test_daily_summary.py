@@ -21,6 +21,11 @@ class _Rows:
     def all(self):
         return list(self._values)
 
+    def scalar_one_or_none(self):
+        # 2026-11-23：总结生成前会查一次用户自定义提示词（user_prompt_overrides）。
+        # 假 DB 没有这行 ⇒ 走内置模板，正是本文件要测的路径。
+        return None
+
 
 class _SeqDB:
     """按调用顺序返回预设结果：notes → plans → fragments"""

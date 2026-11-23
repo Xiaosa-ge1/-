@@ -1052,7 +1052,7 @@ export default function NoteEditor() {
                 </label>
               )}
               <span className="text-[10px] text-[var(--color-text-placeholder)]">
-                默认按设置页的分类规则判定，这里可以逐篇改。
+                默认不参与复习；想复习哪篇就在这里（或笔记列表）打开。
               </span>
             </div>
           </div>

@@ -112,6 +112,10 @@ export const endpoints = {
     const qs = params.toString()
     return `/review/day-summary${qs ? `?${qs}` : ''}`
   },
+  // 今日足迹：统计 + 时间线，纯查库不调模型
+  reviewFootprint: (date?: string) => `/review/footprint${date ? `?date=${date}` : ''}`,
+  // 「今日小结」提示词的用户覆盖（GET 读 / PUT 存 / DELETE 恢复默认）
+  reviewSummaryPrompt: '/review/summary-prompt',
 
   // Note Templates
   noteTemplateList: '/note-template/list',

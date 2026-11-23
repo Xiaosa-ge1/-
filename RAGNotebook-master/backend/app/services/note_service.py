@@ -1516,9 +1516,21 @@ class NoteService:
             from langchain_core.messages import HumanMessage
 
             from app.core.background_init import init_manager
+            from app.services.prompt_override_service import (
+                prompt_override_service,
+                render_prompt_template,
+            )
             from app.utils.prompt_loader import load_prompt
 
-            prompt = load_prompt("daily_summary_prompt").format(
+            # 用户改过就用他的版本，没改回落内置文件（2026-11-23）。
+            # 用 render_prompt_template 而不是 .format：用户提示词里可能有
+            # 大括号举例，format 会 KeyError 把整次生成打挂。
+            template = (
+                await prompt_override_service.get(db, user_id, "daily_summary")
+                or load_prompt("daily_summary_prompt")
+            )
+            prompt = render_prompt_template(
+                template,
                 day=day.isoformat(),
                 notes="\n".join(note_lines) or "（今天没有新笔记）",
                 fragments="\n".join(fragment_lines) or "（今天没有碎片）",

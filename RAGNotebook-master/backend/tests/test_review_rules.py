@@ -1,7 +1,9 @@
-"""按分类/标签/关键词的「复习默认规则」（2026-11-07 新增）。
+"""复习开关的判定逻辑（2026-11-22 复习策略改造后重写）。
 
-规则只决定新建笔记的开关，已有笔记走显式补齐；这里锁的是判定本身，
-因为「学习/技术默认加入」一旦漏判，用户会以为功能没做。
+新口径：**默认全不复习**，复习由用户逐篇开关；规则页只留每篇题数。
+`should_review_by_default` 仍在 —— 它决定新建笔记的初始开关，
+内置默认为空表 = 全 False；老用户留过非空配置的仍按配置判定，
+所以判定函数本身的三层命中逻辑还要锁住。
 """
 import pytest
 from pydantic import ValidationError
@@ -12,45 +14,45 @@ from app.services.review_service import DEFAULT_REVIEW_SETTINGS, should_review_b
 S = DEFAULT_REVIEW_SETTINGS
 
 
-def test_study_and_technical_categories_default_on():
-    """学习类、技术类默认加入 —— 界面上「技术」对应的值是 project"""
-    assert should_review_by_default("study", [], "读书笔记", S) is True
-    assert should_review_by_default("project", [], "索引失效排查", S) is True
+def test_builtin_defaults_are_all_off():
+    """🔴 2026-11-22 改定：内置默认全不复习，不能偷偷加回分类/关键词"""
+    assert S["enabled_categories"] == []
+    assert S["enabled_tags"] == []
+    assert S["enabled_keywords"] == []
+    assert S["default_question_count"] == 3
 
 
-def test_work_life_other_default_off():
-    """非学习非技术类不加入：骑行记录、周记、会议流水不该被做成题目"""
-    for cat in ("work", "life", "other", None, ""):
-        assert should_review_by_default(cat, [], "周末100骑行记录", S) is False
+def test_everything_defaults_off_with_builtin_settings():
+    """内置默认下，任何分类/标签/标题都不默认进复习"""
+    for cat in ("study", "project", "work", "life", "other", None, ""):
+        assert should_review_by_default(cat, [], "RAG 索引失效排查", S) is False
+
+
+def test_category_hit_still_works_with_custom_settings():
+    """老用户留过配置的，判定逻辑不能被改坏：分类命中 → 开"""
+    settings = {**S, "enabled_categories": ["study"]}
+    assert should_review_by_default("study", [], "读书笔记", settings) is True
+    assert should_review_by_default("work", [], "读书笔记", settings) is False
 
 
 def test_tag_hit_is_case_insensitive():
-    settings = {**S, "enabled_categories": [], "enabled_keywords": [], "enabled_tags": ["要背"]}
+    settings = {**S, "enabled_tags": ["要背"]}
     assert should_review_by_default("life", ["要背"], "随便", settings) is True
     assert should_review_by_default("life", ["要背的"], "随便", settings) is False
 
 
-def test_keyword_matches_title_when_category_is_work():
-    """库里 project 只有 1 篇，技术内容大多落在 work —— 没有关键词兜底会全漏"""
-    assert should_review_by_default("work", [], "RAG 检索的召回率", S) is True
-    assert should_review_by_default("work", [], "周末骑行装备清单", S) is False
-
-
-def test_keyword_matches_tag_with_suffix():
-    """标签常写成「RAG 检索」这种带修饰的，不能用相等比较"""
-    assert should_review_by_default("life", ["RAG 检索笔记"], "随手记", S) is True
+def test_keyword_matches_title_and_tag_with_suffix():
+    """关键词对标题+标签做包含匹配：标签常写成「RAG 检索」这种带修饰的"""
+    settings = {**S, "enabled_keywords": ["RAG"]}
+    assert should_review_by_default("work", [], "RAG 检索的召回率", settings) is True
+    assert should_review_by_default("work", [], "周末骑行装备清单", settings) is False
+    assert should_review_by_default("life", ["RAG 检索笔记"], "随手记", settings) is True
 
 
 def test_no_rule_configured_means_off():
-    """用户把所有规则清空 = 全不加入，不能回退到内置默认"""
+    """用户把所有规则清空 = 全不加入"""
     empty = {"enabled_categories": [], "enabled_tags": [], "enabled_keywords": []}
     assert should_review_by_default("study", ["RAG"], "RAG 架构", empty) is False
-
-
-def test_builtin_defaults_are_sane():
-    assert {"study", "project"} <= set(S["enabled_categories"])
-    assert S["default_question_count"] == 3
-    assert len(S["enabled_keywords"]) > 0
 
 
 def test_question_count_is_bounded():

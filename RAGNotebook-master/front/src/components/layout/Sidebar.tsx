@@ -70,7 +70,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     ? location.pathname.split('/')[2]
     : undefined
 
-  // 侧栏是全局常驻的，会话列表在这里加载一次；会话页自己也会拉，两边共用同一个 store
+  // 侧栏是全局常驻的，会话列表在这里加载；会话页自己也会拉，两边共用同一个 store。
+  // 🔴 `currentSessionId` 也要进依赖（2026-11-22）：新会话是在第一轮回答结束时
+  // 才由后端建出来的，此前只依赖 userId 的话，新建的对话永远不出现在列表里，
+  // 要刷新页面才看得到。URL 切到 /chat/:id 时重拉一次，新建/语音采纳的会话都能立刻进列表。
   useEffect(() => {
     if (!userId) return
     let alive = true
@@ -80,7 +83,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
       setSessions(list as ChatSession[])
     }).catch(() => { /* 侧栏加载失败不打扰用户 */ })
     return () => { alive = false }
-  }, [userId, setSessions])
+  }, [userId, currentSessionId, setSessions])
 
   const openSession = (id: string) => {
     sessionStorage.removeItem('lastSessionId')

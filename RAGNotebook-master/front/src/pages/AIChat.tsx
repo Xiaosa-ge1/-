@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked, Paperclip, FilePlus2, Library, ListTodo, GraduationCap } from 'lucide-react'
+import { toast } from 'sonner'
+import { Send, Sparkles, Bot, User, ChevronDown, ChevronRight, Check, Loader2, FileText, BookOpen, Mic, Square, X, Plus, BookMarked, Paperclip, FilePlus2, ListTodo, Footprints, PenLine } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -10,6 +11,8 @@ import rehypeSanitize from 'rehype-sanitize'
 import { useSSE } from '../hooks/useSSE'
 import { sessionsApi } from '../api/sessions'
 import { notesApi, transcribeAudio } from '../api/notes'
+import { fragmentApi } from '../api/fragments'
+import Footprint from '../components/review/Footprint'
 import { startRecording, type Recording } from '../utils/audio'
 import { useThemeStore } from '../stores/useThemeStore'
 import { useSessionStore } from '../stores/useSessionStore'
@@ -266,17 +269,22 @@ function SourceCard({ group }: { group: SourceGroup }) {
 }
 
 /**
- * 空态的四个圆形入口。
+ * 空态的四个圆形入口（2026-11-23 改定）。
  *
  * 参考图里是「录音纪要 / 文档解读」这类能力入口 —— 本项目没有对应能力，
- * 不摆假按钮。这里改成已有页面的真实跳转，视觉借它的圆形排布。
+ * 不摆假按钮。这里改成真实动作 / 真实页面：
+ * - 速记：就地弹输入框，写的是**碎片**，不是新建笔记
+ *   （原来的「新建笔记」入口会造一堆无标题笔记，这正是要修的问题）；
+ * - 知识库入口撤掉：侧栏本来就有一级「知识库」，重复；
+ * - 今日足迹：弹右抽屉，不再跳复习页 —— 想快速回看「今天干了什么」时
+ *   不该被整个复习流程拦住。
  */
 const emptyEntries = [
-  { icon: FilePlus2, labelKey: 'nav.notes', to: '/notes/new' },
-  { icon: Library, labelKey: 'nav.knowledge', to: '/knowledge' },
-  { icon: ListTodo, labelKey: 'nav.plan', to: '/plan' },
-  { icon: GraduationCap, labelKey: 'nav.review', to: '/review' },
-]
+  { key: 'quick', icon: PenLine, label: '速记' },
+  { key: 'new-note', icon: FilePlus2, labelKey: 'nav.notes', to: '/notes/new' },
+  { key: 'plan', icon: ListTodo, labelKey: 'nav.plan', to: '/plan' },
+  { key: 'footprint', icon: Footprints, label: '今日足迹' },
+] as const
 
 export default function AIChat() {
   const { sessionId } = useParams()
@@ -514,6 +522,39 @@ export default function AIChat() {
     inputTipTimer.current = window.setTimeout(() => setInputTip(''), 4000)
   }, [])
 
+  // ── 空态两个动作入口（2026-11-23）──
+  // 速记：就地写碎片，不建笔记；今日足迹：右抽屉。
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [quickText, setQuickText] = useState('')
+  const [quickSaving, setQuickSaving] = useState(false)
+  const [footprintOpen, setFootprintOpen] = useState(false)
+
+  const saveQuick = useCallback(async () => {
+    const text = quickText.trim()
+    if (!text || quickSaving) return
+    setQuickSaving(true)
+    try {
+      await fragmentApi.create(text)
+      // 面板不关：连着记两三条是常态（想法总是连着来的）
+      setQuickText('')
+      toast.success('已记下')
+    } catch {
+      toast.error('没记上，再试一次')
+    } finally {
+      setQuickSaving(false)
+    }
+  }, [quickText, quickSaving])
+
+  // 足迹抽屉：Esc 关闭（和速记面板的键盘习惯保持一致）
+  useEffect(() => {
+    if (!footprintOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFootprintOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [footprintOpen])
+
   const startRec = useCallback(async () => {
     if (recording || asrBusy) return
     try {
@@ -620,6 +661,9 @@ export default function AIChat() {
     setToolTrace([])
     setTraceDone(false)
     setShowThinking(true)
+    // 速记面板只属于空态：一开口它就被消息区盖住，状态留着会在
+    // 下次「新对话」时莫名弹开
+    setQuickOpen(false)
 
     contentRef.current = ''
     const steps: string[] = []
@@ -644,11 +688,8 @@ export default function AIChat() {
         onResponse: (content, sessionId) => {
           if (!hasResponseStarted) {
             hasResponseStarted = true
-            // 🔴 **不要在这里自动折叠**（2026-10-21 改）：
-            // 此前正文一开始输出就把思考区收起 ⇒ 回答生成完后，
-            // 「Agent 自己检索了几次、翻了几次全文」这些**最有辨识度的部分
-            // 全部消失**，用户最终只看到一个搜索框 ⇒ **看不出这是 Agent**。
-            // 现在默认保持展开（用户可自己点收起）。
+            // 流式期间保持展开（2026-11-22 改定）：让用户看见 Agent 在干什么；
+            // done 之后自动收成收缩栏（见 onDone），点开仍能看到全过程。
           }
           if (sessionId) {
             sessionStorage.setItem('lastSessionId', sessionId)
@@ -691,6 +732,11 @@ export default function AIChat() {
           // 收尾：清掉开场占位文案，轨迹卡改显「已完成」
           setCurrentThinking('')
           setTraceDone(true)
+          // 🔴 输出完成后把思考过程折成收缩栏（2026-11-22 用户改定）：
+          // 此前 2026-10-21 为了「让用户看见 Agent 干了什么」特意不折叠，
+          // 现在折中有度 —— 流式期间保持展开，done 后收成一行，
+          // 标题上仍留「已完成 · N 步」和动作序列摘要，点开还能看全过程。
+          setShowThinking(false)
           if (rafRef.current !== null) {
             cancelAnimationFrame(rafRef.current)
             rafRef.current = null
@@ -715,6 +761,7 @@ export default function AIChat() {
     // 这里统一收尾，避免「正在理解你的问题…」永久挂住。
     setCurrentThinking('')
     setTraceDone(true)
+    setShowThinking(false)
   }, [loading, sessionId, start, navigate, flushContent, activeSkill, refs])
 
   // 把某条助手回答沉淀成笔记；失败静默，不能因为存不了就打断对话
@@ -819,24 +866,91 @@ export default function AIChat() {
               <h2 className="mt-4 text-[16px] font-medium text-[var(--color-text)]">
                 {t('chat.welcome')}
               </h2>
-              {/* 圆形入口是已有页面的跳转，不摆没有能力支撑的假按钮 */}
+              {/* 四个圆：两个真跳转（新建笔记/计划），两个就地动作（速记/足迹）。
+                  知识库不在这里 —— 侧栏已经有一级入口，重复。 */}
               <div className="mt-8 flex justify-center gap-[30px]">
-                {emptyEntries.map(({ icon: Icon, labelKey, to }) => (
-                  <button
-                    key={to}
-                    onClick={() => navigate(to)}
-                    className="flex flex-col items-center gap-2 group"
-                    title={t(labelKey)}
-                  >
-                    <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] group-hover:bg-[var(--color-accent-bg)] group-hover:text-[var(--color-accent)] transition-colors">
-                      <Icon size={20} strokeWidth={1.5} />
-                    </span>
-                    <span className="text-[12px] text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-secondary)] transition-colors">
-                      {t(labelKey)}
-                    </span>
-                  </button>
-                ))}
+                {emptyEntries.map((entry) => {
+                  const Icon = entry.icon
+                  const label = 'labelKey' in entry ? t(entry.labelKey) : entry.label
+                  const on = entry.key === 'quick' ? quickOpen : entry.key === 'footprint' ? footprintOpen : false
+                  return (
+                    <button
+                      key={entry.key}
+                      onClick={() => {
+                        if (entry.key === 'quick') {
+                          setQuickOpen((v) => !v)
+                          setFootprintOpen(false)
+                        } else if (entry.key === 'footprint') {
+                          setFootprintOpen(true)
+                          setQuickOpen(false)
+                        } else if ('to' in entry) {
+                          navigate(entry.to)
+                        }
+                      }}
+                      className="flex flex-col items-center gap-2 group"
+                      title={label}
+                    >
+                      <span
+                        className={`flex h-[50px] w-[50px] items-center justify-center rounded-full transition-colors ${
+                          on
+                            ? 'bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                            : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] group-hover:bg-[var(--color-accent-bg)] group-hover:text-[var(--color-accent)]'
+                        }`}
+                      >
+                        <Icon size={20} strokeWidth={1.5} />
+                      </span>
+                      <span className="text-[12px] text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-secondary)] transition-colors">
+                        {label}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
+
+              {/* 速记面板：就地写碎片，Enter 记下、Shift+Enter 换行。
+                  存的是碎片（note_type=fragment），不建笔记、不进检索、不进复习。 */}
+              {quickOpen && (
+                <div className="mt-6 w-full max-w-[460px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 text-left shadow-sm">
+                  <textarea
+                    autoFocus
+                    value={quickText}
+                    onChange={(event) => setQuickText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        event.preventDefault()
+                        void saveQuick()
+                      }
+                      if (event.key === 'Escape') setQuickOpen(false)
+                    }}
+                    rows={3}
+                    placeholder="记一句。Enter 记下，Shift + Enter 换行"
+                    className="w-full resize-none bg-transparent px-1 py-1 text-[13px] leading-6 text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:outline-none"
+                  />
+                  <div className="mt-1 flex items-center justify-between">
+                    <span className="text-[10px] text-[var(--color-text-placeholder)]">
+                      存为碎片，不建笔记
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setQuickOpen(false)}
+                        className="rounded px-2 py-1 text-[11px] text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-secondary)]"
+                      >
+                        收起
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void saveQuick()}
+                        disabled={!quickText.trim() || quickSaving}
+                        className="flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] text-[var(--color-accent)] hover:bg-[var(--color-accent-bg)] disabled:opacity-40"
+                      >
+                        {quickSaving ? <Loader2 size={11} className="animate-spin" /> : <PenLine size={11} />}
+                        记下
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1160,6 +1274,23 @@ export default function AIChat() {
           </div>
         </div>
       </div>
+
+      {/* 今日足迹抽屉：右侧滑出，不打断当前对话 */}
+      {footprintOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/30"
+          onClick={() => setFootprintOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="h-full w-full max-w-[440px] border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Footprint variant="panel" onClose={() => setFootprintOpen(false)} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

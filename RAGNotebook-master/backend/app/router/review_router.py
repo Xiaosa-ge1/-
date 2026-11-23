@@ -9,11 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.success_response import success_response
 from app.db.db_config import get_db
-from app.schemas.models import DayNoteUpdate, ReviewSettingsUpdate
+from app.schemas.models import DayNoteUpdate, DaySummaryPromptUpdate, ReviewSettingsUpdate
 from app.services.day_service import day_service
+from app.services.prompt_override_service import prompt_override_service
 from app.services.review_service import review_service
 from app.services.stats_service import stats_service
 from app.utils.auth_utils import get_current_user_id
+from app.utils.prompt_loader import load_prompt
 
 review_router = APIRouter(prefix="/review", tags=["review"])
 
@@ -192,4 +194,66 @@ async def get_day_summary(
     """取 AI 写的「今日小结」；有缓存不计费，`refresh=true` 才重新生成。"""
     return success_response(
         data=await day_service.get_summary(db, user_id, day or date.today(), refresh=refresh)
+    )
+
+
+@review_router.get("/footprint")
+async def get_day_footprint(
+    day: date | None = Query(None, alias="date", description="哪一天，默认今天"),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """今日足迹：统计 + 时间线。纯查库，不调模型。
+
+    与 `/day-summary` 分开：足迹不能因为模型超时而整页空白，
+    AI 小结由前端单独拉、单独失败。
+    """
+    return success_response(
+        data=await day_service.get_footprint(db, user_id, day or date.today())
+    )
+
+
+@review_router.get("/summary-prompt")
+async def get_summary_prompt(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """取「今日小结」的提示词：用户改过就是他的版本，否则内置默认。"""
+    default = load_prompt("daily_summary_prompt")
+    custom = await prompt_override_service.get(db, user_id, "daily_summary")
+    return success_response(data={
+        "content": custom or default,
+        "default": default,
+        "is_custom": custom is not None,
+    })
+
+
+@review_router.put("/summary-prompt")
+async def save_summary_prompt(
+    payload: DaySummaryPromptUpdate,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """保存用户自定义的「今日小结」提示词。占位符不强制校验。
+
+    🔴 不自动重生成当天小结：改完提示词就调一次模型等于白烧钱，
+    用户想立刻看到效果，去足迹里点「重新生成」。
+    """
+    result = await prompt_override_service.save(db, user_id, "daily_summary", payload.content)
+    return success_response(
+        message="已保存" if result.get("saved") else result.get("message", "保存失败"),
+        data=result,
+    )
+
+
+@review_router.delete("/summary-prompt")
+async def reset_summary_prompt(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """恢复内置提示词：删掉覆盖行，下一次生成自动回落文件。"""
+    await prompt_override_service.reset(db, user_id, "daily_summary")
+    return success_response(
+        message="已恢复默认",
+        data={"is_custom": False, "content": load_prompt("daily_summary_prompt")},
     )

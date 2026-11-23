@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { FilePlus, Loader2, PenLine } from 'lucide-react'
+import { ChevronDown, ChevronRight, FilePlus, Loader2, PenLine } from 'lucide-react'
 import { fragmentApi } from '../../api/fragments'
 import type { Note } from '../../types/api'
 
@@ -31,6 +31,13 @@ function dayLabel(key: string): string {
   return target.getFullYear() === today.getFullYear() ? md : `${target.getFullYear()} 年 ${md}`
 }
 
+/** 本地时区的今天，YYYY-MM-DD。与 dayKey 同一格式才能对上分组键 */
+function localTodayKey(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 /**
  * 碎片：每天冒出来的念头，还不是笔记。
  *
@@ -41,14 +48,32 @@ function dayLabel(key: string): string {
  *    用户的原话是「希望每天的碎片都被记录下来」。
  * 3. **不做「存成一篇笔记」的批量导出**。那会让同一批文字同时存在于碎片和笔记里，
  *    转正后还进向量库，之后搜到的都是重复内容。要留就一条条点「转为笔记」。
+ *
+ * 4.（2026-11-22）**按天折叠**：原来三十天的碎片全平铺，页面拉到看不见底。
+ *    现在默认只展开今天，往前的一天都是收缩栏（显示条数，点开再看）。
  */
-export default function FragmentPanel() {
+export default function FragmentPanel({ onChanged }: { onChanged?: () => void } = {}) {
   const [items, setItems] = useState<Note[]>([])
   const [days, setDays] = useState(30)
   const [loading, setLoading] = useState(true)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [promotingId, setPromotingId] = useState<string | null>(null)
+  /**
+   * 展开的日期集合。null = 还没动过，用默认口径（只展开今天）——
+   * 不能在数据回来前就初始化，否则今天没碎片时默认集合是空集，
+   * 「点开某天」的切换逻辑会分不清「没动过」和「全收起了」。
+   */
+  const [openDays, setOpenDays] = useState<Set<string> | null>(null)
+
+  const toggleDay = (key: string) => {
+    setOpenDays((prev) => {
+      const next = new Set(prev ?? [localTodayKey()])
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   useEffect(() => {
     let alive = true
@@ -83,6 +108,8 @@ export default function FragmentPanel() {
       // 直接插到最前面：这就是「记下了」的反馈，不再弹 toast 打断
       if (created) setItems((prev) => [created, ...prev])
       setText('')
+      // 通知外层（今日足迹的统计要 +1，不然同一页两处数字对不上）
+      onChanged?.()
     } catch {
       toast.error('没记上，再试一次')
     } finally {
@@ -98,6 +125,7 @@ export default function FragmentPanel() {
         // 转正后它就不再是碎片了，从这一区移走；笔记列表里会出现
         setItems((prev) => prev.filter((item) => item.id !== fragment.id))
         toast.success('已存为笔记，去笔记列表可以继续补内容')
+        onChanged?.()
       })
       .catch(() => toast.error('转为笔记失败，请重试'))
       .finally(() => setPromotingId(null))
@@ -148,41 +176,51 @@ export default function FragmentPanel() {
       ) : groups.length === 0 ? (
         <p className="mt-4 text-xs text-[var(--color-text-tertiary)]">近 {days} 天没有碎片。</p>
       ) : (
-        <div className="mt-4 space-y-5">
-          {groups.map(([key, list]) => (
-            <div key={key || 'unknown'}>
-              <p className="mb-2 text-[11px] font-medium text-[var(--color-text-tertiary)]">
-                {dayLabel(key)}
-                <span className="ml-1.5 font-normal text-[var(--color-text-placeholder)]">{list.length} 条</span>
-              </p>
-              <ul className="space-y-2">
-                {list.map((fragment) => (
-                  <li
-                    key={fragment.id}
-                    className="flex items-start gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-text)]">
-                        {fragment.content}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[var(--color-text-placeholder)]">
-                        {(fragment.created_at || '').slice(11, 16)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handlePromote(fragment)}
-                      disabled={promotingId === fragment.id}
-                      className="flex shrink-0 items-center gap-1 rounded border border-[var(--color-border)] px-2 py-1 text-[11px] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] disabled:opacity-50"
-                    >
-                      <FilePlus size={11} />
-                      {promotingId === fragment.id ? '转换中…' : '转为笔记'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="mt-4 space-y-2">
+          {groups.map(([key, list]) => {
+            const open = (openDays ?? new Set([localTodayKey()])).has(key)
+            return (
+              <div key={key || 'unknown'}>
+                <button
+                  type="button"
+                  onClick={() => toggleDay(key)}
+                  className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[11px] font-medium text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-bg-secondary)]"
+                >
+                  {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  {dayLabel(key)}
+                  <span className="font-normal text-[var(--color-text-placeholder)]">{list.length} 条</span>
+                </button>
+                {open && (
+                  <ul className="mt-1 space-y-2">
+                    {list.map((fragment) => (
+                      <li
+                        key={fragment.id}
+                        className="flex items-start gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-text)]">
+                            {fragment.content}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[var(--color-text-placeholder)]">
+                            {(fragment.created_at || '').slice(11, 16)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePromote(fragment)}
+                          disabled={promotingId === fragment.id}
+                          className="flex shrink-0 items-center gap-1 rounded border border-[var(--color-border)] px-2 py-1 text-[11px] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] disabled:opacity-50"
+                        >
+                          <FilePlus size={11} />
+                          {promotingId === fragment.id ? '转换中…' : '转为笔记'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
 

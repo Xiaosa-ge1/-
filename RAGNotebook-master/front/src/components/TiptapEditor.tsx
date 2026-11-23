@@ -14,6 +14,7 @@ import Underline from '@tiptap/extension-underline'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
 import rehypeHighlight from 'rehype-highlight'
+import rehypeRaw from 'rehype-raw'
 import { marked } from 'marked'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
@@ -71,6 +72,48 @@ turndown.addRule('taskListItem', {
     const checked = li.getAttribute('data-checked') === 'true'
     const text = content.replace(/<[^>]*>/g, '').trim()
     return `- [${checked ? 'x' : ' '}] ${text}\n`
+  },
+})
+
+/**
+ * 调过宽的图片存成原生 HTML（2026-11-22）。
+ *
+ * 标准图片语法 `![alt](src)` 装不下宽度。调过宽（有 width 属性）的 img
+ * 输出成 `<img src alt width>`，marked 解析时会原样交给 Tiptap 的 parseHTML，
+ * 宽度就跟着正文走；没调过的仍走默认规则输出 `![alt](src)`，正文不添乱。
+ * ⚠️ 后加的规则优先级更高（见上面 tableCell 的先例），能盖住默认 image 规则。
+ */
+turndown.addRule('resizableImage', {
+  filter: (node) => node.nodeName === 'IMG' && !!node.getAttribute('width'),
+  replacement: (_content, node) => {
+    const el = node as HTMLImageElement
+    const src = el.getAttribute('src') || ''
+    const alt = (el.getAttribute('alt') || '').replace(/"/g, '&quot;')
+    return `<img src="${src}" alt="${alt}" width="${el.getAttribute('width')}">`
+  },
+})
+
+/**
+ * 支持宽度的图片扩展（2026-11-22）。
+ *
+ * @tiptap/extension-image 不带 width 属性，拖拽缩放没有落点。
+ * 这里补一个 width attribute：renderHTML 同时输出 `width` 和内联 style，
+ * 内联 style 保证 Tiptap 编辑态立刻生效；width 属性保证 turndown 规则
+ * 能把它转回 markdown 持久化。
+ */
+const ResizableImage = ImageExtension.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null as string | null,
+        parseHTML: (el) => el.getAttribute('width') || el.style.width || null,
+        renderHTML: (attrs) => {
+          const width = attrs.width as string | null
+          return width ? { width, style: `width: ${width}` } : {}
+        },
+      },
+    }
   },
 })
 
@@ -567,7 +610,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       Placeholder.configure({ placeholder }),
       // allowBase64=false：base64 图片会让正文体积失控（TEXT 列 64KB），
       // 所有图片都必须先经过 /note/upload/image 落盘，拿 URL 再插
-      ImageExtension.configure({
+      ResizableImage.configure({
         inline: false,
         allowBase64: false,
         HTMLAttributes: { class: 'note-image' },
@@ -792,6 +835,99 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     return () => dom.removeEventListener('copy', onCopy)
   }, [editor])
 
+  // ── 图片拖拽缩放（2026-11-22）────────────────────────────────
+  // 点击图片（NodeSelection）→ 图片右下角出现拖拽手柄 → 拖动改宽。
+  // 拖拽期间直接改 DOM 的 style（不进 ProseMirror，不触发保存），
+  // 松手才一次性写回节点属性，走 onUpdate → turndown → onChange 正常落库。
+  const [selectedImage, setSelectedImage] = useState<number | null>(null)
+  const selectedElRef = useRef<HTMLImageElement | null>(null)
+  const dragRef = useRef<{ pos: number } | null>(null)
+  const [handlePos, setHandlePos] = useState<{ left: number; top: number } | null>(null)
+
+  useEffect(() => {
+    if (!editor) return
+    const sync = () => {
+      const sel = editor.view.state.selection as unknown as {
+        node?: { type?: { name?: string } }
+      }
+      if (sel.node?.type?.name === 'image') {
+        const pos = editor.view.state.selection.from
+        const el = (editor.view.nodeDOM(pos) as HTMLImageElement) || null
+        selectedElRef.current = el
+        setSelectedImage(pos)
+        if (el) {
+          const r = el.getBoundingClientRect()
+          setHandlePos({ left: r.right - 8, top: r.bottom - 8 })
+        }
+      } else if (!dragRef.current) {
+        // 拖拽进行中不清空：松手前光标事件可能把 selection 挪走
+        selectedElRef.current = null
+        setSelectedImage(null)
+        setHandlePos(null)
+      }
+    }
+    editor.on('selectionUpdate', sync)
+    editor.on('transaction', sync)
+
+    // 手柄用 fixed 定位贴在图片右下角；滚动 / 缩放窗口都要跟着走。
+    // setState 放在事件回调里（不是 effect 体内同步调用），不触发级联渲染告警。
+    const syncPos = () => {
+      const el = selectedElRef.current
+      if (!el || !el.isConnected) return
+      const r = el.getBoundingClientRect()
+      setHandlePos({ left: r.right - 8, top: r.bottom - 8 })
+    }
+    window.addEventListener('scroll', syncPos, true)
+    window.addEventListener('resize', syncPos)
+
+    return () => {
+      editor.off('selectionUpdate', sync)
+      editor.off('transaction', sync)
+      window.removeEventListener('scroll', syncPos, true)
+      window.removeEventListener('resize', syncPos)
+    }
+  }, [editor])
+
+  const startResize = (e: React.MouseEvent) => {
+    const el = selectedElRef.current
+    if (!el || !editor || selectedImage === null) return
+    e.preventDefault()
+    e.stopPropagation()
+
+    const pos = selectedImage
+    const startX = e.clientX
+    const startW = el.getBoundingClientRect().width
+    // 不许拖出所在容器（正文栏宽）；也不许小于 80px，不然缩没了
+    const maxWidth = el.parentElement?.getBoundingClientRect().width || 1000
+    let lastW = startW
+
+    const onMove = (ev: MouseEvent) => {
+      lastW = Math.min(maxWidth, Math.max(80, startW + (ev.clientX - startX)))
+      el.style.width = `${lastW}px`
+      const r = el.getBoundingClientRect()
+      setHandlePos({ left: r.right - 8, top: r.bottom - 8 })
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      dragRef.current = null
+      // 🔴 不要在这里把 el.style.width 清空：万一本轮宽度四舍五入后与原值相同，
+      // ProseMirror 会认为节点属性没变而跳过重绘，清掉就会缩回原宽，
+      // 但 markdown 里存的又是新宽度 —— 看到的和存下的对不上。
+      try {
+        const node = editor.view.state.doc.nodeAt(pos)
+        if (!node) return
+        const attrs = { ...node.attrs, width: `${Math.round(lastW)}px` }
+        editor.view.dispatch(editor.view.state.tr.setNodeMarkup(pos, undefined, attrs))
+      } catch {
+        /* 节点已不在文档里（拖拽期间正文被清空），放弃这次调整 */
+      }
+    }
+    dragRef.current = { pos }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
   // ── 写作助手状态 ──
   // ⚠️ 必须放在 `if (!editor) return null` **之前**：放在提前 return 之后，
   //    react-hooks/rules-of-hooks 会判为「条件调用」（Hook 数量会随分支变化）。
@@ -870,7 +1006,11 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       <div className="tiptap-wrapper h-full overflow-auto">
         <div className="max-w-3xl mx-auto px-10 py-10 prose prose-sm dark:prose-invert">
           {/* remarkGfm：编辑器里能插表格，预览必须能解析 GFM 表格语法，否则退化成纯文本 */}
-          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+          {/* rehypeRaw：调过宽的图片以原生 <img width> 存在正文里，预览也要渲染出来 */}
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeRaw, rehypeHighlight]}
+          >
             {normalizeNoteMarkdown(value)}
           </ReactMarkdown>
         </div>
@@ -954,6 +1094,16 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
           <EditorContent editor={editor} />
         </div>
       </div>
+
+      {/* 选中图片后的拖拽缩放手柄：fixed 定位贴在图片右下角 */}
+      {selectedImage !== null && handlePos && (
+        <div
+          onMouseDown={startResize}
+          className="fixed z-50 h-3 w-3 cursor-ew-resize rounded-sm border-2 border-[var(--color-accent)] bg-white"
+          style={{ left: handlePos.left, top: handlePos.top }}
+          title="拖动调整图片宽度"
+        />
+      )}
 
       {/* 流式进行中：选区已被清空，BubbleMenu 会跟着消失，所以单独给一个常驻小条 */}
       {/* 图片右键菜单：浏览器默认菜单里没有「复制图片」这一项，

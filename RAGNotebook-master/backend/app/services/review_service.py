@@ -18,17 +18,16 @@ from app.schemas.models import ReviewSettingsUpdate
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
 
-#: 没配置过时使用的内置规则。学习 + 技术默认进复习，其余不进。
-#: 🔴 关键词兜底不是锦上添花：库里 `project` 只有 1 篇，大量技术内容被
-#: 自动打标签打成 work/study，只认分类的话「技术类默认加入」等于没做。
+#: 没配置过时使用的内置规则。🔴 2026-11-22 改定：**默认全不复习**。
+#: 此前的「学习/技术 + 关键词兜底」是 AI 替用户做决定 —— 标签打得准不准
+#: 用户根本不知道，队列里混进一堆不需要背的东西。现在复习完全由用户
+#: 逐篇开关（笔记列表 / 编辑器都有入口），规则页只留「每篇出几道题」。
+#: `should_review_by_default` 保留：它决定**新建笔记**的初始开关，
+#: 内置默认为空 = 全 False；老用户如果留过非空配置，仍按他的配置来。
 DEFAULT_REVIEW_SETTINGS = {
-    "enabled_categories": ["study", "project"],
+    "enabled_categories": [],
     "enabled_tags": [],
-    "enabled_keywords": [
-        "RAG", "ASR", "Agent", "大模型", "技术方案", "架构", "算法",
-        "索引", "缓存", "Redis", "MySQL", "Python", "向量检索",
-        "embedding", "prompt", "分布式", "数据库",
-    ],
+    "enabled_keywords": [],
     "default_question_count": 3,
 }
 
@@ -318,6 +317,9 @@ class ReviewService:
         - 若该日期已经过去，则把逾期笔记**按序号分散到未来 7 天**，
           每天最多约 `ceil(缺失数 / 7)` 篇，让队列一周内消化完；
         - `review_count` 一律置 0 —— 用户确实没复习过，不假装已经复习了几轮。
+        - 🔴 2026-11-22 起**只补开关打开的笔记**：复习改由用户逐篇决定，
+          补建逻辑再给全量笔记建记录，等于把「默认全不复习」架空 ——
+          记录建了一堆，全靠队列查询里的开关条件兜底，脏数据越攒越多。
 
         :return: {"created": n, "skipped": m}  —— 补建数 / 已有记录跳过数
         """
@@ -336,6 +338,8 @@ class ReviewService:
                 is_note_row(),
                 # 回收站里的笔记不补建记录：恢复时会重新跑补建
                 not_deleted(),
+                # 🔴 只给开关打开的笔记补建（2026-11-22 复习改逐篇决定）
+                Note.review_enabled.is_(True),
             )
             .order_by(Note.created_at.asc())
         )).all()

@@ -269,6 +269,55 @@ async def _migrate_review_default_off(conn):
     await conn.run_sync(_check)
 
 
+async def _migrate_review_wipe_20261122(conn):
+    """清空历史复习数据（2026-11-22 复习策略改造，一次性）。
+
+    用户拍板：复习默认全不复习、逐篇开关，历史规则自动打开的一律作废。
+    三个动作：
+    1. `review_records` 全清 —— 排程记录连同复习进度一起作废；
+    2. 所有笔记的 `review_enabled` 置 0 —— 否则编辑器里开关还显示「参与复习」，
+       与「默认全不复习」的新口径自相矛盾；
+    3. `review_settings` 里的三条规则清空 —— 🔴 **漏了这条等于没改**：
+       `get_settings` 在有行时返回用户的旧配置，而内置默认只在没行时生效。
+       不清掉的话，此后新建的学习/技术笔记仍会被旧规则自动打开复习。
+       `default_question_count` 保留，那是用户自己设的题数，与新策略无关。
+    `review_logs` 流水**保留**：日历热力图、连续天数是用户真实的复习历史，
+    不是这套策略的产物，清了等于抹掉用户的记录。
+
+    🔴 **只跑一次**，靠 `app_migrations` 记名。否则每次启动都会把用户
+    后来逐篇打开的开关再清一遍。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notes" not in inspector.get_table_names():
+            return
+        if "review_records" not in inspector.get_table_names():
+            return
+
+        _ensure_migrations_table(sync_conn)
+        name = "review_wipe_20261122"
+        if _already_applied(sync_conn, name):
+            return
+
+        deleted = sync_conn.execute(text("DELETE FROM review_records"))
+        disabled = sync_conn.execute(
+            text("UPDATE notes SET review_enabled = 0 WHERE review_enabled = 1")
+        )
+        rules = 0
+        if "review_settings" in inspector.get_table_names():
+            rules = sync_conn.execute(text(
+                "UPDATE review_settings SET enabled_categories = '[]', "
+                "enabled_tags = '[]', enabled_keywords = '[]'"
+            )).rowcount
+        sync_conn.execute(text("INSERT INTO app_migrations (name) VALUES (:n)"), {"n": name})
+        logger.info(
+            f"[migrate] 复习数据已清空（一次性）：删除 {deleted.rowcount} 条排程记录，"
+            f"关闭 {disabled.rowcount} 篇笔记的复习开关，清空 {rules} 份默认规则"
+        )
+
+    await conn.run_sync(_check)
+
+
 async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
     from app.models import (  # noqa: F401
@@ -284,6 +333,7 @@ async def init_db():
         user_memory,
         user_model,
         user_model_config,
+        user_prompt_override,
         user_skill,
     )
 
@@ -297,6 +347,7 @@ async def init_db():
         await _migrate_plan_defaults(conn)
         await _migrate_plan_duration(conn)
         await _migrate_review_default_off(conn)
+        await _migrate_review_wipe_20261122(conn)
 
 # 依赖项
 async def get_db():

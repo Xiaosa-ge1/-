@@ -6,7 +6,7 @@ import { reviewApi } from '../api/review'
 import type { ReviewItem, ReviewMarkResult, ReviewQuestionSet } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
 import ReviewCalendar from '../components/review/ReviewCalendar'
-import DayJournal from '../components/review/DayJournal'
+import Footprint from '../components/review/Footprint'
 import FragmentPanel from '../components/review/FragmentPanel'
 
 /** 一篇笔记的本轮成果。按用户要求只在本次会话里累计，不落库、刷新即丢。 */
@@ -36,9 +36,9 @@ export default function DailyReview() {
   const [results, setResults] = useState<NoteResult[]>([])
   const [currentStats, setCurrentStats] = useState({ correct: 0, wrong: 0 })
 
-  // ── 今日小结 / 我的想法 ──
-  // 两块文本由 <DayJournal /> 自己管：小结走缓存（当天第一次才调模型），
-  // 想法是用户手写、失焦自动保存。这里只留一个刷新计数给日历用。
+  // ── 今日足迹 ──
+  // 足迹、AI 一句话、「写想法」都由 <Footprint /> 自己管（2026-11-23 替换 DayJournal）。
+  // 这里只留一个刷新计数给月历用：标记完复习要让热力图重拉。
   const [calendarKey, setCalendarKey] = useState(0)
 
   useEffect(() => {
@@ -405,12 +405,13 @@ export default function DailyReview() {
         {/* ── 碎片 ──
             与上方「今日复习」并列但独立：复习是「到期该巩固的知识」，
             碎片是「今天冒出来的念头」。写入、按天分组、往前翻都在组件里。 */}
-        <FragmentPanel />
+        <FragmentPanel onChanged={() => setCalendarKey((key) => key + 1)} />
 
-        {/* ── 今日小结 / 我的想法 ──
-            两块并列，刻意分开：左边是 AI 从今天的记录里读出来的事实，
-            右边是只有你能写的判断。合成一个框会同时毁掉两边。 */}
-        <DayJournal />
+        {/* ── 今日足迹（2026-11-23 替换原来的「今日小结 + 我的想法」）──
+            足迹是事实流水：写了哪篇、记了哪句、完成了哪条、复习了哪篇。
+            AI 一句话和「写想法」都收在组件里 —— 想法改成按钮，不再常驻大框。
+            refreshKey 跟月历共用：标记完复习，足迹里的「复习」也要立刻 +1。 */}
+        <Footprint variant="inline" refreshKey={calendarKey} />
       </div>
     </div>
   )

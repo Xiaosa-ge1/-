@@ -2,11 +2,10 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin, Trash2, SlidersHorizontal, X } from 'lucide-react'
+import { Plus, Search, FileText, Tag, CheckSquare, Square, Settings2, Pin, Trash2, SlidersHorizontal, X, BookOpen } from 'lucide-react'
 import { notesApi } from '../api/notes'
 import type { Note, NoteListResponse } from '../types/api'
 import EmptyState from '../components/common/EmptyState'
-import TagBadge from '../components/common/TagBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import BatchActionBar from '../components/note/BatchActionBar'
 import CategoryManageDialog from '../components/note/CategoryManageDialog'
@@ -303,6 +302,23 @@ export default function NoteList() {
       })
     } catch {
       // ignore
+    }
+  }
+
+  /**
+   * 复习开关（2026-11-22）：复习改由用户逐篇决定，列表里就有入口，
+   * 不用点进编辑器。走 `update_note`，后端关掉时会连带删掉回顾记录、
+   * 打开时会补建 —— 与编辑器里那个开关是同一条链路。
+   */
+  const handleReviewToggle = async (e: React.MouseEvent, note: Note) => {
+    e.stopPropagation()
+    const next = !note.review_enabled
+    try {
+      await notesApi.update(note.id, { review_enabled: next })
+      setNotes((prev) => prev.map((n) => (n.id === note.id ? { ...n, review_enabled: next } : n)))
+      toast.success(next ? '已加入每日复习' : '已移出每日复习')
+    } catch {
+      toast.error('没改成功，再试一次')
     }
   }
 
@@ -652,6 +668,18 @@ export default function NoteList() {
                       <h3 className="text-sm font-medium text-[var(--color-text)] truncate">{note.title || '无标题'}</h3>
                       <div className="flex items-center gap-1 shrink-0 ml-3">
                         <button
+                          onClick={(e) => handleReviewToggle(e, note)}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onPointerUp={(e) => e.stopPropagation()}
+                          className="p-0.5 rounded hover:bg-[var(--color-bg-secondary)] transition-colors"
+                          title={note.review_enabled ? '移出每日复习' : '加入每日复习'}
+                        >
+                          <BookOpen
+                            size={14}
+                            className={note.review_enabled ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-tertiary)]'}
+                          />
+                        </button>
+                        <button
                           onClick={(e) => handlePin(e, note.id)}
                           onPointerDown={(e) => e.stopPropagation()}
                           onPointerUp={(e) => e.stopPropagation()}
@@ -671,9 +699,11 @@ export default function NoteList() {
                       <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 mb-2">{plainExcerpt(note.content || '', 200)}</p>
                     )}
                     <div className="flex items-center gap-2 flex-wrap">
-                      {note.tags?.map((tag: string) => (
-                        <TagBadge key={tag} tag={tag} />
-                      ))}
+                      {/*
+                        tags 不再展示（2026-11-22 用户拍板「保留不显示」）：
+                        AI 自动打的标签太乱，展示出来是噪音。数据保留，
+                        标签筛选和后端接口都不动。
+                      */}
                       {note.category && (
                         <span className="flex items-center gap-1 text-xs text-[var(--color-text-tertiary)]">
                           <Tag size={10} />

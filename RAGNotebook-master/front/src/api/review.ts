@@ -4,12 +4,14 @@ import type {
   ApiResponse,
   DayNotePayload,
   DailySummary,
+  FootprintData,
   ReviewListData,
   ReviewMarkResult,
   ReviewOverview,
   ReviewQuestionSet,
   ReviewRecomputeResult,
   ReviewSettings,
+  SummaryPrompt,
 } from '../types/api'
 
 export const reviewApi = {
@@ -84,6 +86,32 @@ export const reviewApi = {
   getDaySummary: async (date?: string, refresh = false) => {
     const res = await client.get<ApiResponse<DailySummary>>(
       endpoints.reviewDaySummary(date, refresh),
+    )
+    return res.data.data
+  },
+
+  /** 今日足迹：统计 + 时间线。纯查库，不会因为模型慢而卡住 */
+  getFootprint: async (date?: string) => {
+    const res = await client.get<ApiResponse<FootprintData>>(endpoints.reviewFootprint(date))
+    return res.data.data
+  },
+
+  getSummaryPrompt: async () => {
+    const res = await client.get<ApiResponse<SummaryPrompt>>(endpoints.reviewSummaryPrompt)
+    return res.data.data
+  },
+
+  saveSummaryPrompt: async (content: string) => {
+    const res = await client.put<ApiResponse<{ saved: boolean; content?: string; message?: string }>>(
+      endpoints.reviewSummaryPrompt,
+      { content },
+    )
+    return res.data
+  },
+
+  resetSummaryPrompt: async () => {
+    const res = await client.delete<ApiResponse<{ content: string; is_custom: boolean }>>(
+      endpoints.reviewSummaryPrompt,
     )
     return res.data.data
   },

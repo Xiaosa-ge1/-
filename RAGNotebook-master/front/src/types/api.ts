@@ -333,6 +333,38 @@ export interface ReviewSettings {
   is_custom: boolean
 }
 
+/** 今日足迹的一条流水 */
+export interface FootprintItem {
+  kind: 'note' | 'fragment' | 'plan' | 'review'
+  /** HH:MM；计划没填时段时是空串，排最后 */
+  at: string
+  title?: string
+  text?: string
+  note_id?: string
+  question_count?: number
+}
+
+export interface FootprintData {
+  date: string
+  counts: {
+    notes: number
+    /** 今天改过、但不是今天新建的笔记数（只计数，不进时间线） */
+    notes_edited: number
+    fragments: number
+    plans: number
+    plans_done: number
+    reviews: number
+  }
+  timeline: FootprintItem[]
+}
+
+/** 「今日小结」提示词：content 为用户版本（没有则默认），default 永远内置版 */
+export interface SummaryPrompt {
+  content: string
+  default: string
+  is_custom: boolean
+}
+
 /** 按当前规则补齐已有笔记的预览/执行结果 */
 export interface ReviewRecomputeResult {
   dry_run: boolean

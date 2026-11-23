@@ -51,6 +51,11 @@ class DayNoteUpdate(BaseModel):
     content: str = Field(default="", description="用户手写的想法，超长会被截到 2000 字")
 
 
+class DaySummaryPromptUpdate(BaseModel):
+    """「今日小结」提示词的用户覆盖。超长会被截到 4000 字。"""
+    content: str = Field(description="用户改写的提示词；保留 {notes}/{fragments}/{plans}/{day} 才拿得到数据")
+
+
 class SessionResponse(BaseModel):
     """会话响应模型"""
     session_id: str
