@@ -14,6 +14,7 @@ from app.models.review_log import ReviewLog
 from app.models.review_record import ReviewRecord
 from app.models.review_settings import ReviewSettings
 from app.schemas.models import ReviewSettingsUpdate
+from app.utils.input_sanitizer import strip_highlight_tags
 
 # 艾宾浩斯间隔重复数组（天）
 INTERVALS = [1, 2, 4, 7, 15, 30]
@@ -506,7 +507,8 @@ class ReviewService:
             return {"questions": [], "requested": 0, "generated": 0, "error": "这篇笔记没有正文，无法出题"}
 
         count = await self.effective_question_count(db, user_id, note.review_question_count)
-        questions = await self.generate_review_questions(note.content or "", count)
+        # 高亮标签不进题目 prompt：模型会把它当成正文的一部分去"考"
+        questions = await self.generate_review_questions(strip_highlight_tags(note.content or ""), count)
         return {
             "questions": questions,
             "requested": count,

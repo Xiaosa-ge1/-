@@ -406,12 +406,14 @@ async def _get_note_content(note_id: str, user_id: str) -> str | None:
     """取笔记全文（从 MySQL 直取整篇，不走向量切片）"""
     from app.core.background_init import init_manager
     from app.db.db_config import AsyncSessionLocal
+    from app.utils.input_sanitizer import strip_highlight_tags
 
     async with AsyncSessionLocal() as db:
         note = await init_manager.note_service.get_note(db, note_id, user_id)
     if not note:
         return None
-    return f"笔记《{note.title}》\n\n{note.content}"
+    # 高亮在库里是 <mark>，给模型看时把标签剥掉，只留文字
+    return f"笔记《{note.title}》\n\n{strip_highlight_tags(note.content)}"
 
 
 async def _get_chunk_content(chunk_id: str) -> str | None:

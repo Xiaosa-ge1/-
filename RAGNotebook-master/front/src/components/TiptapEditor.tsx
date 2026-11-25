@@ -11,6 +11,7 @@ import TableHeader from '@tiptap/extension-table-header'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Underline from '@tiptap/extension-underline'
+import HighlightExtension from '@tiptap/extension-highlight'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
 import rehypeHighlight from 'rehype-highlight'
@@ -113,6 +114,33 @@ const ResizableImage = ImageExtension.extend({
           return width ? { width, style: `width: ${width}` } : {}
         },
       },
+    }
+  },
+})
+
+/**
+ * 高亮存成原生 HTML `<mark>`（2026-11-25）。
+ *
+ * 没有标准 Markdown 语法能表达高亮：`==text==` 要额外的 remark 插件，
+ * 而且会误伤正文里的比较式（`a == b == c`）。`<mark>` 这条路三边都现成：
+ * marked 原样透传、Tiptap 的 Highlight 默认就解析 mark、预览侧已有 rehype-raw。
+ * 副作用：正文进向量库前必须把标签剥掉，否则污染嵌入（见 input_sanitizer）。
+ */
+turndown.addRule('highlightMark', {
+  filter: ['mark'],
+  replacement: (content) => `<mark>${content}</mark>`,
+})
+
+/**
+ * 高亮扩展 + 快捷键（Mod-Shift-H）。
+ *
+ * 只做单色：多色高亮会让「高亮」退化成一堆颜色，用户记不住哪个颜色代表什么，
+ * 最后每个颜色都在用、每个都没意义。
+ */
+const HighlightMark = HighlightExtension.extend({
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-h': () => this.editor.commands.toggleHighlight(),
     }
   },
 })
@@ -238,6 +266,12 @@ function EditorToolbar({ editor, onPickImage, onPickFile, busy }: {
           active={editor.isActive('code')}
           label="<>"
           title="行内代码"
+        />
+        <ToolbarBtn
+          onClick={() => editor.chain().focus().toggleHighlight().run()}
+          active={editor.isActive('highlight')}
+          label="HL"
+          title="高亮（Ctrl/⌘+Shift+H）"
         />
         <span className="toolbar-divider" />
 
@@ -628,6 +662,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       TaskList,
       TaskItem.configure({ nested: true }),
       Underline,
+      HighlightMark.configure({ HTMLAttributes: { class: 'note-mark' } }),
     ],
     content: marked.parse(normalizeNoteMarkdown(value || '')),
     // 粘贴/拖入图片：ProseMirror 默认只认文本与 HTML，剪贴板里的图片文件会被直接丢弃，

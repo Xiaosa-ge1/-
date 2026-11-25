@@ -28,6 +28,9 @@
   --color-danger-bg: #FDEBEC;
   --color-warning: #956400;
   --color-warning-bg: #FBF3DB;
+  /* 笔记高亮底色（2026-11-25）。单独一个变量，浅/暗两套，别复用 warning-bg：
+     warning 是提示语义，高亮是内容标记，两者以后要分头调 */
+  --color-mark-bg: #FCEFA8;
   --color-shadow: rgba(0, 0, 0, 0.04);
   /* 代码块与语法高亮（2026-11-15）：以前写死深色，浅色主题里像一块黑板。
      现在是同一套变量，编辑器与对话共用，只在这里分主题给值。 */
@@ -77,6 +80,7 @@
      看上去就是一段普通文字，起不到提醒作用 */
   --color-warning: #D9A94A;
   --color-warning-bg: #33301C;
+  --color-mark-bg: #4A3F14;
   --color-shadow: rgba(0, 0, 0, 0.2);
   /* 代码块回到深色，但两边统一成一个底，不再有 #0d1117 / #2d2d3a 两种黑 */
   --code-bg: #24242C;
@@ -319,6 +323,15 @@ body {
   color: var(--color-accent);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* Highlight（2026-11-25）：编辑器与只读预览共用一套底色 */
+.tiptap-wrapper .ProseMirror mark,
+.prose mark {
+  background: var(--color-mark-bg);
+  color: inherit;
+  padding: 0 0.08em;
+  border-radius: 2px;
 }
 
 /* Horizontal rule */

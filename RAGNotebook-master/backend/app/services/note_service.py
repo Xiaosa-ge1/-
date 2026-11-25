@@ -36,7 +36,7 @@ from app.schemas.models import (
 )
 from app.services import tag_service
 from app.utils.config import chroma_config
-from app.utils.input_sanitizer import sanitize_content
+from app.utils.input_sanitizer import sanitize_content, strip_highlight_tags
 from app.utils.path_tool import get_abstract_path
 from app.utils.prompt_loader import load_prompt
 
@@ -240,7 +240,10 @@ def _summary_excerpt(text: str, limit: int = _SUMMARY_EXCERPT_CHARS) -> str:
     只剥标记、不做摘要：这里不该调第二次模型（一次总结已经够慢），
     截断交给 `limit`，语义浓缩交给真正写总结的那一步。
     """
-    cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text or "")   # 图片整段丢掉
+    # 高亮标签必须先剥：下面的字符类只删 `<>`，会把 mark / class="note-mark"
+    # 这些词当正文留下来（"mark class=note-mark 重点 /mark"）
+    cleaned = strip_highlight_tags(text or "")
+    cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", cleaned)   # 图片整段丢掉
     cleaned = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cleaned)   # 链接只留文字
     cleaned = re.sub(r"[`*_>#|~-]+", " ", cleaned)               # markdown 标记
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -1925,7 +1928,7 @@ class NoteService:
             prompt = (
                 prompt_template
                 .replace("{known_tags}", "、".join(known) if known else "（暂无）")
-                .replace("{content}", content)
+                .replace("{content}", strip_highlight_tags(content))
             )
 
             # 惰性导入避免模块级循环依赖

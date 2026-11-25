@@ -167,7 +167,8 @@ export function plainExcerpt(markdown: string, max = 200): string {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
     // 粘贴带进来的 HTML 标签（只认常见行内/块级标签，避免误伤「a < b」）
-    .replace(/<\/?(br|p|div|span|strong|em|b|i|u|s|code|pre|hr|blockquote)\b[^>]*>/gi, ' ')
+    // `mark` 是笔记高亮（存成 <mark>），摘要里只要文字
+    .replace(/<\/?(br|p|div|span|strong|em|b|i|u|s|code|pre|hr|blockquote|mark)\b[^>]*>/gi, ' ')
 
   const lines = text.split('\n')
     // 表格分隔行（|---|---|）和水平线（--- / *** / ___）都不是内容
