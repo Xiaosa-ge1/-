@@ -324,6 +324,7 @@ async def init_db():
         chat_history,
         day_note,
         day_summary,
+        kb_folder,
         note,
         note_template,
         plan_rule,

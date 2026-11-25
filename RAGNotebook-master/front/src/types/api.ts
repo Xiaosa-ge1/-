@@ -230,14 +230,32 @@ export interface ChatMessage {
 
 export interface KnowledgeDocument {
   id: string
-  user_id: string
-  md5: string
+  user_id?: string | null
   filename: string
-  file_size: number
-  file_type: string
-  status: string
+  original_filename?: string | null
   chunk_count: number
-  created_at: string
+  preview?: string
+  created_at: string | null
+  /** null / 不传 = 未分类 */
+  folder_id?: string | null
+}
+
+/** 知识库文件夹。parent_id 为空表示在根下 */
+export interface KnowledgeFolder {
+  id: string
+  name: string
+  parent_id: string | null
+  sort_order: number
+  /** 递归统计：含子文件夹里的文档 */
+  document_count: number
+  created_at?: string | null
+}
+
+/** 左栏一次取全：文件夹树 + 文档（带归属）+ 未分类数 */
+export interface KnowledgeTreeData {
+  folders: KnowledgeFolder[]
+  documents: KnowledgeDocument[]
+  unfiled_count: number
 }
 
 export interface KnowledgeChunk {

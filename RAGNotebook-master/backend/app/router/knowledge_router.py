@@ -3,16 +3,23 @@ import os
 from fastapi import Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.routing import APIRouter
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import rate_limit
 from app.core.success_response import success_response
+from app.db.db_config import get_db
 from app.schemas.models import (
     DocumentChunksResponse,
+    KnowledgeDocMove,
     KnowledgeDocumentDetail,
+    KnowledgeFolderCreate,
+    KnowledgeFolderUpdate,
     KnowledgeListResponse,
+    KnowledgeTreeResponse,
     MD5ListResponse,
     MD5Record,
 )
+from app.services.kb_service import kb_service
 from app.services.knowledge_service import KnowledgeService, get_knowledge_service
 from app.utils.auth_utils import get_current_user_id
 
@@ -66,9 +73,15 @@ async def add_vector_multiple_stream(
 
 
 @knowledge_router.delete("/clean")
-async def clean_user_vectors(user_id: str = Depends(get_current_user_id), knowledge_service: KnowledgeService = Depends(get_knowledge_service)):
+async def clean_user_vectors(
+        user_id: str = Depends(get_current_user_id),
+        knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+        db: AsyncSession = Depends(get_db)
+):
     """删除用户上传的所有向量"""
     await knowledge_service.clean_user_upload(user_id)
+    # 文档没了，文件夹归属也得跟着清 —— 否则左栏会出现指向空气的计数
+    await kb_service.prune_orphans(db, user_id)
     return success_response(message="已成功删除用户上传的所有向量")
 
 
@@ -76,13 +89,16 @@ async def clean_user_vectors(user_id: str = Depends(get_current_user_id), knowle
 async def clear_user_md5(
         delete_documents: bool = True,
         user_id: str = Depends(get_current_user_id),
-        knowledge_service: KnowledgeService = Depends(get_knowledge_service)
+        knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+        db: AsyncSession = Depends(get_db)
 ):
     """
     清空用户的MD5记录
     :param delete_documents: 是否同时删除知识库文档（默认True）
     """
     await knowledge_service.handle_clear_user_md5(user_id, delete_documents)
+    # 只清 MD5 记录时文档还在，prune 会把它们保留下来（以向量库为真源）
+    await kb_service.prune_orphans(db, user_id)
     if delete_documents:
         return success_response(message="已成功清空用户的MD5记录和知识库文档")
     else:
@@ -94,7 +110,8 @@ async def delete_single_md5(
         md5_value: str,
         delete_documents: bool = True,
         user_id: str = Depends(get_current_user_id),
-        knowledge_service: KnowledgeService = Depends(get_knowledge_service)
+        knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+        db: AsyncSession = Depends(get_db)
 ):
     """
     删除单个MD5记录及其对应的知识库内容
@@ -103,6 +120,7 @@ async def delete_single_md5(
     """
     success = await knowledge_service.handle_delete_single_md5(user_id, md5_value, delete_documents)
     if success:
+        await kb_service.prune_orphans(db, user_id)
         if delete_documents:
             return success_response(message=f"已成功删除MD5记录 {md5_value} 及其对应的知识库文档")
         else:
@@ -116,7 +134,8 @@ async def delete_by_filename(
         filename: str,
         delete_documents: bool = True,
         user_id: str = Depends(get_current_user_id),
-        knowledge_service: KnowledgeService = Depends(get_knowledge_service)
+        knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+        db: AsyncSession = Depends(get_db)
 ):
     """
     通过文件名删除MD5记录及其对应的知识库文档
@@ -125,6 +144,7 @@ async def delete_by_filename(
     """
     success = await knowledge_service.handle_delete_by_filename(user_id, filename, delete_documents)
     if success:
+        await kb_service.prune_orphans(db, user_id)
         if delete_documents:
             return success_response(message=f"已成功删除文件 {filename} 的MD5记录及其对应的知识库文档")
         else:
@@ -177,6 +197,74 @@ async def get_user_knowledge_list(
         documents=documents,
         total_count=len(documents)
     ))
+
+
+@knowledge_router.get("/tree", response_model=KnowledgeTreeResponse)
+async def get_knowledge_tree(
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db),
+        _: None = Depends(rate_limit(limit=60, window=60))
+):
+    """左栏一次取全：文件夹树 + 文档归属 + 未分类数。
+
+    替代 `/list` 作为新版知识库页的数据源。老接口保留，其它调用方不受影响。
+    """
+    return success_response(data=await kb_service.get_tree(db, user_id))
+
+
+@knowledge_router.post("/folders")
+async def create_knowledge_folder(
+        payload: KnowledgeFolderCreate,
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db)
+):
+    """新建文件夹；`parent_id` 为空时建在根下。"""
+    folder = await kb_service.create_folder(db, user_id, payload.name, payload.parent_id)
+    return success_response(data=folder, message=f"已建文件夹「{folder['name']}」")
+
+
+@knowledge_router.put("/folders/{folder_id}")
+async def update_knowledge_folder(
+        folder_id: str,
+        payload: KnowledgeFolderUpdate,
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db)
+):
+    """改名或换父夹。`parent_id` 显式传 null 表示移到根下。"""
+    folder = await kb_service.update_folder(
+        db,
+        user_id,
+        folder_id,
+        name=payload.name,
+        parent_id=payload.parent_id,
+        move_parent="parent_id" in payload.model_fields_set,
+    )
+    return success_response(data=folder)
+
+
+@knowledge_router.delete("/folders/{folder_id}")
+async def delete_knowledge_folder(
+        folder_id: str,
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db)
+):
+    """删文件夹（含子夹）。**文档不会删**，一律退回未分类。"""
+    result = await kb_service.delete_folder(db, user_id, folder_id)
+    return success_response(
+        data=result,
+        message=f"已删除 {result['deleted_folders']} 个文件夹，{result['moved_documents']} 篇文档退回未分类"
+    )
+
+
+@knowledge_router.post("/document/folder")
+async def move_knowledge_document(
+        payload: KnowledgeDocMove,
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db)
+):
+    """把文档移进文件夹；`folder_id` 为空表示退回未分类。"""
+    result = await kb_service.move_document(db, user_id, payload.filename, payload.folder_id)
+    return success_response(data=result)
 
 
 @knowledge_router.get("/detail", response_model=KnowledgeDocumentDetail)

@@ -1,0 +1,181 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Loader2, AlertCircle, FileText, ArrowLeft, Trash2 } from 'lucide-react'
+import { knowledgeApi } from '../../api/knowledge'
+import type { KnowledgeDocumentDetail } from '../../types/api'
+import AuthImage from '../common/AuthImage'
+
+interface DocumentViewerProps {
+  /**
+   * 要看的文档。
+   * 🔴 父组件必须传 `key={filename}`：切文档靠重挂载重置状态，
+   *    这样 effect 里不需要同步 setState（会触发级联渲染）。
+   */
+  filename: string
+  /**
+   * 要定位的片段（2026-10-21）。
+   *
+   * 从 AI 回答的来源卡片跳过来时携带 —— 目的是定位到**被引用的那一段**，
+   * 而不是只跳到文章开头让用户自己找。
+   * 片段在 chunk 里是原文的连续子串，所以直接文本定位即可（无需后端返回位置）。
+   */
+  highlight?: string | null
+  /** 从会话跳过来时的回程票；点它回那场对话 */
+  onBack?: () => void
+  onDelete?: () => void
+}
+
+/** 取片段的前若干字符做定位键 —— 后端片段可能被截断，尾部不一定与原文一致 */
+function locateKey(snippet: string | null | undefined): string {
+  if (!snippet) return ''
+  const cleaned = snippet.replace(/\.{3}$/, '').trim()
+  return cleaned.slice(0, 60)
+}
+
+/**
+ * 文档正文阅读器（右侧栏）。
+ *
+ * 2026-11-23 从 `DocumentDetailDrawer` 抽出来改成内嵌：知识库改成两列后，
+ * 正文是右栏常驻内容，不再是盖在列表上的抽屉。抽屉那套「打开/关闭 + 遮罩」
+ * 与两列布局互相打架（遮罩会吞掉左栏点击）。
+ */
+export default function DocumentViewer({
+  filename,
+  highlight,
+  onBack,
+  onDelete,
+}: DocumentViewerProps) {
+  const { t } = useTranslation()
+  const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    // ⚠️ 初始态（loading=true / detail=null）靠**父组件传 key** 重置。
+    // 不在这里同步 setState：effect 里同步改状态会触发级联渲染（eslint 已拦）。
+    knowledgeApi.detail(filename)
+      .then((res) => { if (alive) setDetail(res.data) })
+      .catch(() => { if (alive) setError(true) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [filename])
+
+  // 🔴 片段定位：内容渲染完成后，滚动到该片段并高亮
+  useEffect(() => {
+    if (!detail?.content) return
+    const key = locateKey(highlight)
+    if (!key) return
+    const el = contentRef.current
+    if (!el) return
+
+    // 全文可能很长，DOM 里标不出来 ⇒ 退而求其次：按比例估算滚动位置
+    const idx = detail.content.indexOf(key)
+    if (idx < 0) return
+    const ratio = idx / Math.max(1, detail.content.length)
+    const ratioSpan = key.length / Math.max(1, detail.content.length)
+    const target = el.scrollHeight * ratio - el.clientHeight * ratioSpan
+    el.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
+  }, [detail, highlight])
+
+  // 高亮片段（内容不长时直接包 <mark>，长了就只滚动不渲染标记）
+  const renderContent = () => {
+    const text = detail?.content || ''
+    const key = locateKey(highlight)
+    if (!key) {
+      return <pre className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">{text}</pre>
+    }
+    const idx = text.indexOf(key)
+    if (idx < 0) {
+      return <pre className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">{text}</pre>
+    }
+    return (
+      <pre className="text-sm text-[var(--color-text)] whitespace-pre-wrap font-sans leading-relaxed">
+        {text.slice(0, idx)}
+        <mark className="bg-[var(--color-accent)]/15 text-[var(--color-text)] rounded-sm px-0.5">{key}</mark>
+        {text.slice(idx + key.length)}
+      </pre>
+    )
+  }
+
+  /**
+   * 页数只用来告诉用户「这篇有多长」。
+   *
+   * 🔴 切片（chunk）不再给用户看（2026-11-25）：切分点是检索算法定的，
+   * 用户既不能操作，也会困惑「这段为什么被切成两半」。
+   * 片段信息保留在 `chunk_count` / 页码里，接口和评测照旧用 `chunks`。
+   */
+  const pageCount = (detail?.chunks ?? []).reduce(
+    (max, chunk) => Math.max(max, chunk.page || 0),
+    0,
+  )
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-6 py-4">
+        <div className="flex min-w-0 items-center gap-2">
+          {onBack && (
+            <button
+              onClick={onBack}
+              title="返回会话"
+              className="mr-1 flex shrink-0 items-center gap-1 rounded-md border border-[var(--color-border)] px-2 py-1 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-accent)]"
+            >
+              <ArrowLeft size={13} />
+              返回会话
+            </button>
+          )}
+          <FileText size={16} className="shrink-0 text-[var(--color-text-tertiary)]" />
+          <p className="truncate text-base font-medium text-[var(--color-text)]" title={detail?.filename || filename}>
+            {detail?.filename || filename}
+          </p>
+          {detail && (
+            <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">
+              {detail.chunk_count} 段{pageCount > 0 ? ` · ${pageCount} 页` : ''}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              title="删除文档"
+              className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-danger-bg)] hover:text-[var(--color-danger)]"
+            >
+              <Trash2 size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div ref={contentRef} className="flex-1 overflow-y-auto p-6">
+        {loading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 size={24} className="animate-spin text-[var(--color-text-tertiary)]" />
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-20 text-[var(--color-text-tertiary)]">
+            <AlertCircle size={20} />
+            <span className="text-sm">{t('common.error')}</span>
+          </div>
+        ) : !detail ? null : (
+          <div className="mx-auto max-w-3xl space-y-6">
+            {detail.content && renderContent()}
+            {detail.images.length > 0 && (
+              <div className="space-y-4">
+                {detail.images.map((img, i) => (
+                  <AuthImage
+                    key={i}
+                    src={img}
+                    alt={`Document image ${i + 1}`}
+                    className="w-full rounded-lg border border-[var(--color-border)]"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

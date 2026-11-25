@@ -89,6 +89,46 @@ class KnowledgeDocument(BaseModel):
     chunk_count: int
     preview: str
     created_at: str | None = None
+    # None = 未分类。老接口（/knowledge/list）不填这个字段，值恒为 None
+    folder_id: str | None = None
+
+
+class KnowledgeFolder(BaseModel):
+    """知识库文件夹。`parent_id` 为空表示在根下"""
+    id: str
+    name: str
+    parent_id: str | None = None
+    sort_order: int = 0
+    # 递归统计：含子文件夹里的文档
+    document_count: int = 0
+    created_at: str | None = None
+
+
+class KnowledgeFolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    parent_id: str | None = Field(default=None, description="父文件夹，空=建在根下")
+
+
+class KnowledgeFolderUpdate(BaseModel):
+    """改名 / 换父夹。
+
+    `parent_id` 需要区分「没传」和「显式设为 None（移到根）」，
+    所以用 `model_fields_set` 判断，而不是给默认值。
+    """
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    parent_id: str | None = None
+
+
+class KnowledgeDocMove(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    folder_id: str | None = Field(default=None, description="目标文件夹，空=未分类")
+
+
+class KnowledgeTreeResponse(BaseModel):
+    """左栏一次取全：文件夹树 + 文档（带归属）+ 未分类数"""
+    folders: list[KnowledgeFolder]
+    documents: list[KnowledgeDocument]
+    unfiled_count: int
 
 
 class KnowledgeListResponse(BaseModel):
