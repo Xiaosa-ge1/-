@@ -51,6 +51,10 @@ class WakeListener:
         self._on_wake = on_wake
         self._on_utterance = on_utterance
         self._on_retry: Callable[[], None] | None = None
+        # 用户开口那一刻（VAD 静音→人声）的回调，与「一段说完」区分开
+        self._on_speech_start: Callable[[], None] | None = None
+        # 状态变化回推（idle/listening/thinking/error），页面浮层用
+        self._on_state: Callable[[str], None] | None = None
 
         self._segments: queue.Queue[bytes] = queue.Queue(maxsize=2)
         self._stop = threading.Event()
@@ -84,6 +88,12 @@ class WakeListener:
             self._state = state
         if self.tray:
             self.tray.set_state("thinking" if state == THINKING else state, tip)
+        # 页面浮层靠这条推送做到「状态一变立刻到」，不再 1.5 秒轮询一次
+        if self._on_state is not None:
+            try:
+                self._on_state(state)
+            except Exception:  # noqa: BLE001 —— 推送失败不能影响语音
+                logger.debug("状态回推失败", exc_info=True)
 
     def set_callbacks(self, on_wake: WakeCallback | None, on_utterance: UtteranceCallback | None) -> None:
         """会话层需要在 listener 之后构造（循环依赖），所以回调后挂。"""
@@ -93,6 +103,29 @@ class WakeListener:
     def set_retry_hook(self, hook: Callable[[], None] | None) -> None:
         """断网音频补传：由 worker 线程每 retry_interval 秒触发一次。"""
         self._on_retry = hook
+
+    def set_speech_start_hook(self, hook: Callable[[], None] | None) -> None:
+        """用户开口那一刻的回调（VAD 从静音转人声，还没断句）。
+
+        空闲计时必须靠它取消：等到 `on_utterance`（一段说完）才取消，
+        沉默 29 秒后开口的人会在说到第 2 秒时被计时器切断。
+        """
+        self._on_speech_start = hook
+
+    def set_state_hook(self, hook: Callable[[str], None] | None) -> None:
+        """状态变化回推（idle / listening / thinking / error）。"""
+        self._on_state = hook
+
+    def take_pending_segment(self) -> bytes | None:
+        """取一段待处理的音频（没有就返回 None）。
+
+        思考阶段 `_ask` 占着 worker，没人消费 `_segments`；由它自己来取，
+        只判打断词。正常聆听时这个队列仍然归 worker。
+        """
+        try:
+            return self._segments.get_nowait()
+        except queue.Empty:
+            return None
 
     @property
     def is_capture_paused(self) -> bool:
@@ -199,8 +232,16 @@ class WakeListener:
                 self.config.silence_ms_listening if self.state == LISTENING else self.config.silence_ms
             )
             pcm = np.frombuffer(indata, dtype="<i2").copy()
+            was_active = vad.is_active
             for segment in vad.push(pcm):
                 self._enqueue(segment)
+            # 开口那一刻：断句要等到静音 1 秒后，这里不能等 ——
+            # 空闲计时必须在用户张嘴时就取消，否则会从句子中间把人切断。
+            if not was_active and vad.is_active and self._on_speech_start is not None:
+                try:
+                    self._on_speech_start()
+                except Exception:  # noqa: BLE001 —— 回调出错不能影响采集
+                    logger.debug("开口回调异常", exc_info=True)
 
         try:
             with sd.RawInputStream(

@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import threading
@@ -21,6 +22,7 @@ from voice.audio import VADSegmenter  # noqa: E402
 from voice.backend_client import AuthError, BackendClient, NetworkError  # noqa: E402
 from voice.config import VoiceConfig  # noqa: E402
 from voice.offline import PendingAudio  # noqa: E402
+from voice.recorder import VoiceRecorder  # noqa: E402
 from voice.session import VoiceSession  # noqa: E402
 from voice.tts import SentenceBuffer, clean_for_speech, split_sentences  # noqa: E402
 from voice.wake_listener import IDLE, LISTENING, THINKING, WakeListener  # noqa: E402
@@ -137,40 +139,45 @@ class CollectAnswerTests(unittest.TestCase):
         self.assertEqual(client.collect_answer("在吗", "s1", stop=stop), "第一段")
 
 
-class CueTests(unittest.TestCase):
-    def test_prepare_cue_caches_audio_and_play_is_async(self):
+class AckPhraseTests(unittest.TestCase):
+    def test_phrases_are_cached_to_disk_and_reused_offline(self):
+        """第二次启动直接读缓存，不再调 TTS —— 断网也能播。"""
         from voice.tts import TTSSpeaker
+
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
 
         client = MagicMock()
         client.synthesize.return_value = b"fake-mp3"
-        speaker = TTSSpeaker(client)
-        speaker.prepare_cue("我在查")
-        self.assertTrue(speaker._cue_ready.is_set())
-        self.assertEqual(speaker._cue, b"fake-mp3")
+        speaker = TTSSpeaker(client, work_dir=Path(work))
+        speaker.prepare_phrases({"plan": "好的，我看下计划"})
+        self.assertEqual(client.synthesize.call_count, 1)
+        self.assertTrue(speaker._phrases_ready.is_set())
         with patch.object(speaker, "_play", return_value=True):
-            self.assertTrue(speaker.play_cue_async())  # 不阻塞，立刻返回
+            self.assertTrue(speaker.play_phrase_async("plan"))  # 不阻塞
 
-    def test_cache_not_ready_falls_back_to_system_beep(self):
+        second = MagicMock()
+        speaker2 = TTSSpeaker(second, work_dir=Path(work))
+        speaker2.prepare_phrases({"plan": "好的，我看下计划"})
+        second.synthesize.assert_not_called()
+        self.assertTrue(speaker2._phrases)
+
+    def test_missing_phrase_returns_false(self):
         from voice.tts import TTSSpeaker
 
         speaker = TTSSpeaker(MagicMock())
-        with patch.object(speaker, "_beep", return_value=True) as beep:
-            self.assertTrue(speaker.play_cue_async())
-            beep.assert_called_once()
+        self.assertFalse(speaker.play_phrase_async("plan"))
 
-    def test_prepare_cue_failure_still_marks_ready(self):
+    def test_phrase_failure_does_not_raise(self):
         from voice.tts import TTSSpeaker
 
         client = MagicMock()
         client.synthesize.side_effect = RuntimeError("TTS 挂了")
         speaker = TTSSpeaker(client)
         with patch("voice.tts.logger"):
-            speaker.prepare_cue("我在查")
-        self.assertTrue(speaker._cue_ready.is_set())
-        self.assertIsNone(speaker._cue)
-        with patch.object(speaker, "_beep", return_value=True) as beep:
-            speaker.play_cue_async()
-            beep.assert_called_once()
+            speaker.prepare_phrases({"plan": "好的，我看下计划"})
+        self.assertTrue(speaker._phrases_ready.is_set())
+        self.assertEqual(speaker._phrases, {})
 
 
 class VADResetTests(unittest.TestCase):
@@ -184,6 +191,14 @@ class VADResetTests(unittest.TestCase):
         for _ in range(20):
             self.assertEqual(vad.push(silent), [])
 
+    def test_is_active_flips_on_voice_without_waiting_for_segment_end(self):
+        """开口就能被上层看见 —— 空闲计时要在这一刻取消，不能等断句。"""
+        vad = VADSegmenter(rms_threshold=300, min_voice_ms=150, silence_ms=400)
+        voice = (np.sin(np.arange(480, dtype=np.float64) / 16000 * 2 * np.pi * 220) * 3000).astype(np.int16)
+        self.assertFalse(vad.is_active)
+        vad.push(voice)
+        self.assertTrue(vad.is_active)
+
 
 class RecordingSpeaker:
     """记录「播了什么」和「播的时候麦是不是关的」。"""
@@ -191,11 +206,17 @@ class RecordingSpeaker:
     def __init__(self) -> None:
         self.spoken: list[str] = []
         self.paused: list[bool] = []
-        self.cues = 0
+        # 播过哪些应答短语（按意图 key 记，如 plan / presence）
+        self.phrases: list[str] = []
         self.listener = None
 
-    def play_cue_async(self) -> bool:
-        self.cues += 1
+    def play_phrase_async(self, key: str, on_start=None, on_end=None) -> bool:
+        self.phrases.append(key)
+        if on_start is not None:
+            on_start()
+        # 假实现同步「播完」：思考阶段要立刻把麦开回来，否则听不到打断
+        if on_end is not None:
+            on_end()
         return True
 
     def speak(self, text: str) -> bool:
@@ -205,19 +226,21 @@ class RecordingSpeaker:
         return True
 
     def speak_stream(self, sentences, stop=None, on_first_play=None) -> bool:
-        if self.listener is not None:
-            self.paused.append(self.listener.is_capture_paused)
-        fired = False
+        first = True
         while True:
             item = sentences.get()
             if item is None:
                 return True
             if stop is not None and stop.is_set():
                 return True
+            if first:
+                first = False
+                # 真正要播第一句时记录：这时麦克风必须是关的
+                if self.listener is not None:
+                    self.paused.append(self.listener.is_capture_paused)
+                if on_first_play is not None:
+                    on_first_play()
             self.spoken.append(item)
-            if not fired and on_first_play is not None:
-                fired = True
-                on_first_play()
 
 
 class SessionFlowTests(unittest.TestCase):
@@ -259,7 +282,7 @@ class SessionFlowTests(unittest.TestCase):
         self.assertTrue(self.spoken)
         self.assertEqual(self.listener.state, LISTENING)
 
-        # 显式结束才退出
+        # 显式结束：退出待唤醒，会话关闭（保持原行为）
         self.listener._handle_segment(b"wav-end")
         self.assertEqual(self.listener.state, IDLE)
         self.assertEqual(self.session.session_id, "")
@@ -296,35 +319,56 @@ class SessionFlowTests(unittest.TestCase):
         self.assertFalse(self.listener.is_capture_paused)
         self.assertTrue(any("没答上来" in text for text in self.spoken))
 
-    def test_fast_answer_never_plays_a_cue(self):
-        """Agent 首字在门控时间内到达 → 一声不吭，直接进回答。
-
-        cue 默认已关（用户不要语气词），这里显式打开是为了验证门控逻辑本身还在。
-        """
-        self.listener.config.cue_enabled = True
+    def test_ack_is_played_right_after_the_command(self):
+        """收到指令立刻按意图播一句应答，不等 Agent 首字。"""
         self.listener.feed_text("小薇小薇今天有什么计划")
-        self.assertEqual(self.speaker.cues, 0)
-        self.assertTrue(self.spoken)
+        self.assertEqual(self.speaker.phrases, ["plan"])
 
-    def test_cue_is_off_by_default(self):
-        """用户明确不要「嗯」「好的」这类填充词 ⇒ 默认不播语气词。"""
-        self.assertFalse(VoiceConfig().cue_enabled)
+    def test_ack_matches_the_intent(self):
+        """「帮我找一下昨天的笔记」必须判成找笔记，不能被「昨天」带跑。"""
+        self.listener.feed_text("小薇小薇")
+        self.speaker.phrases.clear()
+        self.client.transcribe = MagicMock(return_value="帮我找一下昨天的笔记")
+        self.listener._handle_segment(b"wav")
+        self.assertEqual(self.speaker.phrases, ["search_note"])
 
-    def test_slow_answer_plays_a_short_ack_after_the_delay(self):
-        """慢回答才补一个极短语气词，且只补一次。"""
+    def test_turn_is_written_to_local_recorder(self):
+        """一轮问答要能落成可复盘的记录：指标有耗时，转写有原文。"""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.session.recorder = VoiceRecorder(root, mode="all")
 
-        def slow(q, s, **kwargs):
-            time.sleep(1.2)
-            on_text = kwargs.get("on_text")
-            if on_text:
-                on_text("今天有两条计划。", "")
-            return "今天有两条计划。"
-
-        self.client.collect_answer = MagicMock(side_effect=slow)
-        self.listener.config.cue_enabled = True
-        self.listener.config.cue_delay_ms = 200
         self.listener.feed_text("小薇小薇今天有什么计划")
-        self.assertEqual(self.speaker.cues, 1)
+
+        day = next(root.iterdir())
+        row = json.loads((day / "metrics.jsonl").read_text(encoding="utf-8").strip())
+        self.assertEqual(row["intent"], "plan")
+        self.assertIsNotNone(row["first_play_ms"])
+        turn = json.loads(next((day / "turns").iterdir()).read_text(encoding="utf-8"))
+        self.assertEqual(turn["query"], "今天有什么计划")
+        self.assertIn("九点写周报", turn["answer"])
+
+    def test_ack_is_on_by_default(self):
+        self.assertTrue(VoiceConfig().ack_enabled)
+
+    def test_ack_can_be_turned_off(self):
+        self.listener.config.ack_enabled = False
+        self.listener.feed_text("小薇小薇今天有什么计划")
+        self.assertEqual(self.speaker.phrases, [])
+
+    def test_presence_is_spoken_on_wake_without_command(self):
+        """只喊唤醒词：要出声应一句「在」，不能只有提示音。"""
+        self.listener.feed_text("小薇小薇")
+        self.assertEqual(self.speaker.phrases, ["presence"])
+
+    def test_presence_is_spoken_when_named_again(self):
+        """会话中再喊一声「小薇」：说「在」，不送 Agent。"""
+        self.listener.feed_text("小薇小薇")
+        self.speaker.phrases.clear()
+        self.client.transcribe = MagicMock(return_value="小薇")
+        self.listener._handle_segment(b"wav")
+        self.assertEqual(self.speaker.phrases, ["presence"])
+        self.client.collect_answer.assert_not_called()
 
     def test_timing_logs_cover_full_chain(self):
         """时间点必须在日志里，才能定位慢在哪一段。
@@ -337,14 +381,148 @@ class SessionFlowTests(unittest.TestCase):
         for marker in ("提问", "首句开播", "Agent 完成", "回答已播报"):
             self.assertIn(marker, joined)
 
-    def test_idle_timeout_is_opt_in_and_returns_to_idle(self):
-        """默认 0 = 关闭（尊重「只有显式结束才退」）；显式打开才会自动收尾。"""
-        self.assertEqual(VoiceConfig().idle_timeout, 0)
+    def test_idle_timeout_defaults_to_30s_and_returns_to_idle(self):
+        """2026-11-25 起默认 30 秒静默退回（推翻「只有显式结束才退」）。"""
+        self.assertEqual(VoiceConfig().idle_timeout, 30)
         self.listener.config.idle_timeout = 0.1
         self.listener.feed_text("小薇小薇")  # 只有唤醒词，进聆听等指令
         self.assertEqual(self.listener.state, LISTENING)
         time.sleep(0.4)
         self.assertEqual(self.listener.state, IDLE)
+
+    def test_idle_end_starts_a_new_conversation_on_next_wake(self):
+        """静默退出会关闭本次会话：下次唤醒必须是新 session_id（保持原行为）。"""
+        self.listener.config.idle_timeout = 0.1
+        self.listener.feed_text("小薇小薇")
+        old_sid = self.session.session_id
+        self.assertTrue(old_sid)
+
+        time.sleep(0.4)
+        self.assertEqual(self.listener.state, IDLE)
+        self.assertEqual(self.session.session_id, "")
+
+        self.listener.feed_text("小薇小薇")
+        self.assertEqual(self.listener.state, LISTENING)
+        self.assertTrue(self.session.session_id)
+        self.assertNotEqual(self.session.session_id, old_sid)
+
+    def test_ignored_segment_still_rearms_idle_timer(self):
+        """一声咳嗽被拦掉之后，空闲计时器必须还在。
+
+        之前 `handle_utterance` 先把计时器取消，遇到噪声/单独喊名字/转写为空
+        就直接 return，计时器再也装不回来 —— 自动结束等于永久失效。
+        """
+        self.listener.config.idle_timeout = 30
+        self.listener.feed_text("小薇小薇")
+        self.session._arm_idle_timer = MagicMock()
+
+        self.client.transcribe = MagicMock(return_value="嗯")
+        self.listener._handle_segment(b"wav")
+
+        self.session._arm_idle_timer.assert_called()
+
+    def test_speech_start_cancels_idle_timer(self):
+        """开口那一刻就要取消空闲计时，否则 30 秒到点会从句子中间切人。"""
+        self.listener.config.idle_timeout = 30
+        self.listener.feed_text("小薇小薇")
+        self.session._cancel_idle_timer()  # 先清掉真实计时器，避免测试结束后才触发
+        self.session._cancel_idle_timer = MagicMock()
+
+        self.listener._on_speech_start()  # 模拟 VAD 静音→人声
+
+        self.session._cancel_idle_timer.assert_called()
+
+    def test_stop_command_during_thinking_cancels_the_turn(self):
+        """思考阶段说「停」：取消请求、回到聆听，但不结束会话。"""
+        started = threading.Event()
+        observed_stop = threading.Event()
+
+        def slow(_q, _s, **kwargs):
+            started.set()
+            stop = kwargs.get("stop")
+            for _ in range(100):
+                if stop is not None and stop.is_set():
+                    observed_stop.set()
+                    return ""
+                time.sleep(0.02)
+            return "太慢了"
+
+        self.client.collect_answer = MagicMock(side_effect=slow)
+        self.client.transcribe = MagicMock(return_value="停")
+        self.listener.config.barge_in = True
+        record_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, record_root, True)
+        self.session.recorder = VoiceRecorder(record_root, mode="metrics")
+
+        runner = threading.Thread(target=self.listener.feed_text, args=("小薇小薇帮我找笔记",))
+        runner.start()
+        self.assertTrue(started.wait(2))
+
+        # 模拟用户在思考时开口：采集线程会把段塞进队列，_ask 自己取
+        self.listener._segments.put_nowait(b"wav-stop")
+        runner.join(4)
+
+        # Agent 线程是独立收尾的（stop 置位后下一帧退出），要给它一点时间
+        self.assertTrue(observed_stop.wait(2))
+        self.assertEqual(self.listener.state, LISTENING)
+        self.assertFalse(self.listener.is_capture_paused)
+        self.assertTrue(self.session.session_id)  # 只是取消这一轮，不是结束会话
+
+        # 记录里必须能看出这一轮是被打断的，否则报告里的「打断」永远是 0
+        row = json.loads(
+            (next(record_root.iterdir()) / "metrics.jsonl").read_text(encoding="utf-8").strip()
+        )
+        self.assertTrue(row["interrupted"])
+        self.assertTrue(row["cancelled"])
+
+    def test_normal_speech_during_thinking_does_not_cancel(self):
+        """思考时说的普通话只丢弃，不能把这一轮掐掉。"""
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow(_q, _s, **kwargs):
+            started.set()
+            release.wait(2)
+            on_text = kwargs.get("on_text")
+            if on_text:
+                on_text("找到三篇笔记。", "")
+            return "找到三篇笔记。"
+
+        self.client.collect_answer = MagicMock(side_effect=slow)
+        self.client.transcribe = MagicMock(return_value="今天天气不错")
+        self.listener.config.barge_in = True
+
+        runner = threading.Thread(target=self.listener.feed_text, args=("小薇小薇帮我找笔记",))
+        runner.start()
+        self.assertTrue(started.wait(2))
+        self.listener._segments.put_nowait(b"wav-chat")
+        time.sleep(0.3)
+
+        release.set()
+        runner.join(4)
+
+        self.assertIn("找到三篇笔记。", self.spoken)
+        self.client.collect_answer.assert_called_once()
+
+    def test_ack_end_does_not_reopen_mic_after_playback_started(self):
+        """应答结束回调和首句开播撞车时，麦克风必须保持关闭（防自我收录）。"""
+        self.listener.set_state(THINKING)
+        self.listener.pause_capture()
+        self.session._playback_started.set()
+
+        self.session._after_ack()
+
+        self.assertTrue(self.listener.is_capture_paused)
+
+    def test_barge_in_is_on_by_default(self):
+        self.assertTrue(VoiceConfig().barge_in)
+
+    def test_session_stays_usable_after_a_turn(self):
+        """一轮结束后还在聆听态，能接着问下一句。"""
+        self.listener.config.barge_in = True
+        self.listener.feed_text("小薇小薇今天有什么计划")
+        self.assertEqual(self.listener.state, LISTENING)
+        self.assertTrue(self.session.session_id)
 
     def test_wake_word_with_trailing_particle_does_not_reach_agent(self):
         """「小薇小薇啊」只进聆听，不能把「啊」当提问送出去。"""

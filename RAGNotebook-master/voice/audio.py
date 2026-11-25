@@ -59,6 +59,15 @@ class VADSegmenter:
             return float(self.rms_threshold)
         return max(self.floor_min, min(self.floor_max, self._noise * self.noise_ratio + 40.0))
 
+    @property
+    def is_active(self) -> bool:
+        """已经检测到人声、正在收音（还没断句）。
+
+        上层用它在「开口那一刻」做动作（取消空闲计时、界面提示「正在接收」），
+        不能等断句才做 —— 那时一句话已经说完了。
+        """
+        return self._active
+
     def push(self, pcm: np.ndarray) -> list[np.ndarray]:
         """喂一帧，返回本帧触发产出的完整段（通常是 0 或 1 段）。"""
         if pcm.size == 0:

@@ -321,8 +321,10 @@ def start_voice(port: int) -> tuple[object | None, object | None, object | None]
     软件、页面被节流，会话都不受影响。任何一层起不来都只降级并记日志。
     """
     try:
+        from voice.ack import ACK_TEXTS  # noqa: PLC0415
         from voice.bridge import VoiceBridge  # noqa: PLC0415
         from voice.config import VoiceConfig  # noqa: PLC0415
+        from voice.recorder import VoiceRecorder  # noqa: PLC0415
         from voice.session import VoiceSession  # noqa: PLC0415
         from voice.tray import TrayIcon  # noqa: PLC0415
         from voice.wake_listener import WakeListener  # noqa: PLC0415
@@ -344,20 +346,25 @@ def start_voice(port: int) -> tuple[object | None, object | None, object | None]
         tray = TrayIcon(on_click=_on_tray_click)
         tray.start()
         listener = WakeListener(f"http://127.0.0.1:{port}", config, tray=tray)
+        # 本地记录（优化阶段）：指标 + 转写 + 提问音频，全在 backend/logs/voice/
+        recorder = VoiceRecorder.from_config(config)
+        if recorder.enabled:
+            # 清理旧日期目录可能要遍历几千个文件，不能挡住启动
+            threading.Thread(target=recorder.prune, name="voice-record-prune", daemon=True).start()
         # 会话层后挂（它需要 listener，listener 又要把两个回调交给它）
-        session = VoiceSession(listener)
+        session = VoiceSession(listener, recorder=recorder)
         session_ref["session"] = session
         listener.set_callbacks(on_wake=session.on_wake, on_utterance=session.handle_utterance)
         # 断网时留下的提问由 worker 线程定期补传
         listener.set_retry_hook(session.retry_pending)
         listener.start()
-        # 后台预生成几个极短语气词（「嗯」「好」）缓存起来：
-        # Agent 首字迟迟不到时才播，不再每逢指令都念「我在查，请稍等」
-        if config.cue_enabled:
+        # 后台预生成应答短句（「好的，正在找笔记」等 9 条）并落盘缓存：
+        # 之后每轮播出零网络、零模型成本。只有第一次启动需要联网合成。
+        if config.ack_enabled:
             threading.Thread(
-                target=session.speaker.prepare_cue,
-                args=(config.cue_texts,),
-                name="voice-cue-prepare",
+                target=session.speaker.prepare_phrases,
+                args=(ACK_TEXTS,),
+                name="voice-ack-prepare",
                 daemon=True,
             ).start()
         logger.info("常驻语音监听已启动（唤醒词「小薇小薇」，会话与播报已接线）")
@@ -392,7 +399,11 @@ def attach_voice_window(voice_layer: tuple[object | None, object | None, object 
         window.evaluate_js(f"window.__ragVoiceEvent && window.__ragVoiceEvent({data})")
 
     session.set_event_sink(sink)
-    logger.info("语音回合已接通页面回推")
+    # 状态变化也走同一条通道：页面浮层从「1.5 秒轮询」改成「一变就到」
+    listener = getattr(bridge, "listener", None)
+    if listener is not None:
+        listener.set_state_hook(session.notify_state)
+    logger.info("语音回合与状态已接通页面回推")
 
 
 def open_window(url: str, prefer_browser: bool, js_api=None, on_window=None) -> str:

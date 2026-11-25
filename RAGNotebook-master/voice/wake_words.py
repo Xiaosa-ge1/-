@@ -135,3 +135,29 @@ def is_end_command(text: str) -> bool:
     if stripped in _SHORT_END:
         return True
     return any(normalized.startswith(word) for word in _LONG_END)
+
+# ---------------------------------------------------------------------------
+# 打断（只在思考阶段用）
+# ---------------------------------------------------------------------------
+# 长指令允许后面带语气；短词必须**整句就是它**，否则「停电了怎么办」会被当成打断。
+_STOP_LONG = (
+    "别说了", "不要说了", "不用说了", "别念了",
+    "先停一下", "暂停一下", "停一下", "停一停",
+)
+_STOP_SHORT = ("停", "停停", "暂停", "安静", "闭嘴", "取消", "等等", "等一下")
+
+
+def is_stop_command(text: str) -> bool:
+    """思考阶段是否要求「别答了」。
+
+    只在 `_ask` 的等待循环里用：这时用户开口不需要排队成新问题，只可能是想中止。
+    判定可以比 `is_end_command` 宽一点，但仍要挡住「停电了怎么办」这类正常提问 ——
+    短词必须整句匹配。
+    """
+    normalized = normalize(text)
+    if not normalized:
+        return False
+    stripped = _PARTICLES.sub("", normalized)
+    if stripped in _STOP_SHORT:
+        return True
+    return any(normalized.startswith(word) for word in _STOP_LONG)

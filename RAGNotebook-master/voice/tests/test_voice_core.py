@@ -24,6 +24,7 @@ from voice.wake_words import (  # noqa: E402
     is_end_command,
     is_meaningful_query,
     is_single_wake,
+    is_stop_command,
     is_wake_word,
     mask_for_log,
     normalize,
@@ -135,6 +136,20 @@ class WakeWordTests(unittest.TestCase):
         self.assertFalse(is_end_command("退出了怎么办"))
         self.assertFalse(is_end_command("结束了吗"))
         self.assertFalse(is_end_command("不用了"))
+
+    def test_stop_command_only_matches_whole_or_leading_phrase(self):
+        self.assertTrue(is_stop_command("停"))
+        self.assertTrue(is_stop_command("停一下"))
+        self.assertTrue(is_stop_command("别说了"))
+        self.assertTrue(is_stop_command("暂停吧"))
+        self.assertTrue(is_stop_command("取消"))
+        # 正常提问里带「停」不能误判
+        self.assertFalse(is_stop_command("停电了怎么办"))
+        self.assertFalse(is_stop_command("停止条件是哪些"))
+        self.assertFalse(is_stop_command("等等我看看这个方案"))
+        self.assertFalse(is_stop_command(""))
+        # 「不用了」不是打断：它可能是在回答问题
+        self.assertFalse(is_stop_command("不用了"))
 
 
 class VADTests(unittest.TestCase):

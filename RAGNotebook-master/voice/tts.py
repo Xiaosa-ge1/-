@@ -15,6 +15,7 @@ Agent 吐字时按句切分，第一句一到就合成开播，后面的句子�
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import logging
 import queue
 import re
@@ -29,8 +30,6 @@ logger = logging.getLogger("launcher.voice")
 
 _WIN = sys.platform == "win32"
 if _WIN:
-    import winsound  # 标准库，仅用于提示语还没缓存好时的即时兜底
-
     winmm = ctypes.WinDLL("winmm")
     winmm.mciSendStringW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.UINT, wintypes.HWND]
     winmm.mciSendStringW.restype = wintypes.DWORD
@@ -121,67 +120,88 @@ class TTSSpeaker:
         self._lock = threading.Lock()
         self._dir = work_dir or (Path(tempfile.gettempdir()) / "ragnotebook-voice")
         self._seq = 0
-        self._cue: bytes | None = None
-        self._cues: list[bytes] = []
-        self._cue_index = 0
-        self._cue_ready = threading.Event()
+        self._phrases: dict[str, bytes] = {}
+        self._phrases_ready = threading.Event()
+        # 短语按「文本哈希」落盘：改文案自动换文件名，不用手动清缓存
+        self._phrase_dir = self._dir / "phrases"
 
     # ------------------------------------------------------------------
-    # 提示语
+    # 应答短语
     # ------------------------------------------------------------------
 
-    def prepare_cue(self, text: str | list[str] = "嗯") -> None:
-        """启动时后台调一次：把提示语缓存下来，之后每次播出都是零网络。
+    def prepare_phrases(self, phrases: dict[str, str]) -> None:
+        """启动时后台调一次：把应答短句准备好，之后每轮播出零网络。
 
-        支持传多个短语气词（「嗯」「好」「嗯嗯」），播放时轮换 —— 每次都是
-        同一句「我在查，请稍等」会非常机械。失败不抛：缓存没好时
-        `play_cue_async()` 会降级到系统提示音。
+        **优先读磁盘缓存**，只有没命中才调 TTS。这样：
+        - 第二次启动完全离线也能播（换网络、断网都不影响）
+        - 9 条短语只花第一次的合成成本，之后是 0
+
+        单条失败不抛：缺哪条就少播哪条，`play_phrase_async` 返回 False，
+        会话层退回本地提示音或干脆静默。绝不能因为 TTS 挂了把语音链路拖死。
         """
-        texts = [text] if isinstance(text, str) else list(text)
-        try:
-            cues: list[bytes] = []
-            for item in texts:
-                try:
-                    audio = self.client.synthesize(item)
-                except Exception as exc:  # noqa: BLE001 —— 一个变体失败不影响其它
-                    logger.warning("【语音】提示音「%s」预生成失败：%s", item, exc)
-                    continue
-                if audio:
-                    cues.append(audio)
-            self._cues = cues
-            self._cue = cues[0] if cues else None
-            logger.info("【语音】提示音已缓存 %d 个变体，共 %d 字节", len(cues), sum(len(c) for c in cues))
-        finally:
-            self._cue_ready.set()
+        ready: dict[str, bytes] = {}
+        synthesized = 0
+        for key, text in phrases.items():
+            path = self._phrase_path(text)
+            data: bytes | None = None
+            try:
+                if path.is_file():
+                    data = path.read_bytes()
+                else:
+                    data = self.client.synthesize(text)
+                    if data:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(data)
+                        synthesized += 1
+            except Exception as exc:  # noqa: BLE001 —— 单条失败不影响其它
+                logger.warning("【语音】应答短语「%s」准备失败：%s", text, exc)
+                continue
+            if data:
+                ready[key] = data
+        self._phrases = ready
+        self._phrases_ready.set()
+        logger.info(
+            "【语音】应答短语就绪 %d/%d（新合成 %d，其余读缓存）",
+            len(ready), len(phrases), synthesized,
+        )
 
-    def play_cue_async(self) -> bool:
-        """收到指令后立刻出声：**不阻塞**调用方，Agent 请求要紧接着发出。
+    def _phrase_path(self, text: str) -> Path:
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+        return self._phrase_dir / f"{digest}.mp3"
 
-        用独立线程播缓存语音；`_play` 里的锁保证它和正式播报不会叠在一起。
-        缓存还没准备好（刚启动就唤醒）就退到本地系统提示音，同样是零网络、零等待。
+    def play_phrase_async(self, key: str, on_start=None, on_end=None) -> bool:
+        """播一条预合成短语，**不阻塞**调用方（Agent 请求要紧接着发出）。
+
+        :param on_start: 真正开始出声时回调一次，用于打「应答开播」的时间点。
+        :param on_end: 播完（或失败）时回调一次。思考阶段靠它把麦克风开回来，
+            否则应答播完到回答播报之间一直是闭麦的，听不到打断。
+        :return: 短语没缓存好时返回 False，由调用方决定兜底。
         """
-        if self._cue_ready.is_set() and self._cues:
-            audio = self._cues[self._cue_index % len(self._cues)]
-            self._cue_index += 1
-            threading.Thread(target=self._play_cue_bytes, args=(audio,), name="voice-cue", daemon=True).start()
-            return True
-        return self._beep()
+        data = self._phrases.get(key)
+        if data is None:
+            logger.warning("【语音】应答短语「%s」未就绪，跳过", key)
+            return False
+        threading.Thread(
+            target=self._play_phrase,
+            args=(data, on_start, on_end),
+            name="voice-ack",
+            daemon=True,
+        ).start()
+        return True
 
-    def _play_cue_bytes(self, data: bytes) -> None:
+    def _play_phrase(self, data: bytes, on_start=None, on_end=None) -> None:
         try:
+            if on_start is not None:
+                on_start()
             self._play(data)
-        except Exception:  # noqa: BLE001 —— 提示语失败不该影响正式回答
-            logger.exception("【语音】提示语播放失败")
-
-    @staticmethod
-    def _beep() -> bool:
-        if not _WIN:
-            return False
-        try:
-            winsound.PlaySound("SystemAsterisk", winsound.SND_ALIAS | winsound.SND_ASYNC)
-            return True
-        except Exception:  # noqa: BLE001
-            return False
+        except Exception:  # noqa: BLE001 —— 应答失败不该影响正式回答
+            logger.exception("【语音】应答短语播放失败")
+        finally:
+            if on_end is not None:
+                try:
+                    on_end()
+                except Exception:  # noqa: BLE001 —— 回调失败不能影响主链路
+                    logger.exception("【语音】应答结束回调异常")
 
     # ------------------------------------------------------------------
     # 正式播报
@@ -250,6 +270,7 @@ class TTSSpeaker:
         threading.Thread(target=produce, name="voice-tts", daemon=True).start()
 
         played = False
+        notified = False
         while True:
             try:
                 item = audio_q.get(timeout=0.3)
@@ -261,12 +282,15 @@ class TTSSpeaker:
                 break
             if stop is not None and stop.is_set():
                 break
+            # 🔴 2026-11-25 修：`_play` 是阻塞的（MCI `play ... wait`），
+            # 以前放在它后面回调等于「第一句播完才报开播」，指标比体感晚一整句。
+            if not notified and on_first_play is not None:
+                notified = True
+                try:
+                    on_first_play()
+                except Exception:  # noqa: BLE001 —— 埋点失败不能掐断播报
+                    logger.exception("【语音】首句播报回调异常")
             if self._play(item):
-                if not played and on_first_play is not None:
-                    try:
-                        on_first_play()
-                    except Exception:  # noqa: BLE001 —— 埋点失败不能掐断播报
-                        logger.exception("【语音】首句播报回调异常")
                 played = True
         return played
 

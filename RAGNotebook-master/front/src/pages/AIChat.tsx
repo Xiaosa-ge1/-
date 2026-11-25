@@ -338,8 +338,13 @@ export default function AIChat() {
   const [toolTrace, setToolTrace] = useState<{ label: string; hint: string }[]>([])
   const [showThinking, setShowThinking] = useState(true)
   const [loadingHistory, setLoadingHistory] = useState(false)
-  // 桌面端常驻语音：原生侧回推状态，这里只负责显示与「停止」
+  // 桌面端常驻语音：原生侧主动推送状态，这里只负责显示与「停止」
   const [voiceState, setVoiceState] = useState<VoiceState | null>(null)
+  // 用户刚张嘴：比「一段说完」早 1 秒左右给出「正在听你说」的反馈
+  const [hearing, setHearing] = useState(false)
+  const hearingTimerRef = useRef<number | null>(null)
+  // 最近一次收到原生推送的时刻：推送在跑时就不让 5 秒兜底轮询覆盖它
+  const lastVoicePushRef = useRef(0)
   // 原生侧刚把页面切到语音会话时，跳过这一次历史加载，避免把刚追加的消息洗掉
   const skipHistoryRef = useRef<string | null>(null)
   // 订阅只挂一次：用 ref 读当前会话，避免切会话瞬间漏事件
@@ -434,21 +439,23 @@ export default function AIChat() {
   }, [sessionId])
 
   /**
-   * 桌面端常驻语音：轮询状态只为显示浮层与「停止」按钮。
+   * 桌面端常驻语音：状态由原生侧**主动推送**，这里只在推送没到时兜底轮询。
    *
-   * 🔴 语音本身的采集/请求/播报全在原生侧，页面被节流也不影响；
-   * 这里轮询失败（浏览器模式没有 pywebview）就静默不显示。
+   * 以前是 1.5 秒轮询一次：喊完唤醒词，浮层最多晚 1.5 秒才出现 —— 等于没反馈。
+   * 现在 `set_state` 一变就推（`kind: 'state'`），轮询降到 5 秒纯兜底。
    */
   useEffect(() => {
     if (!hasVoiceBridge()) return
     let alive = true
     const tick = () => {
+      // 6 秒内收到过推送就以推送为准，避免慢轮询把「处理中」倒回「在听」
+      if (Date.now() - lastVoicePushRef.current < 6000) return
       void getVoiceState().then((state) => {
-        if (alive) setVoiceState(state)
+        if (alive && state) setVoiceState(state)
       })
     }
     tick()
-    const timer = window.setInterval(tick, 1500)
+    const timer = window.setInterval(tick, 5000)
     return () => {
       alive = false
       window.clearInterval(timer)
@@ -463,8 +470,31 @@ export default function AIChat() {
    * 与打字共用同一条会话记录，建计划/记笔记这类有副作用的指令能当场核对。
    */
   useEffect(() => {
-    return subscribeVoice((event) => {
+    const unsubscribe = subscribeVoice((event) => {
+      lastVoicePushRef.current = Date.now()
+
+      if (event.kind === 'state') {
+        setVoiceState((prev) => ({
+          state: event.state,
+          has_token: prev?.has_token ?? true,
+          busy: event.state === 'thinking',
+          listening: event.state === 'listening',
+        }))
+        if (event.state !== 'listening') setHearing(false)
+        return
+      }
+
+      // 用户刚张嘴：立刻亮「正在听你说」，不用等一整句说完
+      if (event.kind === 'speech_start') {
+        setHearing(true)
+        if (hearingTimerRef.current) window.clearTimeout(hearingTimerRef.current)
+        // 兜底：万一这一段被丢弃（噪声 / 没送 Agent），4 秒后也要灭掉
+        hearingTimerRef.current = window.setTimeout(() => setHearing(false), 4000)
+        return
+      }
+
       if (event.kind === 'user') {
+        setHearing(false)
         sessionStorage.setItem('lastSessionId', event.session_id)
         // 语音会话和当前页面不是同一条：清空本地消息再切过去，
         // 否则会把上一场对话和这一场拼在一起
@@ -489,6 +519,11 @@ export default function AIChat() {
         return [...prev, { role: 'assistant', content: event.text }]
       })
     })
+
+    return () => {
+      unsubscribe()
+      if (hearingTimerRef.current) window.clearTimeout(hearingTimerRef.current)
+    }
   }, [navigate])
 
   const handleVoiceAction = useCallback(async () => {
@@ -808,17 +843,21 @@ export default function AIChat() {
             className={`w-2 h-2 rounded-full ${
               voiceState.state === 'error'
                 ? 'bg-red-500'
-                : voiceState.state === 'thinking'
-                  ? 'bg-amber-500 animate-pulse'
-                  : 'bg-emerald-500 animate-pulse'
+                : hearing
+                  ? 'bg-emerald-400 animate-pulse'
+                  : voiceState.state === 'thinking'
+                    ? 'bg-amber-500 animate-pulse'
+                    : 'bg-emerald-500 animate-pulse'
             }`}
           />
           <span className="text-[var(--color-text-secondary)]">
-            {voiceState.state === 'thinking'
-              ? '语音 · 处理中'
-              : voiceState.state === 'error'
-                ? '语音 · 识别异常'
-                : '语音 · 在听'}
+            {hearing
+              ? '语音 · 正在听你说'
+              : voiceState.state === 'thinking'
+                ? '语音 · 处理中'
+                : voiceState.state === 'error'
+                  ? '语音 · 识别异常'
+                  : '语音 · 在听'}
           </span>
           <button
             onClick={() => void handleVoiceAction()}

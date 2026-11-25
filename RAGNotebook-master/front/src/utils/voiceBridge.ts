@@ -15,12 +15,12 @@ export interface VoiceState {
   listening: boolean
 }
 
-/** 原生侧回推的语音回合（唤醒发起的对话要直接出现在 AI 对话页）。 */
-export interface VoiceEvent {
-  kind: 'user' | 'answer'
-  session_id: string
-  text: string
-}
+/** 原生侧回推的语音事件：回合内容 + 状态 + 开口信号。 */
+export type VoiceEvent =
+  | { kind: 'user' | 'answer'; session_id: string; text: string }
+  | { kind: 'state'; state: VoiceState['state'] }
+  /** 用户刚张嘴（还没说完）。用于「正在听你说」的即时反馈。 */
+  | { kind: 'speech_start' }
 
 interface VoiceBridgeApi {
   set_voice_token?: (token: string) => Promise<unknown> | void

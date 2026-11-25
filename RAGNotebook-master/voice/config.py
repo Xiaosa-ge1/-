@@ -95,30 +95,18 @@ class VoiceConfig:
         self.tts_timeout = float(pick("TTS_TIMEOUT", "30"))
         self.agent_timeout = float(pick("AGENT_STREAM_TIMEOUT", "120"))
 
-        # 响应体感：收到指令后立刻出声的提示语。启动时后台预生成一次并缓存，
-        # 之后播放零网络、不阻塞 Agent 请求。VOICE_CUE_ENABLED=0 可关。
-        #
-        # 🔴 2026-11-09 改「延迟门控」：不再每次必播。Agent 首字在
-        # cue_delay_ms 内到达就**一声不吭**直接进回答；超过才给一个
-        # 0.2~0.4 秒的语气词（「嗯」「好」），避免「我在查，请稍等」这种
-        # 每逢指令必念的机械话术，也不再用 2 秒提示音把答案推后。
-        #
-        # 🔴 2026-11-09 二次改：**默认关闭**。用户明确要求「不要嗯、好的这类
-        # 语气词或填充词，直接给回答」。代价是首句合成完成前完全静音
-        # （真机 5~10s），想要即时反馈时用 VOICE_CUE_ENABLED=1 开回来。
-        self.cue_enabled = pick("VOICE_CUE_ENABLED", "0").lower() not in ("0", "false", "no", "off")
-        self.cue_mode = pick("VOICE_CUE_MODE", "short").lower()
-        self.cue_delay_ms = int(pick("VOICE_CUE_DELAY_MS", "900"))
-        self.cue_text = pick("VOICE_CUE_TEXT", "嗯")
-        self.cue_texts = [
-            part.strip()
-            for part in pick("VOICE_CUE_TEXTS", "嗯,好,嗯嗯").split(",")
-            if part.strip()
-        ] or [self.cue_text]
+        # 🔴 2026-11-25 改定：语气词机制整体下线，换成**按意图的应答**。
+        # 原来只有一个「嗯/好」的延迟门控，11-09 因为用户不要语气词而默认关闭，
+        # 结果每轮指令后有 5~10 秒完全静音。现在的应答是「好的，正在找笔记」
+        # 这类对题的确认：本地关键词判意图（voice/ack.py），音频启动时预合成并
+        # 落盘，每轮零模型、零网络。VOICE_ACK_ENABLED=0 可关。
+        self.ack_enabled = pick("VOICE_ACK_ENABLED", "1").lower() not in (
+            "0", "false", "no", "off",
+        )
 
-        # 🔴 唤醒反馈音（2026-11-16）：和上面的语气词分开。语气词是回答前的
-        # 填充（用户不要），这个是「我听见了」的确认 —— 一声 240ms 的双音，
-        # 本地合成、异步播放、不走网络。关掉：VOICE_WAKE_CUE=0。
+        # 🔴 唤醒反馈音（2026-11-16）：一声 240ms 的双音，本地合成、异步播放。
+        # 2026-11-25 起主路径改成说「在」（预合成短语），这里降级为
+        # 「短语没就绪」（首次启动 / 断网 / TTS 挂了）时的兜底。
         self.wake_cue = pick("VOICE_WAKE_CUE", "1").lower() not in ("0", "false", "no", "off")
 
         # 断网留存与重传（批次 3）：只在网络类错误时把音频留在本机临时目录，
@@ -129,5 +117,32 @@ class VoiceConfig:
         self.retry_interval = float(pick("VOICE_RETRY_INTERVAL", "20"))
 
         # 唤醒后多久没说话自动退回待唤醒（秒，0 = 关闭）。
-        # 默认关闭：用户的规则是「只有显式说结束才退」，这条要单独点头才开。
-        self.idle_timeout = float(pick("VOICE_IDLE_TIMEOUT", "0"))
+        #
+        # 🔴 2026-11-25 改定（推翻 2026-11-09 的「只有显式说结束才退」）：
+        # 真机用下来「每次都得专门喊一句结束」太重 —— 人走开去干别的事，
+        # 回来还得先收拾残局。改成静默超时：默认 30 秒，**不播任何提示音**，
+        # 直接退回待唤醒。
+        #
+        # 上下文**不保留**：空闲退出、说结束词都会关闭本次会话，
+        # 下次喊「小薇小薇」是全新对话（2026-11-25 确认保持原行为）。
+        # 关闭或改时长：VOICE_IDLE_TIMEOUT=0 / VOICE_IDLE_TIMEOUT=45。
+        self.idle_timeout = float(pick("VOICE_IDLE_TIMEOUT", "30"))
+
+        # 思考阶段语音打断（2026-11-25）：回答还没出来时，用户说「停 / 别说了」
+        # 直接取消这一轮。**播报中**的打断（有回声）这一版不做 —— 麦克风在
+        # 第一句要开口时就关掉了。
+        # 注意：思考阶段麦克风是开的，非打断词一律丢弃，不排队成新问题。
+        # 关掉：VOICE_BARGE_IN=0。
+        self.barge_in = pick("VOICE_BARGE_IN", "1").lower() not in (
+            "0", "false", "no", "off",
+        )
+
+        # 本地记录（2026-11-25）：优化阶段把整条语音链路的数据留在本机。
+        #   all     = 指标 + 转写 + 提问音频（默认）
+        #   metrics = 只留时间指标，不留文本和音频
+        #   off     = 全关
+        # 目录 backend/logs/voice/，已在 .gitignore 里；只记「成为提问」的那一段，
+        # 唤醒前的环境人声不记。保留 7 天 / 1GB，启动时清一次。
+        self.record_mode = pick("VOICE_RECORD", "all").lower()
+        self.record_days = int(pick("VOICE_RECORD_DAYS", "7"))
+        self.record_max_mb = int(pick("VOICE_RECORD_MAX_MB", "1024"))
