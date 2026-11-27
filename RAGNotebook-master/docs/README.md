@@ -50,6 +50,8 @@
 | [`skill-system-plan.md`](./decision-tracking/skill-system-plan.md) | 🟢 **两期已实施**（11-15） | Agent 技能：清单常驻、正文按需（`app/skills/*.md` + `load_skill_tool`）；二期加用户覆盖层——可改造、可开关、对话框里可手选，仍不开自建 |
 | [`review-and-summary-plan.md`](./decision-tracking/review-and-summary-plan.md) | 🟢 **已实施**；11-22 默认全不复习；**11-23 今日足迹 + 提示词可改** | 复习开关与每日总结：默认全不复习、逐篇开关（列表+编辑器）；今日足迹（统计+时间线+写想法按钮）；小结提示词用户可覆盖 |
 | [`knowledge-base-plan.md`](./decision-tracking/knowledge-base-plan.md) | 🟢 **已实施**（11-23） | 知识库两列布局 + 文件夹树：文档归属单独两表（不写 Chroma metadata）、删夹不删文档、拖拽归夹；共享/订阅与原文件预览明确不做 |
+| [`plan-and-agent-safety-plan.md`](./decision-tracking/plan-and-agent-safety-plan.md) | 🟢 **已实施**（11-27） | 计划页：并发去重（唯一索引）、拖动只改顺序不改时间、去顺延、到点闹钟（无开始时间也能开）；回顾：14 天未打开自动提醒；Agent：轮数/token/时间上限、工具异常 `status=error`、副作用工具 `confirmed`、外部内容 `<untrusted>` |
+| [`browser-and-study-plan.md`](./decision-tracking/browser-and-study-plan.md) | 🟢 **已实施**（11-27） | 内置浏览器：独立原生窗口 + 注入顶栏与选区浮条（AI 解读/翻译/记笔记/复制），单气泡互斥；网页正文入知识库（带来源、同址覆盖）；区域截屏存笔记；润色与出题要求由用户在设置/面板自定义 |
 | [`deadcode-cleanup-plan.md`](./decision-tracking/deadcode-cleanup-plan.md) | 🟡 **清单待拍板**（10-29） | 死代码处置：A 类可删约 700 行；C 类 14 项看着像死代码但不能删 |
 | [`desktop-packaging-plan.md`](./decision-tracking/desktop-packaging-plan.md) | 🟡 **方案待拍板**（10-29） | 桌面打包：数据本地、推理走 API、用户自填 Key；核心代价是换掉本地 reranker |
 | [`voice-assistant-plan.md`](./decision-tracking/voice-assistant-plan.md) | 🟢 **V1–V3 已落地**；11-16 唤醒音与断句；**11-25 静默结束 + 意图应答 + 本地记录 + 思考中打断** | 语音输入与碎片记录：唤醒词、流式播报、断网补传；权威章节是 §8（最新 §8.17） |
