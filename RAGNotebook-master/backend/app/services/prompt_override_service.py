@@ -11,7 +11,10 @@ from app.models.user_prompt_override import UserPromptOverride
 
 #: 允许用户覆盖的模板。白名单而不是任意 key：这张表若被塞进不存在的 key，
 #: 排查时会误以为是配置问题。
-ALLOWED_PROMPT_KEYS = {"daily_summary"}
+#:
+#: `write_assist_instruction` 存的不是整段模板，而是「润色要求」这一段话 ——
+#: 复用这张表是为了避免为一个 200 字的设置项再建一张表。
+ALLOWED_PROMPT_KEYS = {"daily_summary", "write_assist_instruction"}
 
 #: 单条提示词上限。4000 字足够写清口径，再长多半是把整篇示例贴进来了。
 MAX_PROMPT_CHARS = 4000

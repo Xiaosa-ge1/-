@@ -15,6 +15,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage
 from sqlalchemy import String, case, cast, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
@@ -35,6 +36,7 @@ from app.schemas.models import (
     PlanUpdate,
 )
 from app.services import tag_service
+from app.services.prompt_override_service import render_prompt_template
 from app.utils.config import chroma_config
 from app.utils.input_sanitizer import sanitize_content, strip_highlight_tags
 from app.utils.path_tool import get_abstract_path
@@ -65,9 +67,48 @@ NOTES_COLLECTION_NAME = "notes_collection"
 #: （惰性清理，不引入定时任务）。
 TRASH_RETENTION_DAYS = 30
 
-#: 没设时长时，排程按多少分钟铺。**只用于拼时间，不写回数据** ——
-#: 用户没说要做多久，不该替他记一个「30 分钟」当事实。
-DEFAULT_PLAN_DURATION = 30
+#: 润色的默认要求。用户在设置页改过就用用户的，没改就用这段。
+#: 刻意把「不改什么」写全：只说「优化语言」时模型很容易顺手润色成另一种文风。
+DEFAULT_POLISH_INSTRUCTION = (
+    "只修错别字和语义不通顺的地方。不改变原意、不调整段落结构、不增删信息，"
+    "保持原有语气与专业术语。"
+)
+
+#: 润色要求最多 200 字。再长一半是贴了整篇示例，写进每次请求只是浪费 token。
+MAX_ASSIST_INSTRUCTION = 200
+
+_ASSIST_INSTRUCTIONS = {
+    "expand": "在保留原意的前提下扩写：补充细节、例子或推导，长度约为原文的 1.5–2 倍。",
+    "summarize": "压缩到原文的三分之一左右：只保留核心结论、关键事实与必要前提，删掉例子和重复。",
+    # ── 网页学习（2026-11-27）：结果存成笔记，不进复习 ──
+    "study_summary": (
+        "把内容整理成 3-7 条知识要点，每条一句话、按重要性排序。"
+        "只写原文有的内容，不要补充外部知识。"
+    ),
+    "study_qa": (
+        "根据内容出 5 道问答题。每题先写「Q1. 问题」，下一行写「A1. 答案」；"
+        "答案只依据原文，不要编造。问题要能覆盖主干，不要只考细节。"
+    ),
+    "study_cloze": (
+        "根据内容出 5 道填空题。每句用 ____ 挖空一个关键概念，"
+        "句子下面另起一行写「答案：xxx」。只挖原文出现过的词，不要改写事实。"
+    ),
+}
+
+
+def resolve_assist_instruction(action: str, instruction: str = "") -> str:
+    """把动作翻译成中文要求；润色与学习类动作允许用户追加要求（纯函数，便于单测）。
+
+    🔴 不再把 `expand` 这类英文动作名直接塞进提示词：模型对动作名的理解
+    不稳定，同一个词在不同模型上会跑成不同长度。
+    """
+    extra = (instruction or "").strip()[:MAX_ASSIST_INSTRUCTION]
+    if action == "polish":
+        return extra or DEFAULT_POLISH_INSTRUCTION
+    base = _ASSIST_INSTRUCTIONS.get(action, _ASSIST_INSTRUCTIONS["expand"])
+    if extra and action.startswith("study_"):
+        return f"{base}\n额外要求：{extra}"
+    return base
 
 
 def _minutes_of(t: time | None) -> int | None:
@@ -81,12 +122,6 @@ def _fmt_minutes(minutes: int | None) -> str | None:
         return None
     minutes = max(0, min(int(minutes), 23 * 60 + 59))
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
-
-
-def _time_of(minutes: int) -> time:
-    """当天第几分钟 → time。夹紧是必须的：往前推可能算出负数，time() 会直接抛。"""
-    minutes = max(0, min(int(minutes), 23 * 60 + 59))
-    return time(hour=minutes // 60, minute=minutes % 60)
 
 
 def _plan_end_minutes(note: Note) -> int | None:
@@ -113,6 +148,30 @@ def _duration_from_range(start: time | None, end: time | None, duration: int | N
     if s is None or e is None:
         return None
     return e - s if e > s else None
+
+
+def plan_remind_due(
+    plan: Note, now: datetime, window_hours: int = 12
+) -> datetime | None:
+    """这条计划现在该不该提醒；该提醒就返回应提醒的时刻。
+
+    判定口径（2026-11-27 拍板）：
+    - 提醒时刻 = `plan_remind_at`，为空时回退 `plan_start`；
+    - 两者都空 → 不提醒（开启状态本身会在写入时被兜底关掉）；
+    - 还没到点 → 不提醒；
+    - 超过 `window_hours` → 不提醒（进程关了一周再开，不该一次刷十几条）。
+
+    抽成纯函数是为了能直接测边界，不必构造数据库。
+    """
+    if not plan.plan_remind or plan.plan_done or plan.plan_date is None:
+        return None
+    clock = plan.plan_remind_at or plan.plan_start
+    if clock is None:
+        return None
+    due = datetime.combine(plan.plan_date, clock)
+    if now < due or now - due > timedelta(hours=window_hours):
+        return None
+    return due
 
 
 def _sse_event(payload: dict) -> str:
@@ -307,6 +366,15 @@ class NoteService:
             plan_deferred_from=(
                 note.plan_deferred_from.isoformat() if note.plan_deferred_from else None
             ),
+            plan_order=note.plan_order,
+            plan_remind=bool(note.plan_remind),
+            plan_remind_at=(
+                note.plan_remind_at.strftime("%H:%M") if note.plan_remind_at else None
+            ),
+            plan_reminded_at=(
+                note.plan_reminded_at.isoformat() if note.plan_reminded_at else None
+            ),
+            last_opened_at=note.last_opened_at.isoformat() if note.last_opened_at else None,
             # 历史行若因迁移细节拿到 NULL，按「不参与」处理 —— 必须和新默认值一致。
             # 原来反着来（NULL 当 True），那是「宁可多复习一篇」的时代；现在默认关，
             # 再把 NULL 当 True 会出现「列表说没开、回顾页却在推」的自相矛盾。
@@ -881,13 +949,27 @@ class NoteService:
         拿待办当知识依据回答。
         """
         start = _parse_clock(payload.start)
+        plan_date = payload.plan_date or date.today()
+        # 新条目排到当天末尾（2026-11-27）：顺序由 plan_order 主导，
+        # 新建不该插到别人中间，也不该因为「没填时间」就被排到最前面。
+        max_order = (await db.execute(
+            select(func.max(Note.plan_order)).where(
+                Note.user_id == user_id,
+                Note.note_type == "plan",
+                Note.plan_date == plan_date,
+            )
+        )).scalar()
+        remind_at = _parse_clock(payload.remind_at)
+        # 兜底：开了提醒但既没有独立时刻、也没有开始时间 → 关掉。
+        # 否则它永远不响（调度器算不出时刻），用户还以为设好了。
+        remind = bool(payload.remind) and (remind_at is not None or start is not None)
         plan = Note(
             id=str(uuid.uuid4()),
             user_id=user_id,
             title=(payload.title or "").strip() or "未命名计划",
             content=payload.content or "",
             note_type="plan",
-            plan_date=payload.plan_date or date.today(),
+            plan_date=plan_date,
             plan_done=False,
             plan_start=start,
             # 🔴 不再写 plan_end：结束时刻永远由 start + duration 现算。
@@ -896,6 +978,11 @@ class NoteService:
             plan_duration=_duration_from_range(start, _parse_clock(payload.end), payload.duration),
             plan_break=max(0, payload.break_min or 0),
             plan_priority=payload.priority or "normal",
+            plan_order=(max_order + 1) if max_order is not None else 0,
+            # 提醒时刻独立存；留空时运行时回退 plan_start ——
+            # 用户后来改了开始时间，提醒跟着走，而不是停在旧时刻上。
+            plan_remind=remind,
+            plan_remind_at=remind_at,
         )
         db.add(plan)
         await db.commit()
@@ -929,12 +1016,16 @@ class NoteService:
                 Note.plan_date >= date_from,
                 Note.plan_date <= date_to,
             )
-            # 同日：未完成在前 → 有具体时间的按时间升序在前 → 再按创建先后。
-            # 🔴 `plan_start IS NULL` 必须先排：MySQL 里 NULL 最小，不显式处理
+            # 同日：未完成在前 → 手动顺序 → 有具体时间的按时间升序 → 再按创建先后。
+            # 🔴 `plan_order IS NULL` 必须先排（2026-11-27）：老数据没有顺序，
+            #    整段回退到 plan_start 排序，行为和改前完全一致。
+            # 🔴 `plan_start IS NULL` 同样要先排：MySQL 里 NULL 最小，不显式处理
             #    会让「没定时间」的条目全部跑到「九点开会」前面。
             .order_by(
                 Note.plan_date.asc(),
                 Note.plan_done.asc(),
+                Note.plan_order.is_(None).asc(),
+                Note.plan_order.asc(),
                 Note.plan_start.is_(None).asc(),
                 Note.plan_start.asc(),
                 Note.created_at.asc(),
@@ -976,6 +1067,19 @@ class NoteService:
             plan.plan_break = max(0, payload.break_min)
         if payload.priority is not None:
             plan.plan_priority = payload.priority
+        # 提醒（2026-11-27）：重新打开时清掉「已提醒」标记，
+        # 否则用户当天关掉再开，会因为 plan_reminded_at 有值而再也不响。
+        if payload.remind is not None:
+            plan.plan_remind = payload.remind
+            if payload.remind:
+                plan.plan_reminded_at = None
+        if payload.remind_at is not None:
+            # 空串 = 清空（回退 plan_start），和 start / duration 的既有约定一致
+            plan.plan_remind_at = _parse_clock(payload.remind_at)
+
+        # 兜底：开了提醒但既没有独立时刻、也没有开始时间 → 关掉，否则永远不响
+        if plan.plan_remind and plan.plan_remind_at is None and plan.plan_start is None:
+            plan.plan_remind = False
 
         await db.commit()
         await db.refresh(plan)
@@ -1004,18 +1108,16 @@ class NoteService:
         after_id: str | None = None,
         before_id: str | None = None,
     ) -> NoteResponse | None:
-        """把一条计划放到某一天的某个位置，**开始时刻由相邻计划推出来**。
+        """把一条计划放到某一天的某个位置 —— **只改顺序，不动时间**。
 
-        为什么拖动必须落成一个具体时刻：列表按 `plan_start` 排序，只改顺序不写
-        时间，松手后会被排序弹回原位，用户会以为拖失败了。
+        🔴 2026-11-27 重写。改前这里会按相邻计划推出一个具体开始时刻并落库，
+        没设时长还补 30 分钟（因为列表按 `plan_start` 排序，不写时间松手就弹回）。
+        用户明确要求「计划之间不要强制链接」：
+        - 没定时间的，拖完还是没定；
+        - 有时间的，不因为被拖就改；
+        - 不会把后面那条往后推。
 
-        推断规则（按优先级）：
-        1. 上面有计划 → 接在它「结束 + 休息」之后
-        2. 只有下面有计划 → 从它的开始时刻往前推（减去本条时长）
-        3. 该日完全没有时间锚点 → 从 09:00 起，按插入位置依次铺
-
-        算法放在后端而不是前端：前端没有测试框架，放过去就是不可测代码；
-        这里能拿到当天完整计划，也能写 pytest 覆盖锚点缺失、空日这些边界。
+        顺序由 `plan_order` 承担；同一天整组重排成 0,1,2…，避免长期拖动攒出空洞。
         """
         stmt = select(Note).where(
             Note.id == plan_id,
@@ -1026,6 +1128,9 @@ class NoteService:
         if plan is None:
             return None
 
+        from_date = plan.plan_date
+        plan.plan_date = plan_date
+
         # 目标日除自己以外的计划，顺序必须和列表一致，否则插入位置对不上
         others = (await db.execute(
             select(Note).where(
@@ -1033,6 +1138,43 @@ class NoteService:
                 Note.note_type == "plan",
                 Note.plan_date == plan_date,
                 Note.id != plan_id,
+            ).order_by(*self._plan_order_by())
+        )).scalars().all()
+
+        index = self._insert_index(others, after_id, before_id)
+        ordered = list(others)
+        ordered.insert(min(index, len(ordered)), plan)
+        for i, item in enumerate(ordered):
+            item.plan_order = i
+
+        # 跨天拖动：源日也重排一次，把留下的空位补上（不影响正确性，只是更整齐）
+        if from_date is not None and from_date != plan_date:
+            siblings = (await db.execute(
+                select(Note).where(
+                    Note.user_id == user_id,
+                    Note.note_type == "plan",
+                    Note.plan_date == from_date,
+                ).order_by(*self._plan_order_by())
+            )).scalars().all()
+            for i, item in enumerate(siblings):
+                item.plan_order = i
+
+        await db.commit()
+        await db.refresh(plan)
+        return self._doc_to_response(plan)
+
+    async def reorder_by_time(
+        self, db: AsyncSession, user_id: str, plan_date: date
+    ) -> int:
+        """把某一天的顺序按开始时间重排（前端「按时间重排」按钮）。
+
+        没定时间的排最后；同一时刻按创建先后。返回重排条数。
+        """
+        rows = (await db.execute(
+            select(Note).where(
+                Note.user_id == user_id,
+                Note.note_type == "plan",
+                Note.plan_date == plan_date,
             ).order_by(
                 Note.plan_done.asc(),
                 Note.plan_start.is_(None).asc(),
@@ -1040,28 +1182,165 @@ class NoteService:
                 Note.created_at.asc(),
             )
         )).scalars().all()
-
-        index = self._insert_index(others, after_id, before_id)
-        start_minute = self._resolve_drop_start(others, index, plan)
-
-        from_date = plan.plan_date
-        plan.plan_date = plan_date
-        plan.plan_start = _time_of(start_minute)
-        # 没设时长的条目落下时必须补一个默认值 —— 否则它没有结束时刻，
-        # 下一条接在哪儿又变成猜的。补了要让调用方知道，所以写进响应（duration）。
-        if not plan.plan_duration:
-            plan.plan_duration = DEFAULT_PLAN_DURATION
-
-        if from_date != plan_date:
-            # 跨天拖动：记下原定日期，否则「本该昨天做」这个事实拖一次就永久消失
-            plan.plan_deferred_from = from_date
-        elif plan.plan_deferred_from and plan.plan_deferred_from == plan_date:
-            # 又拖回原日了，顺延标记自动失效
-            plan.plan_deferred_from = None
-
+        for i, item in enumerate(rows):
+            item.plan_order = i
         await db.commit()
-        await db.refresh(plan)
-        return self._doc_to_response(plan)
+        return len(rows)
+
+    async def due_plan_reminders(
+        self,
+        db: AsyncSession,
+        user_id: str | None = None,
+        now: datetime | None = None,
+        window_hours: int = 12,
+    ) -> list[dict]:
+        """到点但还没提醒过的计划。
+
+        判定时刻 = `plan_date` + (`plan_remind_at` 或 `plan_start`)。
+        用户拍板「没开始时间也能开闹钟」，所以独立时刻优先、start 兜底；
+        两者都为空的开启状态会在写入时被兜底关掉，这里再挡一次。
+
+        只补 `window_hours` 内的：进程关了一周再打开，不该一次性弹十几条陈年提醒。
+        `user_id=None` 供调度器扫全量；接口侧传当前用户。
+        """
+        now = now or datetime.now()
+        conds = [
+            Note.note_type == "plan",
+            Note.plan_remind.is_(True),
+            Note.plan_done.is_(False),
+            Note.plan_reminded_at.is_(None),
+            not_deleted(),
+            # 只扫今天和昨天：更早的提醒已经失去意义
+            Note.plan_date >= now.date() - timedelta(days=1),
+            Note.plan_date <= now.date(),
+        ]
+        if user_id is not None:
+            conds.append(Note.user_id == user_id)
+        rows = (await db.execute(select(Note).where(*conds))).scalars().all()
+
+        items: list[dict] = []
+        for plan in rows:
+            due = plan_remind_due(plan, now, window_hours)
+            if due is None:
+                continue
+            items.append({
+                "kind": "plan",
+                "id": plan.id,
+                "title": plan.title,
+                "detail": due.strftime("%H:%M"),
+                "plan_date": plan.plan_date.isoformat(),
+            })
+        # 越早到点的排前面
+        items.sort(key=lambda x: (x["plan_date"], x["detail"]))
+        return items
+
+    async def mark_plan_reminded(self, db: AsyncSession, plan_ids: list[str]) -> None:
+        """记下已提醒。只改 `plan_reminded_at`，不动其他字段。"""
+        if not plan_ids:
+            return
+        await db.execute(
+            update(Note)
+            .where(Note.id.in_(plan_ids))
+            .values(plan_reminded_at=datetime.now())
+        )
+        await db.commit()
+
+    async def due_review_nudges(
+        self,
+        db: AsyncSession,
+        now: datetime | None = None,
+        limit: int = 3,
+        idle_days: int = 14,
+        cooldown_days: int = 7,
+    ) -> list[dict]:
+        """长期没碰过的笔记与碎片。
+
+        口径（2026-11-27 拍板）：
+        - 笔记：`last_opened_at` 为空时按 `created_at` 算，超过 14 天没打开；
+        - 碎片：没有「打开」动作，按创建超过 14 天且仍是碎片算；
+        - 同一条推过后 7 天内不再推；
+        - 每天最多 3 条（调度器每次只取 3，配合 6 小时一次 = 一天最多 12，
+          但同一批推完会写 `last_review_nudge_at`，实际不会无限刷）。
+
+        🔴 只由调度器调用。用户手动进每日回顾不算「推送」。
+        """
+        now = now or datetime.now()
+        idle_before = now - timedelta(days=idle_days)
+        cooldown_before = now - timedelta(days=cooldown_days)
+        # 最后一次「被用户看见」的时刻：打开过就按打开时间，没打开过按创建时间
+        touched = func.coalesce(Note.last_opened_at, Note.created_at)
+
+        rows = (await db.execute(
+            select(Note)
+            .where(
+                or_(Note.note_type.is_(None), Note.note_type.in_(("note", "fragment"))),
+                not_deleted(),
+                Note.content != "",
+                touched.isnot(None),
+                touched <= idle_before,
+                or_(
+                    Note.last_review_nudge_at.is_(None),
+                    Note.last_review_nudge_at <= cooldown_before,
+                ),
+            )
+            .order_by(touched.asc())
+            .limit(limit)
+        )).scalars().all()
+
+        return [
+            {
+                "kind": "review",
+                "id": n.id,
+                "title": n.title,
+                "detail": "碎片，还没变成笔记" if n.note_type == "fragment" else "很久没打开了",
+                "plan_date": None,
+            }
+            for n in rows
+        ]
+
+    async def mark_review_nudged(self, db: AsyncSession, note_ids: list[str]) -> None:
+        if not note_ids:
+            return
+        await db.execute(
+            update(Note)
+            .where(Note.id.in_(note_ids))
+            .values(last_review_nudge_at=datetime.now())
+        )
+        await db.commit()
+
+    async def touch_opened(self, db: AsyncSession, note_id: str, user_id: str) -> bool:
+        """记录「用户打开了这篇」。只认笔记与碎片，计划不算。
+
+        由前端编辑器上报，Agent 内部读正文不走这里 ——
+        否则模型每次检索都把 `last_opened_at` 刷新一遍，「长期没打开」永远不成立。
+        """
+        result = await db.execute(
+            update(Note)
+            .where(
+                Note.id == note_id,
+                Note.user_id == user_id,
+                or_(Note.note_type.is_(None), Note.note_type.in_(("note", "fragment"))),
+                not_deleted(),
+            )
+            .values(last_opened_at=datetime.now())
+        )
+        await db.commit()
+        return (result.rowcount or 0) > 0
+
+    @staticmethod
+    def _plan_order_by():
+        """计划列表的统一排序，`list_plans` / 拖动 / 重排三处必须一致。
+
+        未完成在前 → 手动顺序（NULL 回退到时间）→ 时间 → 创建先后。
+        """
+        return (
+            Note.plan_done.asc(),
+            Note.plan_order.is_(None).asc(),
+            Note.plan_order.asc(),
+            Note.plan_start.is_(None).asc(),
+            Note.plan_start.asc(),
+            Note.created_at.asc(),
+        )
 
     @staticmethod
     def _insert_index(others: list[Note], after_id: str | None, before_id: str | None) -> int:
@@ -1079,30 +1358,6 @@ class NoteService:
                 if item.id == before_id:
                     return i
         return len(others)
-
-    @staticmethod
-    def _resolve_drop_start(others: list[Note], index: int, moving: Note) -> int:
-        """落点 → 开始时刻（当天第几分钟）。这是拖动排程的核心，纯函数便于单测。"""
-        prev = None
-        next_item = None
-        for i in range(min(index, len(others)) - 1, -1, -1):
-            if others[i].plan_start is not None:
-                prev = others[i]
-                break
-        for i in range(min(index, len(others)), len(others)):
-            if others[i].plan_start is not None:
-                next_item = others[i]
-                break
-
-        duration = moving.plan_duration or DEFAULT_PLAN_DURATION
-
-        if prev is not None:
-            base = _minutes_of(prev.plan_start) + (prev.plan_duration or DEFAULT_PLAN_DURATION)
-            return min(base + (prev.plan_break or 0), 23 * 60 + 59)
-        if next_item is not None:
-            return max(0, _minutes_of(next_item.plan_start) - duration)
-        # 该日一条带时间的都没有：从 09:00 起按插入顺序铺，否则拖过去没有任何参照
-        return min(9 * 60 + index * duration, 23 * 60 + 59)
 
     # ------------------------------------------------------------------
     # 日常任务规则（2026-11-07）：规则长期存在，每天/每周/每月生成一条普通计划
@@ -1264,22 +1519,35 @@ class NoteService:
             cursor = begin
             while cursor <= today:
                 if self._rule_hits(rule, cursor) and (rule.id, cursor) not in existing:
-                    db.add(Note(
-                        id=str(uuid.uuid4()),
-                        user_id=user_id,
-                        title=rule.title,
-                        content=rule.content or "",
-                        note_type="plan",
-                        plan_date=cursor,
-                        plan_done=False,
-                        plan_start=rule.plan_start,
-                        plan_end=None,
-                        plan_duration=rule.plan_duration,
-                        plan_break=rule.plan_break or 0,
-                        plan_priority=rule.priority or "normal",
-                        plan_rule_id=rule.id,
-                    ))
-                    created += 1
+                    # 🔴 每条单独用 savepoint 包住：两个并发的 `GET /plans`
+                    # （看板 + 归档）会同时走到这里，先查再插挡不住对方未提交的行。
+                    # 撞上唯一索引 uq_notes_rule_date 就跳过这一条，不影响同批其他条目。
+                    try:
+                        async with db.begin_nested():
+                            db.add(Note(
+                                id=str(uuid.uuid4()),
+                                user_id=user_id,
+                                title=rule.title,
+                                content=rule.content or "",
+                                note_type="plan",
+                                plan_date=cursor,
+                                plan_done=False,
+                                plan_start=rule.plan_start,
+                                plan_end=None,
+                                plan_duration=rule.plan_duration,
+                                plan_break=rule.plan_break or 0,
+                                plan_priority=rule.priority or "normal",
+                                plan_rule_id=rule.id,
+                                # 顺序留给用户：没手动排过的排在有 order 的条目后面，
+                                # 同一批实例之间按时间排。拖一次就自动编号。
+                                plan_order=None,
+                            ))
+                            await db.flush()
+                        created += 1
+                    except IntegrityError:
+                        logger.info(
+                            f"【日常任务】跳过已存在实例 rule={rule.id} date={cursor}（并发生成）"
+                        )
                 cursor += timedelta(days=1)
 
             rule.last_generated = today
@@ -2070,31 +2338,44 @@ class NoteService:
         except Exception as e:
             logger.error(f"创建回顾记录失败 note_id={note_id}: {e}")
 
-    async def assist_stream(self, content: str, action: str):
+    async def quick_assist(self, content: str, action: str) -> str:
+        """选区解释 / 翻译：一次调用、非流式。
+
+        为什么单独一个方法而不复用 assist_stream：浏览器浮条要的是
+        「点一下、等一两秒、弹一张小卡」，走 SSE 还得在注入脚本里拼流。
         """
-        AI 写作辅助 SSE 流式输出 —— 支持扩写/缩写两种模式。
+        from app.core.background_init import init_manager
 
-        ⚠️ 续写（continue）已于 2026-11-06 移除：只给正文、不给标题与前文时，
-        续写结果常与用户真正想写的内容不一致，价值有限。这两种都是「对已有文本
-        做变换」，输入输出的对应关系明确。
+        instructions = {
+            "explain": (
+                "用 2-3 句话说清这段内容在讲什么、为什么重要。不要复述原文，"
+                "不要加「这段话的意思是」这类开场。"
+            ),
+            "translate": (
+                "翻译成英文；如果原文是英文，则翻译成中文。只给译文，"
+                "不要解释，不要保留原文。"
+            ),
+        }
+        instruction = instructions.get(action, instructions["explain"])
+        prompt = f"{instruction}\n\n内容：\n{content[:4000]}"
+        response = await init_manager.chat_model.ainvoke([HumanMessage(content=prompt)])
+        text = response.content
+        if isinstance(text, list):
+            text = "".join(str(item) for item in text)
+        return str(text).strip()
 
-        🔴 SSE 载荷必须是 JSON，不能是裸文本（2026-11-06 修）：
-        模型输出里的换行会原样落进 `data:` 字段，而 SSE 规范里一个 data 字段
-        到换行为止，下一行不以 `data:` 开头会被当成未知字段丢弃、遇到空行还会
-        提前结束事件 —— 结果是短句正常、一多段落就缺行。
-        `json.dumps` 会把换行转义成 `\\n`，整段塞进一行，才不会丢。
+    async def assist_stream(self, content: str, action: str, instruction: str = ""):
+        """
+        AI 写作辅助 SSE 流式输出 —— 扩写 / 缩写 / 润色。
+
+        🔴 2026-11-27：动作不再原样塞进提示词。
+        模板只留 `{instruction}` 一个口子，具体怎么改由 `resolve_assist_instruction`
+        翻译成中文要求；润色这一条允许用户覆盖（设置页「润色要求」）。
 
         事件格式：
             {"delta": "增量文本"}   增量
             {"done": true}          正常结束
             {"error": "原因"}       出错
-
-        Args:
-            content: 用户选中的文本
-            action: 操作类型 (expand / summarize)
-
-        Yields:
-            SSE 事件数据（字符串）
         """
         from langchain_core.messages import HumanMessage
 
@@ -2102,7 +2383,11 @@ class NoteService:
         chat_model = init_manager.chat_model
 
         prompt_template = load_prompt("write_assistant_prompt")
-        prompt = prompt_template.format(content=content, action=action)
+        prompt = render_prompt_template(
+            prompt_template,
+            instruction=resolve_assist_instruction(action, instruction),
+            content=content,
+        )
 
         try:
             async for chunk in chat_model.astream([HumanMessage(content=prompt)]):

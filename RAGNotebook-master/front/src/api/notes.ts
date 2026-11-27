@@ -2,7 +2,38 @@ import client from './client'
 import { endpoints } from './endpoints'
 import type { ApiResponse, DeleteCategoryResponse, Note, NoteListResponse, NoteStats, RelatedFragment } from '../types/api'
 
-export type AssistAction = 'expand' | 'summarize'
+export type AssistAction =
+  | 'expand'
+  | 'summarize'
+  | 'polish'
+  | 'study_summary'
+  | 'study_qa'
+  | 'study_cloze'
+
+/** 润色要求：`instruction` 是当前生效的值，`default` 用于「恢复默认」 */
+export interface AssistInstruction {
+  instruction: string
+  default: string
+  is_custom: boolean
+}
+
+export async function getAssistInstruction(): Promise<AssistInstruction> {
+  const res = await client.get<ApiResponse<AssistInstruction>>(endpoints.noteAssistInstruction)
+  return res.data.data
+}
+
+export async function saveAssistInstruction(instruction: string) {
+  const res = await client.put<ApiResponse<{ saved: boolean; instruction: string }>>(
+    endpoints.noteAssistInstruction,
+    { instruction },
+  )
+  return res.data
+}
+
+export async function resetAssistInstruction(): Promise<AssistInstruction> {
+  const res = await client.delete<ApiResponse<AssistInstruction>>(endpoints.noteAssistInstruction)
+  return res.data.data
+}
 
 /**
  * 写作辅助的流式调用。
@@ -125,6 +156,14 @@ export const notesApi = {
   get: async (id: string) => {
     const res = await client.get<ApiResponse<Note>>(endpoints.noteDetail(id))
     return res.data
+  },
+
+  /**
+   * 上报「用户打开了这篇」。只用于判断「长期没打开」，
+   * Agent 内部读正文不走这里，失败也不打扰用户。
+   */
+  markOpened: async (id: string) => {
+    await client.post(endpoints.noteOpened(id))
   },
 
   create: async (data: {

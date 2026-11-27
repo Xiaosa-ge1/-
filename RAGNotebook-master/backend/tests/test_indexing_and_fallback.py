@@ -91,7 +91,8 @@ def test_响应里带出索引状态(monkeypatch):
         id="n1", user_id="u1", title="标题", content="正文", tags=None, category=None,
         is_pinned=False, note_type="note", plan_date=None, plan_done=False, plan_start=None,
         plan_priority="normal", plan_duration=None, plan_break=0, plan_deferred_from=None,
-        review_enabled=False, review_question_count=None, deleted_at=None,
+        plan_order=None, plan_remind=False, plan_remind_at=None, plan_reminded_at=None,
+        last_opened_at=None, review_enabled=False, review_question_count=None, deleted_at=None,
         created_at=None, updated_at=None,
     )
 

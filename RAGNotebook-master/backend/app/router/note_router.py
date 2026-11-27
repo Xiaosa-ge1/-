@@ -24,6 +24,7 @@ from app.schemas.models import (
     NoteListResponse,
     NoteUpdate,
     PlanCreate,
+    PlanReorderByTimeRequest,
     PlanRuleCreate,
     PlanRuleUpdate,
     PlanScheduleRequest,
@@ -271,27 +272,128 @@ class AssistRequest(BaseModel):
 
     🔴 **续写（continue）已移除**（2026-11-06）：只给正文、不给标题与前文时，
     续写结果常与用户真正想写的内容不一致，价值有限。
-    剩下两种都是「对已有文本做变换」——输入和输出的对应关系明确，不容易跑偏。
+    expand / summarize / polish 都是「对已有文本做变换」——输入和输出的
+    对应关系明确，不容易跑偏。
 
     `action` 用 Literal 收口，别让任意字符串流进提示词模板。
+    `instruction` 只对 polish 生效（用户可以覆盖润色要求）。
     """
     content: str
-    action: Literal["expand", "summarize"] = "expand"
+    action: Literal[
+        "expand", "summarize", "polish",
+        "study_summary", "study_qa", "study_cloze",
+    ] = "expand"
+    instruction: str = ""
+
+
+#: 润色要求存在 `user_prompt_overrides` 里的 key
+ASSIST_INSTRUCTION_KEY = "write_assist_instruction"
+
+
+class AssistInstructionPayload(BaseModel):
+    instruction: str = ""
+
+
+@note_router.get("/assist/instruction")
+async def get_assist_instruction(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """读取润色要求；没有自定义时返回默认值。"""
+    from app.services.note_service import DEFAULT_POLISH_INSTRUCTION
+    from app.services.prompt_override_service import prompt_override_service
+
+    saved = await prompt_override_service.get(db, user_id, ASSIST_INSTRUCTION_KEY)
+    return success_response(data={
+        "instruction": saved or DEFAULT_POLISH_INSTRUCTION,
+        "default": DEFAULT_POLISH_INSTRUCTION,
+        "is_custom": bool(saved),
+    })
+
+
+@note_router.put("/assist/instruction")
+async def save_assist_instruction(
+    payload: AssistInstructionPayload,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """保存润色要求。空内容不允许保存 —— 恢复默认走 DELETE。"""
+    from app.services.note_service import MAX_ASSIST_INSTRUCTION
+    from app.services.prompt_override_service import prompt_override_service
+
+    text = (payload.instruction or "").strip()
+    if not text:
+        return success_response(
+            message="内容不能为空，想用默认请点「恢复默认」",
+            data={"saved": False},
+        )
+    text = text[:MAX_ASSIST_INSTRUCTION]
+    await prompt_override_service.save(db, user_id, ASSIST_INSTRUCTION_KEY, text)
+    return success_response(
+        message="已保存",
+        data={"saved": True, "instruction": text, "is_custom": True},
+    )
+
+
+@note_router.delete("/assist/instruction")
+async def reset_assist_instruction(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.note_service import DEFAULT_POLISH_INSTRUCTION
+    from app.services.prompt_override_service import prompt_override_service
+
+    await prompt_override_service.reset(db, user_id, ASSIST_INSTRUCTION_KEY)
+    return success_response(data={
+        "instruction": DEFAULT_POLISH_INSTRUCTION,
+        "is_custom": False,
+    })
+
+
+class QuickAssistRequest(BaseModel):
+    content: str
+    action: Literal["explain", "translate"] = "explain"
+
+
+@note_router.post("/assist/quick")
+async def quick_assist(
+    payload: QuickAssistRequest,
+    user_id: str = Depends(get_current_user_id),
+    _: None = Depends(rate_limit(limit=20, window=60)),
+):
+    """浏览器选区浮条：解释 / 翻译，一次返回。"""
+    text = await init_manager.note_service.quick_assist(payload.content, payload.action)
+    return success_response(data={"text": text})
 
 
 @note_router.post("/assist/stream")
 async def assist_stream(
     payload: AssistRequest,
     user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
     _: None = Depends(rate_limit(limit=10, window=60)),
 ):
     """
-    AI 写作辅助 SSE 流式输出。两种模式：
+    AI 写作辅助 SSE 流式输出：
     - expand：扩写
     - summarize：缩写
+    - polish：润色（按设置页的要求）
     """
+    from app.services.prompt_override_service import prompt_override_service
+
+    instruction = ""
+    if payload.action == "polish":
+        instruction = await prompt_override_service.get(
+            db, user_id, ASSIST_INSTRUCTION_KEY
+        ) or payload.instruction
+    else:
+        # 学习类动作的自定义要求由调用方直接传（浏览器面板 / 编辑器）
+        instruction = payload.instruction
+
     return StreamingResponse(
-        init_manager.note_service.assist_stream(payload.content, payload.action),
+        init_manager.note_service.assist_stream(
+            payload.content, payload.action, instruction
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -365,8 +467,35 @@ async def create_plan(
     db: AsyncSession = Depends(get_db),
 ):
     """新建一条计划。`plan_date` 省略时按今天算。"""
+    if payload.remind and not (payload.remind_at or payload.start):
+        return success_response(message="开启提醒需要先选一个提醒时刻")
     plan = await init_manager.note_service.create_plan(db, user_id, payload)
     return success_response(message="计划已创建", data=plan.model_dump())
+
+
+@note_router.post("/plans/reorder-by-time")
+async def reorder_plans_by_time(
+    payload: PlanReorderByTimeRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """把某一天的顺序按开始时间重排（用户显式点按钮，拖拽本身不动顺序外的任何东西）。"""
+    count = await init_manager.note_service.reorder_by_time(db, user_id, payload.plan_date)
+    return success_response(message=f"已按时间重排 {count} 条", data={"count": count})
+
+
+@note_router.get("/plans/reminders")
+async def list_plan_reminders(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """到点未提醒的计划。
+
+    浏览器模式没有托盘通道，前端每 60 秒拉一次兜底；
+    桌面壳由后端调度器主动推（同进程），不依赖这个接口。
+    """
+    items = await init_manager.note_service.due_plan_reminders(db, user_id)
+    return success_response(data={"items": items})
 
 
 @note_router.put("/plans/{plan_id}")
@@ -614,6 +743,22 @@ async def get_note(
     if not note:
         return success_response(message="笔记不存在")
     return success_response(data=note)
+
+
+@note_router.post("/{note_id}/opened")
+async def mark_note_opened(
+    note_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """上报「用户打开了这篇正文」。
+
+    只有前端编辑器真正加载时调，用来判断「长期没打开」。
+    Agent 内部读笔记走 `_get_note_content`，不经过这里 ——
+    否则模型每次检索都刷新一遍，回顾提醒永远不会触发。
+    """
+    ok = await init_manager.note_service.touch_opened(db, note_id, user_id)
+    return success_response(message="ok" if ok else "笔记不存在")
 
 
 @note_router.post("/{note_id}/auto-tag")

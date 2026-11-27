@@ -91,6 +91,20 @@ class KnowledgeDocument(BaseModel):
     created_at: str | None = None
     # None = 未分类。老接口（/knowledge/list）不填这个字段，值恒为 None
     folder_id: str | None = None
+    # 网页来源；本地文件为 None / 'file'
+    source_url: str | None = None
+    source_kind: str = "file"
+
+
+class KnowledgeWebCreate(BaseModel):
+    """把网页存进知识库。
+
+    `text` 由浏览器窗口抓好的 DOM 正文直接传上来；为空时服务端自己抓。
+    """
+    url: str
+    title: str | None = None
+    text: str | None = None
+    folder_id: str | None = None
 
 
 class KnowledgeFolder(BaseModel):
@@ -243,7 +257,16 @@ class NoteResponse(BaseModel):
     # 预计时长与结束后的缓冲；结束时刻由这两个推出来，不再单独填
     plan_duration: int | None = None
     plan_break: int = 0
+    # 🔴 已停用（2026-11-27）：不再写入，保留只为旧数据可读
     plan_deferred_from: str | None = None
+    # 同一天内的手动顺序。拖动只改这个，不再改开始时间。
+    plan_order: int | None = None
+    # 到点提醒：没设开始时间的计划也能开，靠独立的 remind_at
+    plan_remind: bool = False
+    plan_remind_at: str | None = None
+    plan_reminded_at: str | None = None
+    # 用户最后一次打开正文的时间（NULL = 从未打开）
+    last_opened_at: str | None = None
     # 是否参与每日回顾（做题巩固）。新建时按用户默认规则判定，逐篇可改。
     review_enabled: bool = False
     # 本篇目标题数；NULL 表示用全局默认，响应里保持 NULL 让前端显示「跟随默认」
@@ -284,6 +307,9 @@ class PlanCreate(BaseModel):
     duration: int | None = None
     break_min: int | None = None
     priority: Literal["normal", "urgent"] = "normal"
+    # 到点提醒（2026-11-27）：没设开始时间也能开，靠独立的 remind_at
+    remind: bool = False
+    remind_at: str | None = None
 
 
 class PlanUpdate(BaseModel):
@@ -293,6 +319,7 @@ class PlanUpdate(BaseModel):
     这不是好设计，但在既有实现在 `str | None` 类型下已经是既定约定
     （见 `update_plan` 里的 `if payload.start is not None`），改成三态代价更大。
     """
+
     title: str | None = None
     content: str | None = None
     plan_date: date | None = None
@@ -302,14 +329,37 @@ class PlanUpdate(BaseModel):
     duration: int | None = None
     break_min: int | None = None
     priority: Literal["normal", "urgent"] | None = None
+    # 提醒开关与时刻：remind_at 传空串表示清空时刻。开启时两者都空则拒绝。
+    remind: bool | None = None
+    remind_at: str | None = None
+
+
+class PlanReorderByTimeRequest(BaseModel):
+    """把某一天的顺序按时间重排（前端「按时间重排」按钮）。"""
+
+    plan_date: date
+
+
+class ReminderItem(BaseModel):
+    """一条待提醒：计划闹钟，或长期未回顾的笔记。
+
+    统一结构，桌面壳（托盘气泡）和网页（轮询 + toast）走同一个出口。
+    """
+
+    kind: Literal["plan", "review"]
+    id: str
+    title: str
+    detail: str = ""
+    plan_date: str | None = None
 
 
 class PlanScheduleRequest(BaseModel):
-    """拖动落点：只描述「放到哪一天的哪个位置」，具体几点由后端算。
+    """拖动落点：只描述「放到哪一天的哪个位置」。
 
-    为什么不让前端算：前端没有测试框架，算法放前端就是不可测代码；
-    后端能拿到当天完整计划，也能写 pytest 覆盖锚点缺失、时长缺失、空日这些边界。
+    🔴 2026-11-27 起**不再计算开始时刻**。用户明确要求「拖动只改顺序，别动我的时间」：
+    没定时间的拖完还是没定，也不会把后面那条往后推。顺序由 `plan_order` 承担。
     """
+
     plan_date: date
     after_id: str | None = None
     before_id: str | None = None

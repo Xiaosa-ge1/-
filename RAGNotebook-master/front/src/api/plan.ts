@@ -18,6 +18,18 @@ export interface PlanUpdatePayload {
   duration?: number
   break_min?: number
   priority?: 'normal' | 'urgent'
+  /** 提醒开关与时刻；remind_at 传空串表示清空（回退开始时间） */
+  remind?: boolean
+  remind_at?: string
+}
+
+/** 一条待提醒：计划闹钟或长期未回顾的笔记 */
+export interface ReminderItem {
+  kind: 'plan' | 'review'
+  id: string
+  title: string
+  detail: string
+  plan_date: string | null
 }
 
 /**
@@ -41,12 +53,28 @@ export const planApi = {
   },
 
   /**
-   * 拖动落点。只告诉后端「放到哪天、在哪两条之间」，开始时刻由后端按相邻计划算 ——
-   * 算法放前端就是不可测代码，而且前端只有当前窗口的数据，算不准。
+   * 拖动落点（2026-11-27 起只改顺序）。
+   * 只告诉后端「放到哪天、在哪两条之间」，开始时间一律不动 ——
+   * 没定时间的拖完还是没定，也不会把后面那条往后推。
    */
   schedule: async (id: string, data: PlanSchedulePayload) => {
     const res = await client.post<ApiResponse<Note>>(endpoints.planSchedule(id), data)
     return res.data.data
+  },
+
+  /** 把某一天的顺序按开始时间重排（用户显式点按钮才做） */
+  reorderByTime: async (planDate: string) => {
+    const res = await client.post<ApiResponse<{ count: number }>>(
+      endpoints.planReorderByTime,
+      { plan_date: planDate },
+    )
+    return res.data.data
+  },
+
+  /** 到点未提醒的计划。浏览器模式每 60 秒拉一次兜底 */
+  reminders: async () => {
+    const res = await client.get<ApiResponse<{ items: ReminderItem[] }>>(endpoints.planReminders)
+    return res.data.data?.items ?? []
   },
 
   delete: async (id: string) => {

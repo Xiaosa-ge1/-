@@ -47,6 +47,10 @@ from app.services.skill_service import skill_service
 from app.utils.factory import build_openai_compat_chat_model
 from app.utils.prompt_loader import load_prompt
 
+#: 单轮对话的总时限（2026-11-27）。正常一轮 8~20 秒，120 秒只用来兜住失控链路：
+#: 模型反复调工具、MCP 卡死、网络半断。到点主动取消，别让用户一直等。
+AGENT_TURN_TIMEOUT = 120
+
 
 class _NormalizedTongyi(ChatTongyi):
     """
@@ -746,7 +750,15 @@ async def get_agent_stream_response(
         yield f"data: {json.dumps({'type': 'thinking', 'stage': '理解问题', 'content': '正在理解你的问题…'}, ensure_ascii=False)}\n\n"
 
         # 持续监听队列并实时推送思考事件，同时等待 Agent 完成
+        # 🔴 2026-11-27：加整轮时限。到点主动 cancel，避免「模型反复调工具 / MCP 卡死」
+        #    让用户无限等待；取消后要把任务收完，否则事件循环关闭时报 Task destroyed。
+        deadline = asyncio.get_running_loop().time() + AGENT_TURN_TIMEOUT
+        timed_out = False
         while not agent_done.is_set():
+            if asyncio.get_running_loop().time() > deadline:
+                timed_out = True
+                agent_task.cancel()
+                break
             try:
                 # 使用短超时轮询队列，实现实时推送
                 event = await asyncio.wait_for(thinking_queue.get(), timeout=0.1)
@@ -755,6 +767,21 @@ async def get_agent_stream_response(
             except TimeoutError:
                 # 超时是正常的，继续等待
                 continue
+
+        if timed_out:
+            await asyncio.gather(agent_task, return_exceptions=True)
+            logger.error(f"【Agent流式响应】超过 {AGENT_TURN_TIMEOUT} 秒未完成，已中止")
+            timeout_event = {
+                "type": "error",
+                "content": (
+                    f"本轮超过 {AGENT_TURN_TIMEOUT} 秒未完成，已中止。"
+                    "可以换一个更具体的问法再试。"
+                ),
+                "session_id": session_id,
+            }
+            yield f"data: {json.dumps(timeout_event, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done'}, ensure_ascii=False)}\n\n"
+            return
 
         # Agent 已完成，推送队列中剩余的所有思考事件
         while not thinking_queue.empty():

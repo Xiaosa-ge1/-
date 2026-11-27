@@ -92,6 +92,13 @@ def service(monkeypatch):
 
 
 def _call(tool, args: dict) -> str:
+    # 2026-11-27：副作用工具加了确认闸（confirmed=true 才执行）。
+    # 这些用例测的是「确认之后能不能做对」，所以默认按已确认走；
+    # 闸门本身由 test_副作用工具未确认时不执行 单独锁。
+    schema = tool.args_schema.model_json_schema()
+    if "confirmed" in schema.get("properties", {}):
+        args = {**args, "confirmed": True}
+
     async def run():
         set_current_user_id("user-1")
         return await tool.ainvoke(args)
@@ -195,9 +202,27 @@ def test_删不存在的笔记(service):
 
 
 def test_删除工具没有批量参数():
-    """批量删入口不暴露给模型：说「删掉那些」时应该先列候选让用户挑。"""
+    """批量删入口不暴露给模型：说「删掉那些」时应该先列候选让用户挑。
+
+    2026-11-27 加 `confirmed`：有副作用的工具必须显式确认，
+    这个参数出现在 schema 里，模型不传就不执行。
+    """
     schema = delete_note_tool.args_schema.model_json_schema()
-    assert set(schema["properties"]) == {"note_id"}
+    assert set(schema["properties"]) == {"note_id", "confirmed"}
+    assert schema["properties"]["confirmed"]["default"] is False
+
+
+def test_副作用工具未确认时不执行(service):
+    """没传 confirmed 必须原地拒绝，不能「先做了再说」"""
+    service.add("n1", "要删的", "内容")
+
+    async def run():
+        set_current_user_id("user-1")
+        return await delete_note_tool.ainvoke({"note_id": "n1"})
+
+    result = asyncio.run(run())
+    assert "未执行" in result and "确认" in result
+    assert service.deleted == [], "没确认就删了，闸门等于没有"
 
 
 # ======================================================================

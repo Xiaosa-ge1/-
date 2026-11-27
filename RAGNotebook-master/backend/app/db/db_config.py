@@ -168,6 +168,78 @@ async def _migrate_review_unique(conn):
     await conn.run_sync(_check)
 
 
+async def _migrate_plan_rule_unique(conn):
+    """给 `notes(plan_rule_id, plan_date)` 补唯一索引，并先合并并发生成的重复。
+
+    🔴 2026-11-27：`GET /plans` 首屏会并发发两个请求（看板 + 归档），
+    `materialize_rules` 的幂等靠「先查 existing 再插入」，两个事务都看不到
+    对方未提交的行，于是各插一份。实际数据里 11-20 / 11-21 的「每日总结」
+    就这样各多出一条（created_at 同秒）。
+
+    唯一索引是唯一可靠的兜底：MySQL 允许多个 NULL，手建计划
+    （`plan_rule_id IS NULL`）不受影响；SQLite 同样如此。
+
+    幂等：索引存在即跳过；建索引前每组按「创建时间最早 → id 最小」保留一条。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "notes" not in inspector.get_table_names():
+            return
+        index_names = {idx["name"] for idx in inspector.get_indexes("notes")}
+        if "uq_notes_rule_date" in index_names:
+            return
+
+        dups = sync_conn.execute(text(
+            "SELECT plan_rule_id, plan_date FROM notes "
+            "WHERE plan_rule_id IS NOT NULL AND plan_date IS NOT NULL "
+            "GROUP BY plan_rule_id, plan_date HAVING COUNT(*) > 1"
+        )).fetchall()
+
+        for rule_id, plan_date in dups:
+            keep = sync_conn.execute(text(
+                "SELECT id FROM notes WHERE plan_rule_id = :rid AND plan_date = :d "
+                "ORDER BY created_at ASC, id ASC LIMIT 1"
+            ), {"rid": rule_id, "d": plan_date}).scalar()
+            result = sync_conn.execute(text(
+                "DELETE FROM notes WHERE plan_rule_id = :rid AND plan_date = :d AND id <> :keep"
+            ), {"rid": rule_id, "d": plan_date, "keep": keep})
+            logger.warning(
+                f"[migrate] 合并重复日常实例 rule={rule_id} date={plan_date} "
+                f"保留 {keep}，删除 {result.rowcount} 条"
+            )
+
+        sync_conn.execute(text(
+            "CREATE UNIQUE INDEX uq_notes_rule_date ON notes (plan_rule_id, plan_date)"
+        ))
+        logger.info("[migrate] 已创建唯一索引 uq_notes_rule_date(notes.plan_rule_id, plan_date)")
+
+    await conn.run_sync(_check)
+
+
+async def _migrate_kb_source_20261127(conn):
+    """给 `kb_documents` 加网页来源两列（2026-11-27）。
+
+    `create_all` 只建缺失的表，不会给已有表加列 —— 老库必须走 ALTER。
+    幂等：逐列检查，存在就跳过。
+    """
+    def _check(sync_conn):
+        inspector = inspect(sync_conn)
+        if "kb_documents" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("kb_documents")}
+        if "source_url" not in cols:
+            sync_conn.execute(text(
+                "ALTER TABLE kb_documents ADD COLUMN source_url VARCHAR(1024) NULL COMMENT '网页来源 URL'"
+            ))
+        if "source_kind" not in cols:
+            sync_conn.execute(text(
+                "ALTER TABLE kb_documents ADD COLUMN source_kind VARCHAR(16) NOT NULL DEFAULT 'file' COMMENT '来源类型'"
+            ))
+        logger.info("[migrate] kb_documents 来源列已就绪")
+
+    await conn.run_sync(_check)
+
+
 async def _migrate_plan_defaults(conn):
     """把历史数据的 `note_type` / `plan_done` 归一化。
 
@@ -349,6 +421,8 @@ async def init_db():
         await _migrate_plan_duration(conn)
         await _migrate_review_default_off(conn)
         await _migrate_review_wipe_20261122(conn)
+        await _migrate_plan_rule_unique(conn)
+        await _migrate_kb_source_20261127(conn)
 
 # 依赖项
 async def get_db():

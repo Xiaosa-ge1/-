@@ -544,16 +544,34 @@ async def mark_reviewed_tool(note_id: str) -> str:
             logger.error(f"标记回顾失败: {e}")
             return f"标记回顾时出错: {str(e)}"
 
+def _need_confirm(action: str) -> str:
+    """副作用工具的确认闸（2026-11-27）。
+
+    模型必须先向用户复述、拿到明确同意，再带 `confirmed=true` 重新调用。
+    只靠提示词约束时，模型「觉得用户已经同意了」就会直接动手；
+    参数必填能逼它显式走这一步，也让日志里能看出它有没有确认过。
+    """
+    return (
+        f"⚠️ 未执行：{action}会改动数据。"
+        "请先向用户确认要做什么，得到明确同意（「对」「可以」「删吧」）后，"
+        "再带 confirmed=true 重新调用这个工具。"
+    )
+
+
 @tool(description=(
     "创建一篇新笔记。参数 title 为笔记标题，content 为笔记内容"
     "（支持Markdown格式，可选，不传则只创建标题）。"
     "创建后会自动生成向量索引和智能标签。"
+    "🔴 只有用户明确要求记下来时才调用，且必须传 confirmed=true；"
+    "用户只是在讨论、没让你存时不要建。"
 ))
-async def create_note_tool(title: str, content: str = "") -> str:
+async def create_note_tool(title: str, content: str = "", confirmed: bool = False) -> str:
     """创建笔记工具"""
     user_id = get_current_user_id_from_context()
     if not user_id:
         return "错误: 无法确定用户身份"
+    if not confirmed:
+        return _need_confirm("创建笔记")
     from app.schemas.models import NoteCreate
     async with AsyncSessionLocal() as db:
         try:
@@ -573,12 +591,14 @@ async def create_note_tool(title: str, content: str = "") -> str:
     "② append = 在原文末尾追加（用户说「加一句」「补充一点」「后面接上」时用这个，不丢原文）。"
     "只改标题就只传 title。"
     "⚠️ 改不了计划：计划用 update_plan_tool。"
+    "🔴 content 是整篇替换，会覆盖原文，调用前必须让用户确认，并传 confirmed=true。"
 ))
 async def update_note_tool(
     note_id: str,
     title: str | None = None,
     content: str | None = None,
     append: str | None = None,
+    confirmed: bool = False,
 ) -> str:
     """修改笔记：改标题 / 整篇替换正文 / 末尾追加"""
     user_id = get_current_user_id_from_context()
@@ -592,6 +612,8 @@ async def update_note_tool(
         return "参数错误: content（整篇替换）和 append（末尾追加）只能传一个"
     if title is None and content is None and append is None:
         return "参数错误: 至少要给一项 —— title / content / append"
+    if not confirmed:
+        return _need_confirm("修改笔记")
 
     from app.schemas.models import NoteUpdate
 
@@ -637,7 +659,7 @@ async def update_note_tool(
     "用户明确说「删掉那篇」就直接删；不确定是哪一篇时先问一句。"
     "⚠️ 删不了计划：计划用 delete_plan_tool。"
 ))
-async def delete_note_tool(note_id: str) -> str:
+async def delete_note_tool(note_id: str, confirmed: bool = False) -> str:
     """删除笔记（一次一篇）"""
     user_id = get_current_user_id_from_context()
     if not user_id:
@@ -646,6 +668,8 @@ async def delete_note_tool(note_id: str) -> str:
     note_id = (note_id or "").strip()
     if not note_id:
         return "参数错误: 需要 note_id，先用 find_notes_tool 查到要删的那一篇"
+    if not confirmed:
+        return _need_confirm("删除笔记")
 
     async with AsyncSessionLocal() as db:
         try:
@@ -672,7 +696,9 @@ async def delete_note_tool(note_id: str) -> str:
     "⚠️ 默认**保留原笔记**；只有用户明确说「合并完把原来的删掉」才传 delete_originals=true。"
     "合并后的新笔记会重新生成向量索引，原笔记不动。"
 ))
-async def merge_notes_tool(note_ids: list[str], title: str, delete_originals: bool = False) -> str:
+async def merge_notes_tool(
+    note_ids: list[str], title: str, delete_originals: bool = False, confirmed: bool = False
+) -> str:
     """合并多篇笔记（默认保留原件，先建后删）"""
     user_id = get_current_user_id_from_context()
     if not user_id:
@@ -687,6 +713,8 @@ async def merge_notes_tool(note_ids: list[str], title: str, delete_originals: bo
     title = (title or "").strip()
     if not title:
         return "参数错误: 需要给合并后的笔记一个标题"
+    if not confirmed:
+        return _need_confirm("合并笔记")
 
     from app.schemas.models import NoteCreate
 
@@ -795,6 +823,7 @@ async def create_plan_tool(
     end: str = "",
     duration: int = 0,
     priority: str = "normal",
+    confirmed: bool = False,
 ) -> str:
     """创建计划工具"""
     user_id = get_current_user_id_from_context()
@@ -804,6 +833,8 @@ async def create_plan_tool(
     cleaned = (title or "").strip()
     if not cleaned:
         return "参数错误: title 不能为空"
+    if not confirmed:
+        return _need_confirm("创建计划")
 
     try:
         target = _parse_date_bound(plan_date, end_of_day=False)
@@ -940,6 +971,7 @@ async def update_plan_tool(
     duration: int = 0,
     priority: str = "",
     done: bool | None = None,
+    confirmed: bool = False,
 ) -> str:
     """更新计划工具（勾完成 / 挪日期 / 改时段 / 改标题）"""
     user_id = get_current_user_id_from_context()
@@ -949,6 +981,9 @@ async def update_plan_tool(
     plan_id = (plan_id or "").strip()
     if not plan_id:
         return "参数错误: 需要 plan_id，先用 list_plans_tool 查到要改的那条"
+    # 勾完成是高频低风险动作，不设闸；改标题/日期/时段会动到用户安排，必须确认
+    if not confirmed and (title or plan_date or start or end or duration or priority):
+        return _need_confirm("修改计划")
 
     target_date = None
     if (plan_date or "").strip():
@@ -1027,7 +1062,7 @@ async def update_plan_tool(
     "⚠️ 只删计划，删不了笔记。"
     "用户已经明确说「删掉 / 取消那条」就直接删；只是抱怨或犹豫时先问一句再删。"
 ))
-async def delete_plan_tool(plan_id: str) -> str:
+async def delete_plan_tool(plan_id: str, confirmed: bool = False) -> str:
     """删除计划工具"""
     user_id = get_current_user_id_from_context()
     if not user_id:
@@ -1036,6 +1071,8 @@ async def delete_plan_tool(plan_id: str) -> str:
     plan_id = (plan_id or "").strip()
     if not plan_id:
         return "参数错误: 需要 plan_id，先用 list_plans_tool 查到要删的那条"
+    if not confirmed:
+        return _need_confirm("删除计划")
 
     async with AsyncSessionLocal() as db:
         try:

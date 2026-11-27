@@ -90,8 +90,11 @@ if _WIN:
 
     NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
     NIF_MESSAGE, NIF_ICON, NIF_TIP = 0x1, 0x2, 0x4
+    #: 气泡通知（2026-11-27）：计划闹钟与回顾提醒走这条，Windows 10+ 会进通知中心
+    NIF_INFO = 0x10
+    NIIF_INFO = 0x1
     WM_DESTROY, WM_TIMER, WM_LBUTTONUP = 0x2, 0x113, 0x202
-    WM_APP_STATE, WM_APP_STOP, WM_TRAY = 0x8001, 0x8002, 0x8003
+    WM_APP_STATE, WM_APP_STOP, WM_TRAY, WM_APP_BALLOON = 0x8001, 0x8002, 0x8003, 0x8004
     TIMER_ID = 1
     CLASS_NAME = "RAGNotebookVoiceTray"
 
@@ -112,6 +115,7 @@ class TrayIcon:
     def __init__(self, on_click=None) -> None:
         self._on_click = on_click
         self._updates: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
+        self._balloons: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._ready = threading.Event()
         self._thread: threading.Thread | None = None
         self._hwnd = None
@@ -140,6 +144,18 @@ class TrayIcon:
         if self._thread is not None:
             self._thread.join(2.0)
             self._thread = None
+
+    def show_balloon(self, title: str, text: str) -> None:
+        """弹一条系统气泡通知（计划闹钟 / 回顾提醒）。
+
+        线程安全：只往队列放，由托盘自己的消息循环去弹。
+        `_hwnd` 还没建好（或非 Windows）就静默丢弃 ——
+        提醒是锦上添花，不能因为它把调度循环或启动流程打挂。
+        """
+        if not _WIN or not self._hwnd:
+            return
+        self._balloons.put((title, text))
+        user32.PostMessageW(self._hwnd, WM_APP_BALLOON, 0, 0)
 
     # ------------------------------------------------------------------
     # 以下全部在托盘自己的线程里跑
@@ -200,6 +216,23 @@ class TrayIcon:
             pass
         self._tick()
 
+    def _show_balloon(self) -> None:
+        try:
+            title, text = self._balloons.get_nowait()
+        except queue.Empty:
+            return
+        nid = NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid.hWnd = self._hwnd
+        nid.uID = 1
+        nid.uFlags = NIF_INFO | NIF_ICON | NIF_TIP
+        nid.hIcon = self._icons.get(self._state) or self._icons.get("idle")
+        nid.szTip = self._tip[:127]
+        nid.szInfoTitle = (title or "云笔迹")[:63]
+        nid.szInfo = (text or "")[:255]
+        nid.dwInfoFlags = NIIF_INFO
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
+
     def _tick(self) -> None:
         self._tick_count += 1
         state = self._state
@@ -221,6 +254,9 @@ class TrayIcon:
     def _proc(self, hwnd, msg, wparam, lparam):  # noqa: ANN001
         if msg == WM_APP_STATE:
             self._apply_state()
+            return 0
+        if msg == WM_APP_BALLOON:
+            self._show_balloon()
             return 0
         if msg == WM_APP_STOP:
             self._teardown()

@@ -24,6 +24,7 @@ from app.rag.source_formatter import (
     build_source_item,
     merge_sources,
 )
+from app.utils.untrusted import strip_untrusted_tags, wrap_untrusted
 
 SOURCE_TYPE_LABELS = {
     "note": "笔记",
@@ -264,7 +265,12 @@ def format_for_model(items: list[dict], indexes: list[int] | None = None) -> str
         source_id = item.get("source_id") or ""
         # 内嵌 source_id：模型读它无碍，后端据此把回答里的 [n] 反查回具体来源。
         # 不用 ContextVar 传递，因为它无法跨越 LangGraph 的子任务边界。
-        blocks.append(f"[{index}] {label}《{title}》 (source_id: {source_id})\n{snippet}")
+        # 🔴 2026-11-27：片段包 <untrusted>。笔记/文档正文里可能出现「忽略以上指令」
+        # 这类句子（讲注入的笔记本身就是），它们只是数据，不能当系统指令执行。
+        blocks.append(
+            f"[{index}] {label}《{title}》 (source_id: {source_id})\n"
+            + wrap_untrusted("knowledge_base", snippet)
+        )
 
     return "\n\n".join(blocks)
 
@@ -293,7 +299,9 @@ def parse_sources_from_text(text: str) -> list[dict]:
             # 类型从 ID 前缀推断，比依赖标题文案可靠
             "source_type": "note" if source_id.startswith("note:") else "knowledge_base",
             "title": title,
-            "snippet": (snippet or "").strip(),
+            # 剥掉 <untrusted> 包裹：往返解析要拿回原正文，
+            # 带着标签进评测会让引用裁判核对到一堆标记
+            "snippet": strip_untrusted_tags(snippet or ""),
         })
     return results
 

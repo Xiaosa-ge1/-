@@ -152,7 +152,8 @@ def _invoke_create_plan(args: dict) -> str:
     from app.agent.agent_tools import create_plan_tool, set_current_user_id
 
     set_current_user_id("u1")
-    return asyncio.run(create_plan_tool.ainvoke(args))
+    # 这些用例测的是「确认之后回执怎么写」；确认闸本身另有测试
+    return asyncio.run(create_plan_tool.ainvoke({**args, "confirmed": True}))
 
 
 def test_create_plan_receipt_warns_when_time_not_parsed(monkeypatch):
@@ -216,6 +217,10 @@ def _invoke_tool(tool, args: dict) -> str:
     from app.agent.agent_tools import set_current_user_id
 
     set_current_user_id("u1")
+    # 有副作用的工具加了确认闸（2026-11-27），这里按「用户已确认」执行
+    schema = tool.args_schema.model_json_schema()
+    if "confirmed" in schema.get("properties", {}):
+        args = {**args, "confirmed": True}
     return asyncio.run(tool.ainvoke(args))
 
 
@@ -389,45 +394,106 @@ def test_plan_end_clamps_at_midnight():
     assert _fmt_minutes(_plan_end_minutes(_mk_plan(start=(23, 50), dur=30))) == "23:59"
 
 
-def test_schedule_lands_after_previous_with_break():
-    """落点规则 1：接在上一条的「结束 + 休息」之后"""
+def test_schedule_no_longer_infers_start_time():
+    """2026-11-27 拍板：拖动只改顺序，**不再**推开始时刻。
+
+    锁死这个行为 —— `_resolve_drop_start` 一旦被加回来，用户
+    「拖到 21 点任务之前就被自动标一个开始时间」的老毛病就会复发。
+    """
 
     from app.services.note_service import NoteService
 
-    others = [_mk_plan(start=(9, 0), dur=60, brk=10)]
-    assert NoteService._resolve_drop_start(others, 1, _mk_plan(dur=30)) == 10 * 60 + 10
+    assert not hasattr(NoteService, "_resolve_drop_start")
 
 
-def test_schedule_lands_before_next():
-    """落点规则 2：上面没有，就从下面那条往前推"""
-    from app.services.note_service import NoteService
+def test_plan_order_columns_and_unique_index():
+    """顺序、提醒、打开记录三组列必须在模型上，且幂等靠唯一索引兜底。
 
-    others = [_mk_plan(start=(9, 0), dur=60)]
-    assert NoteService._resolve_drop_start(others, 0, _mk_plan(dur=30)) == 8 * 60 + 30
+    🔴 唯一索引是「并发补生成」的唯一可靠防线：
+    `GET /plans` 首屏会并发发两个请求，先查后插挡不住。
+    """
+
+    columns = {c.name for c in Note.__table__.columns}
+    assert {
+        "plan_order",
+        "plan_remind",
+        "plan_remind_at",
+        "plan_reminded_at",
+        "last_opened_at",
+        "last_review_nudge_at",
+    } <= columns
+
+    indexes = {idx.name: idx for idx in Note.__table__.indexes}
+    assert "uq_notes_rule_date" in indexes
+    assert indexes["uq_notes_rule_date"].unique is True
 
 
-def test_schedule_on_empty_day_starts_at_nine():
-    """落点规则 3：该日没有锚点时从 09:00 起铺，否则拖过去没有任何参照"""
-    from app.services.note_service import NoteService
+def _remind_plan(start=None, remind_at=None, remind=True, done=False, day=None):
+    from datetime import date, time
 
-    assert NoteService._resolve_drop_start([], 0, _mk_plan(dur=30)) == 9 * 60
-    assert NoteService._resolve_drop_start([], 2, _mk_plan(dur=30)) == 9 * 60 + 60
-
-
-def test_schedule_index_beyond_length_does_not_crash():
-    """index 可能大于列表长度（拖进空分组），不能 list[i] 直接炸"""
-    from app.services.note_service import NoteService
-
-    assert NoteService._resolve_drop_start([], 9, _mk_plan(dur=30)) == 9 * 60 + 9 * 30
+    return Note(
+        title="t", content="", note_type="plan",
+        plan_date=day or date(2026, 11, 27),
+        plan_done=done,
+        plan_start=time(*start) if start else None,
+        plan_remind=remind,
+        plan_remind_at=time(*remind_at) if remind_at else None,
+    )
 
 
-def test_schedule_skips_timeless_neighbours():
-    """相邻条目没有开始时间时继续往上找，不能被一条「未定时间」截断"""
+def test_reminder_falls_back_to_start():
+    """没单独设提醒时刻时，用开始时间 —— 这是老用户唯一会填的时间"""
+    from datetime import datetime
 
-    from app.services.note_service import NoteService
+    from app.services.note_service import plan_remind_due
 
-    others = [_mk_plan(start=(9, 0), dur=60), _mk_plan()]
-    assert NoteService._resolve_drop_start(others, 2, _mk_plan(dur=30)) == 10 * 60
+    due = plan_remind_due(_remind_plan(start=(9, 0)), datetime(2026, 11, 27, 9, 1))
+    assert due == datetime(2026, 11, 27, 9, 0)
+
+
+def test_reminder_prefers_independent_time():
+    """没开始时间的计划也要能开闹钟 —— 独立时刻优先于 start"""
+    from datetime import datetime
+
+    from app.services.note_service import plan_remind_due
+
+    plan = _remind_plan(start=(9, 0), remind_at=(21, 0))
+    assert plan_remind_due(plan, datetime(2026, 11, 27, 21, 5)) == datetime(2026, 11, 27, 21, 0)
+    # 早上 9 点不该因为 start 是 9 点就提前响
+    assert plan_remind_due(plan, datetime(2026, 11, 27, 9, 5)) is None
+
+
+def test_reminder_without_any_time_never_fires():
+    """两个时间都没有时不能瞎猜一个时刻 —— 返回 None，写入时也会被兜底关掉"""
+    from datetime import datetime
+
+    from app.services.note_service import plan_remind_due
+
+    assert plan_remind_due(_remind_plan(), datetime(2026, 11, 27, 12, 0)) is None
+
+
+def test_reminder_ignores_future_and_done():
+    from datetime import datetime
+
+    from app.services.note_service import plan_remind_due
+
+    now = datetime(2026, 11, 27, 8, 59)
+    assert plan_remind_due(_remind_plan(start=(9, 0)), now) is None
+    assert plan_remind_due(
+        _remind_plan(start=(9, 0), done=True), datetime(2026, 11, 27, 9, 1)
+    ) is None
+
+
+def test_reminder_skips_stale_beyond_window():
+    """进程关了一周再开，不能把陈年提醒一次性刷出来"""
+    from datetime import datetime
+
+    from app.services.note_service import plan_remind_due
+
+    # 09:00 到点，22:00 才开机 → 超过 12 小时窗口
+    assert plan_remind_due(_remind_plan(start=(9, 0)), datetime(2026, 11, 27, 22, 0)) is None
+    # 20:59 仍在窗口内
+    assert plan_remind_due(_remind_plan(start=(9, 0)), datetime(2026, 11, 27, 20, 59)) is not None
 
 
 def test_insert_index_handles_missing_anchor():

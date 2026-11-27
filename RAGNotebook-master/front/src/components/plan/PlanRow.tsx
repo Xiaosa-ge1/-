@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, GripVertical, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Check, GripVertical, SlidersHorizontal, Trash2, Bell } from 'lucide-react'
 import type { Note } from '../../types/api'
 import type { PlanUpdatePayload } from '../../api/plan'
 
@@ -42,13 +42,44 @@ export default function PlanRow({
   const [start, setStart] = useState(plan.plan_start ?? '')
   const [duration, setDuration] = useState(String(plan.plan_duration ?? ''))
   const [breakMin, setBreakMin] = useState(String(plan.plan_break ?? 0))
+  const [remindAt, setRemindAt] = useState(plan.plan_remind_at ?? '')
+  /** 点了「开」但还没有任何可用时刻：先亮出输入框，等用户选完再提交 */
+  const [remindDraft, setRemindDraft] = useState(false)
 
-  // 服务端返回的新值要能覆盖草稿（拖动排程后开始时刻会变）
+  // 服务端返回的新值要能覆盖草稿（拖动/编辑后开始时刻会变）
   useEffect(() => {
     setStart(plan.plan_start ?? '')
     setDuration(String(plan.plan_duration ?? ''))
     setBreakMin(String(plan.plan_break ?? 0))
-  }, [plan.plan_start, plan.plan_duration, plan.plan_break])
+    setRemindAt(plan.plan_remind_at ?? '')
+  }, [plan.plan_start, plan.plan_duration, plan.plan_break, plan.plan_remind_at])
+
+  /**
+   * 提醒开关（2026-11-27）。
+   *
+   * 🔴 用户拍板「没开始时间也能开」：没 start 时不能静默开一个不响的闹钟，
+   * 也不能替用户编一个时刻 —— 先亮出输入框，等他选。
+   */
+  const remindOn = Boolean(plan.plan_remind)
+  const toggleRemind = () => {
+    if (remindOn) {
+      setRemindDraft(false)
+      onUpdate(plan.id, { remind: false })
+      return
+    }
+    if (plan.plan_start || remindAt) {
+      onUpdate(plan.id, { remind: true, ...(remindAt ? { remind_at: remindAt } : {}) })
+      return
+    }
+    setRemindDraft(true)
+  }
+
+  const commitRemind = () => {
+    const value = remindAt.trim()
+    if (!value) return
+    onUpdate(plan.id, { remind: true, remind_at: value })
+    setRemindDraft(false)
+  }
 
   /** 失焦才提交：输入 12 分钟的中间态是 1，逐字提交会打出两次无意义的请求 */
   const commit = () => {
@@ -89,8 +120,8 @@ export default function PlanRow({
           type="button"
           {...attributes}
           {...listeners}
-          aria-label="拖动调整日期和时段"
-          title="拖动调整日期和时段"
+          aria-label="拖动调整日期与顺序"
+          title="拖动调整日期与顺序（不改时间）"
           className="shrink-0 -ml-1 p-0.5 rounded text-[var(--color-text-placeholder)] opacity-40 group-hover:opacity-100 hover:text-[var(--color-text-secondary)] cursor-grab active:cursor-grabbing touch-none"
         >
           <GripVertical size={13} />
@@ -130,15 +161,6 @@ export default function PlanRow({
           </span>
         )}
 
-        {plan.plan_deferred_from && (
-          <span
-            title={`原定 ${plan.plan_deferred_from}`}
-            className="text-[10px] px-1 py-0.5 rounded border border-[var(--color-border)] text-[var(--color-text-placeholder)] shrink-0"
-          >
-            ← 顺延
-          </span>
-        )}
-
         <button
           type="button"
           onClick={() => navigate(`/notes/${plan.id}?from=/plan`)}
@@ -153,7 +175,7 @@ export default function PlanRow({
         </button>
 
         {busy && (
-          <span className="text-[10px] text-[var(--color-text-placeholder)] shrink-0">排程中</span>
+          <span className="text-[10px] text-[var(--color-text-placeholder)] shrink-0">保存中</span>
         )}
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -249,10 +271,40 @@ export default function PlanRow({
             </div>
           </div>
 
+          {/* 到点提醒：没开始时间也能开，但要先选一个提醒时刻 */}
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] text-[var(--color-text-placeholder)]">提醒</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleRemind}
+                aria-pressed={remindOn}
+                title={remindOn ? '关闭到点提醒' : '到点提醒我'}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors ${
+                  remindOn
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                    : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]'
+                }`}
+              >
+                <Bell size={11} />
+                {remindOn ? '开' : '关'}
+              </button>
+              {(remindOn || remindDraft) && (
+                <input
+                  type="time"
+                  value={remindAt}
+                  placeholder={plan.plan_start ? `同开始 ${plan.plan_start}` : '选时间'}
+                  onChange={(e) => setRemindAt(e.target.value)}
+                  onBlur={commitRemind}
+                  title={plan.plan_start ? '留空则跟着开始时间走' : '必须选一个时刻'}
+                  className="px-2 py-1 rounded border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)]"
+                />
+              )}
+            </div>
+          </div>
+
           <p className="w-full text-[10px] text-[var(--color-text-placeholder)] leading-relaxed">
-            结束时刻按开始时间加时长算。
-            <span className="text-[var(--color-text-secondary)]">休息</span>
-            做完后留的空档，排下一条时会算进去。
+            结束时刻按开始时间加时长算。拖动只调整顺序，不会改这里的时间。
           </p>
         </div>
       )}

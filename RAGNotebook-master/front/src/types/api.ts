@@ -44,8 +44,16 @@ export interface Note {
   plan_duration?: number | null
   /** 这条做完之后的缓冲（分钟），只参与拖动排程，列表里不显示 */
   plan_break?: number
-  /** 从哪天顺延过来的 YYYY-MM-DD，跨天拖动时写入 */
+  /** 🔴 已停用（2026-11-27）：不再写入，旧数据可能还有值，前端不再展示 */
   plan_deferred_from?: string | null
+  /** 同一天内的手动顺序。拖动只改这个，不再改开始时间 */
+  plan_order?: number | null
+  /** 到点提醒：没设开始时间的计划也能开，靠独立的 remind_at */
+  plan_remind?: boolean
+  plan_remind_at?: string | null
+  plan_reminded_at?: string | null
+  /** 用户最后一次打开正文的时间（null = 从未打开） */
+  last_opened_at?: string | null
   /** normal / urgent */
   plan_priority?: string
   /** 是否参与每日回顾。新建时按设置页的「分类默认规则」判定，之后逐篇可改 */
@@ -144,9 +152,12 @@ export interface PlanPayload {
   /** 做完之后的缓冲分钟数 */
   break_min?: number
   priority?: 'normal' | 'urgent'
+  /** 到点提醒。没开始时间也能开，但必须给 remind_at */
+  remind?: boolean
+  remind_at?: string
 }
 
-/** 拖动落点：只说放到哪天、在哪两条之间，具体几点由后端算 */
+/** 拖动落点：只说放到哪天、在哪两条之间。顺序由 plan_order 承担，不动时间 */
 export interface PlanSchedulePayload {
   plan_date: string
   after_id?: string
@@ -238,6 +249,9 @@ export interface KnowledgeDocument {
   created_at: string | null
   /** null / 不传 = 未分类 */
   folder_id?: string | null
+  /** 网页来源；本地文件为空 */
+  source_url?: string | null
+  source_kind?: 'file' | 'web'
 }
 
 /** 知识库文件夹。parent_id 为空表示在根下 */

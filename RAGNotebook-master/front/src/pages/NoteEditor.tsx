@@ -195,6 +195,9 @@ export default function NoteEditor() {
       return
     }
     setLoading(true)
+    // 上报「用户打开了这篇」：回顾提醒靠它判断「长期没打开」。
+    // 不等结果、失败静默 —— 打开笔记不该因为埋点失败而卡住。
+    void notesApi.markOpened(id).catch(() => {})
     notesApi.get(id).then((res) => {
       const note = res.data as Note
       setTitle(note.title)

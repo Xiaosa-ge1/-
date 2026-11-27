@@ -151,9 +151,10 @@ class StatsService:
     ) -> list[dict]:
         """当月每天的计划完成情况。
 
-        分母 = 当天排的计划 + 当天被拖走的计划（`plan_deferred_from` 命中）。
-        被拖走的那条**只进分母不进分子** —— 它当天确实没完成，
-        不能因为第二天补上了就让昨天变成满分。
+        🔴 2026-11-27 改口径：分母**只算当天排的计划**。
+        改前会把「当天被拖走的计划」按 `plan_deferred_from` 加回原定日的分母，
+        用来表达「它当天确实没完成」。用户拍板不要「顺延」这套语义，
+        跨天拖动就是改日期，不再追溯原定日。
         """
         own = (await db.execute(
             select(
@@ -175,25 +176,6 @@ class StatsService:
             key = _as_date(day)
             bucket[key] = {"total": int(total or 0), "done": int(done or 0)}
 
-        # 拖走的：不计完成，只加分母
-        moved = (await db.execute(
-            select(Note.plan_deferred_from, func.count(Note.id))
-            .where(
-                Note.user_id == user_id,
-                Note.note_type == "plan",
-                Note.plan_deferred_from >= start,
-                Note.plan_deferred_from < end,
-                # 同日拖动不算「当天没完成」，否则会自己跟自己重复计数
-                Note.plan_deferred_from != Note.plan_date,
-            )
-            .group_by(Note.plan_deferred_from)
-        )).all()
-
-        for day, count in moved:
-            key = _as_date(day)
-            item = bucket.setdefault(key, {"total": 0, "done": 0})
-            item["total"] += int(count or 0)
-
         return [
             {"date": key.isoformat(), "total": val["total"], "done": val["done"]}
             for key, val in sorted(bucket.items())
@@ -202,7 +184,7 @@ class StatsService:
     async def _plan_totals_on(
         self, db: AsyncSession, user_id: str, day: date
     ) -> tuple[int, int]:
-        """某一天（默认今天）的完成数与总数，口径同上。"""
+        """某一天（默认今天）的完成数与总数，口径同上：只算当天排的。"""
         own = (await db.execute(
             select(func.count(Note.id), func.coalesce(func.sum(Note.plan_done), 0))
             .where(
@@ -211,17 +193,8 @@ class StatsService:
                 Note.plan_date == day,
             )
         )).first()
-        moved = (await db.execute(
-            select(func.count(Note.id))
-            .where(
-                Note.user_id == user_id,
-                Note.note_type == "plan",
-                Note.plan_deferred_from == day,
-                Note.plan_deferred_from != Note.plan_date,
-            )
-        )).scalar()
 
-        total = int((own[0] if own else 0) or 0) + int(moved or 0)
+        total = int((own[0] if own else 0) or 0)
         done = int((own[1] if own else 0) or 0)
         return total, done
 

@@ -1,4 +1,7 @@
-"""统计口径测试 —— 连续天数、月边界、计划完成率（含「拖走计入分母」）。
+"""统计口径测试 —— 连续天数、月边界、计划完成率。
+
+2026-11-27 改口径：计划完成率的分母只算「当天排的计划」，
+跨天拖动不再用 `plan_deferred_from` 回溯原定日。
 
 不连真实数据库：项目的测试全是不依赖运行环境的纯逻辑/打桩风格，
 引入 aiosqlite 会让 CI 多一层依赖。这里用按顺序返回预设行的假 DB，
@@ -85,25 +88,23 @@ def test_empty_history_has_no_streak():
     assert compute_streaks([], date(2026, 11, 12)) == (0, 0)
 
 
-def test_plan_completion_counts_deferred_into_denominator():
-    """2026-11-12 用户拍板：拖到明天的计划算「今天没完成」。
+def test_plan_completion_ignores_deferred():
+    """🔴 2026-11-27 改口径：顺延不再计入原定日的分母。
 
-    12 号当天排了 5 条完成 3 条，另有 2 条被拖到 13 号 ——
-    分母必须是 7，分子仍是 3。否则「做不完就拖」能把完成率刷成 100%。
+    改前（11-12 拍板）会把「当天被拖走的计划」加回分母，防止「做不完就拖」
+    把完成率刷成 100%。用户现在明确不要顺延这套语义 —— 跨天拖动就是改日期，
+    12 号当天排了 5 条完成 3 条，分母就是 5，不再追溯被拖走的那 2 条。
     """
-    db = _SeqDB([
-        [(date(2026, 11, 12), 5, 3)],   # 当天排的
-        [(date(2026, 11, 12), 2)],      # 被拖走的
-    ])
+    db = _SeqDB([[(date(2026, 11, 12), 5, 3)]])
     days = asyncio.run(
         StatsService()._plan_days(db, "u1", date(2026, 11, 1), date(2026, 12, 1))
     )
-    assert days == [{"date": "2026-11-12", "total": 7, "done": 3}]
+    assert days == [{"date": "2026-11-12", "total": 5, "done": 3}]
 
 
 def test_plan_completion_keeps_empty_days_out():
     """没排计划的日子不该在数组里出现 —— 前端靠这一点区分「0%」和「没安排」。"""
-    db = _SeqDB([[], []])
+    db = _SeqDB([[]])
     days = asyncio.run(
         StatsService()._plan_days(db, "u1", date(2026, 11, 1), date(2026, 12, 1))
     )
@@ -119,9 +120,7 @@ def test_overview_aggregates_review_and_plan():
         date(2026, 11, 11),                       # since
         [date(2026, 11, 10), date(2026, 11, 11), date(2026, 11, 12)],  # 连击用
         [(date(2026, 11, 11), 2, 2), (date(2026, 11, 12), 5, 3)],      # 计划
-        [],
-        (5, 3),                                    # 今日 own
-        0,                                         # 今日 moved
+        (5, 3),                                    # 今日（只算当天排的）
     ])
     data = asyncio.run(
         StatsService().month_overview(db, "u1", 2026, 11)

@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Integer, String, Text, Time, or_
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Index, Integer, String, Text, Time, or_
 from sqlalchemy.sql import func
 
 from app.models.chat_history import Base
@@ -6,6 +6,13 @@ from app.models.chat_history import Base
 
 class Note(Base):
     __tablename__ = "notes"
+    # 🔴 2026-11-27：日常任务的幂等原来靠「先查再插」，但 `GET /plans` 首屏会并发
+    #    发两个请求（看板 + 归档），两个事务都查不到对方未提交的行，各插一份 ——
+    #    实际数据里 11-20/11-21 的「每日总结」就这样各多出一条。
+    #    唯一索引是唯一可靠的兜底：MySQL 允许多个 NULL，手建计划（plan_rule_id 为空）不受影响。
+    __table_args__ = (
+        Index("uq_notes_rule_date", "plan_rule_id", "plan_date", unique=True),
+    )
 
     id = Column(String(36), primary_key=True, comment="UUID")
     user_id = Column(String(36), index=True, nullable=False, comment="用户ID")
@@ -55,11 +62,44 @@ class Note(Base):
     )
     # 跨天拖动时记下原定日期。「本该昨天做」这个事实不能因为拖一下就消失 ——
     # 否则逾期提示拖一次就永久闭嘴，用户再也看不出哪些是滚过来的。
-    plan_deferred_from = Column(Date, comment="从哪天顺延过来的，仅跨天拖动时写入")
+    # 🔴 2026-11-27 起**不再写入**：用户明确不要「顺延」这套语义，
+    #    跨天拖动就是改日期，不打「← 顺延」徽章，统计也不再把它算进原定日的分母。
+    #    列保留只为旧数据可查。
+    plan_deferred_from = Column(Date, comment="🔴 已停用（2026-11-27）：历史顺延标记，不再写入")
     # 由哪条日常规则生成。既是溯源，也是「这条规则今天生成过没有」的幂等依据 ——
     # 没有它就只能靠标题加日期去猜，用户改过标题就失效了。
     plan_rule_id = Column(
         String(36), index=True, comment="来源规则 ID，手动建的计划为空",
+    )
+    # ---- 手动顺序（2026-11-27）----
+    # 改前拖动排程一定会算出具体开始时刻并落库 —— 因为列表按 plan_start 排序，
+    # 只改顺序不写时间，松手就会被弹回原位。用户要的是「拖动只改顺序，别动我的时间」，
+    # 所以顺序必须独立成一列：`plan_order` 小的在前，NULL 排最后（老数据走时间排序）。
+    plan_order = Column(
+        Integer, comment="同一天内的手动顺序，小的在前；NULL 表示未排序（回退按 plan_start）",
+    )
+
+    # ---- 到点提醒（2026-11-27）----
+    # 用户拍板：没设开始时间的计划**也能**开闹钟，所以提醒时刻必须独立一列，
+    # 不能拿 plan_start 当唯一来源；也不做「提前 N 分钟」。
+    plan_remind = Column(
+        Boolean, nullable=False, server_default="0", comment="是否开启到点提醒",
+    )
+    plan_remind_at = Column(
+        Time, comment="提醒时刻 HH:MM；为空时回退 plan_start，两者都空不允许开启",
+    )
+    plan_reminded_at = Column(
+        DateTime(timezone=True), comment="上次提醒时间，防止同一条重复推",
+    )
+
+    # ---- 回顾提醒（2026-11-27）----
+    # 「长期没打开」要有一个可判定的时间点。只有用户真正打开编辑器时上报，
+    # Agent 内部读正文不走这条链路，不会把「模型看过」算成「用户看过」。
+    last_opened_at = Column(
+        DateTime(timezone=True), comment="用户最后一次打开正文的时间；NULL = 从未打开",
+    )
+    last_review_nudge_at = Column(
+        DateTime(timezone=True), comment="上次推送回顾提醒的时间；7 天内不再推",
     )
 
     # ---- 复习资格（2026-11-07）----

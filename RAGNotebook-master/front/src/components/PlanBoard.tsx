@@ -19,6 +19,7 @@ import {
 import { ChevronRight, History, Plus } from 'lucide-react'
 import { planApi, type PlanUpdatePayload } from '../api/plan'
 import type { Note } from '../types/api'
+import { hasVoiceBridge } from '../utils/voiceBridge'
 import PlanRow from './plan/PlanRow'
 import PlanArchiveDrawer from './plan/PlanArchiveDrawer'
 import PlanRulePanel from './plan/PlanRulePanel'
@@ -50,13 +51,21 @@ function dayLabel(dateStr: string, today: string, tomorrow: string, yesterday: s
 
 /**
  * 和后端 `list_plans` 的 order_by 保持一致，否则拖动后本地顺序和刷新后不一样。
- * 未完成在前 → 有时间按时间升序 → 没定时间的排最后。
+ * 未完成在前 → 手动顺序（NULL 回退到时间）→ 时间 → 创建先后。
  */
 function sortPlans(list: Note[]): Note[] {
   return [...list].sort((a, b) => {
     const aDone = Boolean(a.plan_done)
     const bDone = Boolean(b.plan_done)
     if (aDone !== bDone) return aDone ? 1 : -1
+    // 有手动顺序的一律排在没顺序的前面，和后端 `plan_order IS NULL` 一致
+    const aOrder = a.plan_order ?? null
+    const bOrder = b.plan_order ?? null
+    if (aOrder !== null || bOrder !== null) {
+      if (aOrder === null) return 1
+      if (bOrder === null) return -1
+      if (aOrder !== bOrder) return aOrder - bOrder
+    }
     if (!a.plan_start && !b.plan_start) return 0
     if (!a.plan_start) return 1
     if (!b.plan_start) return -1
@@ -272,6 +281,80 @@ export default function PlanBoard() {
     loadArchive()
   }
 
+  /**
+   * 到点提醒（2026-11-27）。
+   *
+   * 桌面壳走托盘气泡：后端调度器到点直接推，不经过页面，所以这里只在
+   * **没有 native 桥**（浏览器打开）时轮询；否则同一条会弹两次。
+   * 同一条用 sessionStorage 去重，一次会话里不反复弹。
+   */
+  useEffect(() => {
+    if (hasVoiceBridge()) return
+    let alive = true
+    const seen = (): string[] => {
+      try {
+        return JSON.parse(sessionStorage.getItem('planRemindersSeen') || '[]')
+      } catch {
+        return []
+      }
+    }
+    const markSeen = (ids: string[]) => {
+      const merged = [...new Set([...seen(), ...ids])].slice(-200)
+      sessionStorage.setItem('planRemindersSeen', JSON.stringify(merged))
+    }
+    const tick = async () => {
+      try {
+        const items = await planApi.reminders()
+        if (!alive || items.length === 0) return
+        const before = new Set(seen())
+        const fresh = items.filter((item) => !before.has(item.id))
+        if (fresh.length === 0) return
+        markSeen(fresh.map((item) => item.id))
+        flash(`提醒：${fresh.map((item) => `${item.title}（${item.detail}）`).join('、')}`)
+      } catch {
+        // 提醒失败不打扰用户，下一轮再试
+      }
+    }
+    void tick()
+    const timer = window.setInterval(tick, 60_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+    // flash 只写 notice，不参与依赖；日期串在组件生命周期内不变
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** 「按时间重排」：用户显式点才按 plan_start 重写顺序，平时顺序完全手动 */
+  const handleReorderByTime = async () => {
+    try {
+      const res = await planApi.reorderByTime(today)
+      loadBoard()
+      flash(res?.count ? `已按时间重排 ${res.count} 条` : '已按时间重排')
+    } catch {
+      setError('重排失败，请重试')
+    }
+  }
+
+  /**
+   * 桌面壳主动推的提醒（和托盘气泡同一时刻）。
+   *
+   * 后端只在窗口存在时投递；页面没挂这个函数就是 no-op，不会报错。
+   */
+  useEffect(() => {
+    type ReminderPayload = { type?: string; title?: string; detail?: string }
+    const handler = (payload: ReminderPayload) => {
+      if (payload?.type !== 'reminder' || !payload.title) return
+      flash(`提醒：${payload.title}${payload.detail ? `（${payload.detail}）` : ''}`)
+    }
+    const holder = window as unknown as Record<string, unknown>
+    holder.__ragReminder = handler
+    return () => {
+      if (holder.__ragReminder === handler) delete holder.__ragReminder
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const sensors = useSensors(
     // 4px 的启动距离：小于它算点击，避免想点勾选却拖起整行
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -449,14 +532,9 @@ export default function PlanBoard() {
       })
       if (updated) {
         setPlans((prev) => prev.map((p) => (p.id === activePlanId ? updated : p)))
-        // 后端会给没时长的条目补一个默认值，必须说出来 ——
-        // 否则用户以为「延续了昨天的安排」，其实是被系统塞了 30 分钟
-        const usedDefault = moving.plan_duration == null && updated.plan_duration != null
-        flash(
-          `已排到 ${updated.plan_start ?? '—'}${
-            usedDefault ? `，未设时长按 ${DEFAULT_DURATION} 分钟排` : ''
-          }`,
-        )
+        // 🔴 只报位置，不报时间（2026-11-27）：拖动不再改开始时刻，
+        // 也不会替用户补时长，没什么可解释的。
+        flash(previousDay === targetDay ? '顺序已调整' : `已挪到 ${targetDay}`)
       }
       setError('')
     } catch {
@@ -479,7 +557,7 @@ export default function PlanBoard() {
         setPlans((prev) =>
           prev.some((p) => p.id === updated.id) ? prev.map((p) => (p.id === updated.id ? updated : p)) : sortPlans([...prev, updated]),
         )
-        flash(`《${updated.title}》→ 今天 ${updated.plan_start ?? ''}`)
+        flash(`《${updated.title}》→ 今天`)
       }
     } catch {
       setError('挪动失败，请重试')
@@ -535,9 +613,22 @@ export default function PlanBoard() {
       </form>
 
       <div className="flex items-center justify-between mb-6 min-h-[20px] gap-3">
-        <p className="text-xs text-[var(--color-text-placeholder)]">
-          {plans.length > 0 && `最近三天 ${plans.length} 条，已完成 ${totalDone} 条`}
-        </p>
+        <div className="flex items-center gap-3 min-w-0">
+          <p className="text-xs text-[var(--color-text-placeholder)] shrink-0">
+            {plans.length > 0 && `最近三天 ${plans.length} 条，已完成 ${totalDone} 条`}
+          </p>
+          {/* 顺序默认完全手动；想要时间顺序时点一下，不做隐式重排 */}
+          {plans.length > 1 && (
+            <button
+              type="button"
+              onClick={() => void handleReorderByTime()}
+              title="把今天的计划按开始时间重新排一遍（不动时间）"
+              className="text-xs shrink-0 text-[var(--color-text-placeholder)] underline underline-offset-2 hover:text-[var(--color-accent)]"
+            >
+              按时间重排
+            </button>
+          )}
+        </div>
         <p className="text-xs text-[var(--color-accent)] truncate">{notice}</p>
         {error && <p className="text-xs text-[var(--color-danger,#ef4444)] shrink-0">{error}</p>}
       </div>

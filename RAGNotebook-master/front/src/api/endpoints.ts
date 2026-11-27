@@ -40,6 +40,7 @@ export const endpoints = {
   noteUpdate: (id: string) => `/note/${id}`,
   noteDelete: (id: string) => `/note/${id}`,
   noteDetail: (id: string) => `/note/${id}`,
+  noteOpened: (id: string) => `/note/${id}/opened`,
   noteList: '/note/list',
   noteTags: '/note/tags',
   noteSearch: '/note/search',
@@ -49,6 +50,8 @@ export const endpoints = {
   notePin: (id: string) => `/note/${id}/pin`,
   noteStats: '/note/stats',
   noteAssistStream: '/note/assist/stream',
+  noteAssistInstruction: '/note/assist/instruction',
+  browserOpen: '/browser/open',
   // 附件：图片/文件都先落盘，正文只存 /media 链接
   noteUploadImage: '/note/upload/image',
   noteUploadFile: '/note/upload/file',
@@ -65,6 +68,8 @@ export const endpoints = {
   planUpdate: (id: string) => `/note/plans/${id}`,
   planDelete: (id: string) => `/note/plans/${id}`,
   planSchedule: (id: string) => `/note/plans/${id}/schedule`,
+  planReorderByTime: '/note/plans/reorder-by-time',
+  planReminders: '/note/plans/reminders',
   // 日常任务规则（独立表，生成出来的实例仍是普通计划）
   planRuleList: '/note/plan-rules',
   planRuleCreate: '/note/plan-rules',

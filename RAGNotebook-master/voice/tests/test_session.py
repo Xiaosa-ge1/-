@@ -169,13 +169,19 @@ class AckPhraseTests(unittest.TestCase):
         self.assertFalse(speaker.play_phrase_async("plan"))
 
     def test_phrase_failure_does_not_raise(self):
+        import tempfile
+
         from voice.tts import TTSSpeaker
 
         client = MagicMock()
         client.synthesize.side_effect = RuntimeError("TTS 挂了")
-        speaker = TTSSpeaker(client)
-        with patch("voice.tts.logger"):
-            speaker.prepare_phrases({"plan": "好的，我看下计划"})
+        # 🔴 必须用独立 work_dir（2026-11-27）：默认目录是 %TEMP%/ragnotebook-voice，
+        # 真机准备过应答短语后缓存就在那儿 —— 命中缓存就不会调 TTS，
+        # 这条「合成失败」的分支被测成空白，测试在这台机器上会假失败。
+        with tempfile.TemporaryDirectory() as work:
+            speaker = TTSSpeaker(client, work_dir=Path(work))
+            with patch("voice.tts.logger"):
+                speaker.prepare_phrases({"plan": "好的，我看下计划"})
         self.assertTrue(speaker._phrases_ready.is_set())
         self.assertEqual(speaker._phrases, {})
 
