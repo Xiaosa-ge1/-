@@ -8,6 +8,7 @@ const zhCN = {
     review: '每日回顾',
     knowledge: '知识库',
     plan: '计划',
+    browser: '浏览器',
     profile: '个人信息',
     settings: '设置',
     about: '关于我们',

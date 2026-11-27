@@ -389,7 +389,29 @@ def attach_voice_window(voice_layer: tuple[object | None, object | None, object 
     `voiceBridge.ts` 里挂了 `window.__ragVoiceEvent` 接住。窗口不在前台、
     页面被节流都不影响投递（这条通道不依赖定时器）。
     """
-    bridge = voice_layer[0]
+    bridge = voice_layer[0] if voice_layer else None
+    tray = voice_layer[1] if voice_layer else None
+
+    # 计划闹钟 / 回顾提醒（2026-11-27）：后端调度器通过 notifier 直接调这里。
+    # 🔴 放在语音判断之前：VOICE_ENABLED=0 时提醒照样要响，只是没有托盘气泡。
+    if window is not None:
+        from app.core.notifier import register_sink  # noqa: PLC0415
+
+        def reminder_sink(payload: dict) -> None:
+            is_plan = payload.get("kind") == "plan"
+            if tray is not None:
+                tray.show_balloon(  # type: ignore[attr-defined]
+                    "计划到点" if is_plan else "该回顾一下了",
+                    payload.get("title") or "",
+                )
+            data = json.dumps({"type": "reminder", **payload}, ensure_ascii=False)
+            try:
+                window.evaluate_js(f"window.__ragReminder && window.__ragReminder({data})")
+            except Exception:  # noqa: BLE001 - 窗口已关，气泡已经弹过就够了
+                pass
+
+        register_sink(reminder_sink)
+
     session = getattr(bridge, "session", None)
     if session is None or window is None:
         return
@@ -404,6 +426,21 @@ def attach_voice_window(voice_layer: tuple[object | None, object | None, object 
     if listener is not None:
         listener.set_state_hook(session.notify_state)
     logger.info("语音回合与状态已接通页面回推")
+
+
+def register_browser_opener(port: int) -> None:
+    """把「开浏览器窗口」注册给后端（后端不 import webview）。
+
+    只在桌面壳注册：`--browser` 模式下没有 GUI，接口会返回 unsupported。
+    """
+    try:
+        from app.core.browser_host import set_browser_opener  # noqa: PLC0415
+        from browser_window import open_browser_window  # noqa: PLC0415
+    except Exception as exc:  # noqa: BLE001 —— 缺 pywebview 时整个功能不可用，不影响主流程
+        logger.info("内置浏览器不可用：%s", exc)
+        return
+    set_browser_opener(lambda url, token: open_browser_window(url, token, port))
+    logger.info("内置浏览器已就绪")
 
 
 def open_window(url: str, prefer_browser: bool, js_api=None, on_window=None) -> str:
@@ -503,6 +540,9 @@ def main() -> int:
         return 1
 
     logger.info("后端就绪：%s", url)
+
+    if not args.browser and not args.no_window:
+        register_browser_opener(port)
 
     # 语音层只在独立窗口模式下有意义：token 靠 pywebview 的 js_api 从页面推过来
     voice_layer: tuple[object | None, object | None, object | None] = (None, None, None)

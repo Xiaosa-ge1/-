@@ -87,15 +87,23 @@ def folder_counts(folders: list[dict], documents: list[dict]) -> dict[str, int]:
     return counts
 
 
-def merge_documents(documents: list[dict], folder_of: dict[str, str | None]) -> list[dict]:
-    """把 Chroma 的文档列表与归属映射合并，按创建时间倒序。
+def merge_documents(
+    documents: list[dict],
+    folder_of: dict[str, str | None],
+    source_of: dict[str, dict] | None = None,
+) -> list[dict]:
+    """把 Chroma 的文档列表与归属/来源映射合并，按创建时间倒序。
 
     归属表里没有记录的文件 = 未分类（老数据都走这条路，不需要补迁移）。
+    `source_of` 缺省时按本地文件处理，老调用方不用改。
     """
     merged: list[dict] = []
     for doc in documents:
         row = dict(doc)
         row["folder_id"] = folder_of.get(row.get("filename"))
+        source = (source_of or {}).get(row.get("filename")) or {}
+        row["source_url"] = source.get("source_url")
+        row["source_kind"] = source.get("source_kind") or "file"
         # 统一补上 created_at：Chroma 老数据可能没这个 metadata，
         # 缺键会让响应模型和前端排序各写一套兜底
         row.setdefault("created_at", None)
@@ -176,8 +184,15 @@ class KBService:
             await db.execute(select(KBDocument).where(KBDocument.user_id == user_id))
         ).scalars().all()
         folder_of = {row.filename: row.folder_id for row in mapping_rows}
+        source_of = {
+            row.filename: {
+                "source_url": row.source_url,
+                "source_kind": row.source_kind or "file",
+            }
+            for row in mapping_rows
+        }
 
-        merged = merge_documents(documents, folder_of)
+        merged = merge_documents(documents, folder_of, source_of)
         counts = folder_counts(folders, merged)
         for folder in folders:
             folder["document_count"] = counts.get(folder["id"], 0)

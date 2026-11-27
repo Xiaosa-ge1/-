@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, AlertCircle, FileText, ArrowLeft, Trash2 } from 'lucide-react'
+import { Loader2, AlertCircle, FileText, ArrowLeft, Trash2, Globe2 } from 'lucide-react'
 import { knowledgeApi } from '../../api/knowledge'
 import type { KnowledgeDocumentDetail } from '../../types/api'
 import AuthImage from '../common/AuthImage'
@@ -23,6 +23,8 @@ interface DocumentViewerProps {
   /** 从会话跳过来时的回程票；点它回那场对话 */
   onBack?: () => void
   onDelete?: () => void
+  /** 网页来源；有值时标题显示「网页」并给出原链接 */
+  sourceUrl?: string | null
 }
 
 /** 取片段的前若干字符做定位键 —— 后端片段可能被截断，尾部不一定与原文一致 */
@@ -44,6 +46,7 @@ export default function DocumentViewer({
   highlight,
   onBack,
   onDelete,
+  sourceUrl,
 }: DocumentViewerProps) {
   const { t } = useTranslation()
   const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
@@ -125,10 +128,31 @@ export default function DocumentViewer({
               返回会话
             </button>
           )}
-          <FileText size={16} className="shrink-0 text-[var(--color-text-tertiary)]" />
-          <p className="truncate text-base font-medium text-[var(--color-text)]" title={detail?.filename || filename}>
-            {detail?.filename || filename}
+          {sourceUrl ? (
+            <Globe2 size={16} className="shrink-0 text-[var(--color-accent)]" />
+          ) : (
+            <FileText size={16} className="shrink-0 text-[var(--color-text-tertiary)]" />
+          )}
+          <p
+            className="truncate text-base font-medium text-[var(--color-text)]"
+            title={detail?.filename || filename}
+          >
+            {(detail?.filename || filename).replace(
+              sourceUrl ? /-[0-9a-f]{8}\.md$/i : /$^/,
+              '',
+            )}
           </p>
+          {sourceUrl && (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={sourceUrl}
+              className="shrink-0 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+            >
+              网页
+            </a>
+          )}
           {detail && (
             <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">
               {detail.chunk_count} 段{pageCount > 0 ? ` · ${pageCount} 页` : ''}

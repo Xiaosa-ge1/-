@@ -8,6 +8,7 @@ const enUS = {
     review: 'Daily Review',
     knowledge: 'Knowledge Base',
     plan: 'Plans',
+    browser: 'Browser',
     profile: 'Profile',
     settings: 'Settings',
     about: 'About',

@@ -17,6 +17,7 @@ const AIChat = lazy(() => import('../pages/AIChat'))
 const KnowledgeBase = lazy(() => import('../pages/KnowledgeBase'))
 const DailyReview = lazy(() => import('../pages/DailyReview'))
 const Plan = lazy(() => import('../pages/Plan'))
+const Browser = lazy(() => import('../pages/Browser'))
 const Profile = lazy(() => import('../pages/Profile'))
 const Settings = lazy(() => import('../pages/Settings'))
 const AboutUs = lazy(() => import('../pages/AboutUs'))
@@ -47,6 +48,7 @@ const routes: RouteObject[] = [
       { path: 'notes/:id', element: <LazyLoad><NoteEditor /></LazyLoad> },
       { path: 'notes/new', element: <LazyLoad><NoteEditor /></LazyLoad> },
       { path: 'plan', element: <LazyLoad><Plan /></LazyLoad> },
+      { path: 'browser', element: <LazyLoad><Browser /></LazyLoad> },
       { path: 'chat', element: <LazyLoad><AIChat /></LazyLoad> },
       { path: 'chat/:sessionId', element: <LazyLoad><AIChat /></LazyLoad> },
       { path: 'review', element: <LazyLoad><DailyReview /></LazyLoad> },

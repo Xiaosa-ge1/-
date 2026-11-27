@@ -968,6 +968,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
   //    react-hooks/rules-of-hooks 会判为「条件调用」（Hook 数量会随分支变化）。
   const assistAbortRef = useRef<AbortController | null>(null)
   const [assistBusy, setAssistBusy] = useState<AssistAction | null>(null)
+  const [studyMenu, setStudyMenu] = useState(false)
 
   // 组件卸载时中断在途请求，避免往已销毁的 editor 里写
   useEffect(() => () => { assistAbortRef.current?.abort() }, [])
@@ -1029,6 +1030,34 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       }
     } finally {
       assistAbortRef.current = null
+      setAssistBusy(null)
+    }
+  }
+
+  /**
+   * 出题：对选中文字生成总结 / 问答 / 填空，**追加到文末**。
+   *
+   * 🔴 不能复用 runAssist：那个是「替换选区」，问答会把原文吃掉。
+   */
+  const runStudy = async (action: AssistAction) => {
+    if (!editor || assistBusy) return
+    const { from, to } = editor.state.selection
+    const source = from !== to ? editor.state.doc.textBetween(from, to, '\n') : ''
+    if (!source.trim()) {
+      toast.error('先选中要出题的文字')
+      return
+    }
+    setStudyMenu(false)
+    setAssistBusy(action)
+    let streamed = ''
+    try {
+      await assistStream(source, action, (delta) => { streamed += delta })
+      if (streamed) {
+        editor.chain().focus('end').insertContent('\n\n' + (marked.parse(streamed) as string)).run()
+      }
+    } catch (err) {
+      console.error('出题失败', err)
+    } finally {
       setAssistBusy(null)
     }
   }
@@ -1120,6 +1149,42 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
             >
               缩写
             </button>
+            <button
+              type="button"
+              onClick={() => void runAssist('polish')}
+              className="px-2 py-1 text-xs rounded text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+            >
+              润色
+            </button>
+            <span className="w-px h-3.5 bg-[var(--color-divider)] mx-1" />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setStudyMenu((open) => !open)}
+                className="px-2 py-1 text-xs rounded text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors"
+              >
+                出题
+              </button>
+              {studyMenu && (
+                <div className="absolute right-0 top-full z-20 mt-1 w-28 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] py-1 shadow-lg">
+                  {[
+                    ['study_summary', '知识总结'],
+                    ['study_qa', '问答题'],
+                    ['study_cloze', '填空题'],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void runStudy(value as AssistAction)}
+                      className="block w-full px-3 py-1.5 text-left text-xs text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)]"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </BubbleMenu>
       )}
@@ -1172,7 +1237,14 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       {assistBusy && (
         <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] shadow-lg px-3 py-2">
           <span className="text-xs text-[var(--color-text-secondary)]">
-            {assistBusy === 'expand' ? '正在扩写…' : '正在缩写…'}
+            {{
+              expand: '正在扩写…',
+              summarize: '正在缩写…',
+              polish: '正在润色…',
+              study_summary: '正在总结…',
+              study_qa: '正在出问答题…',
+              study_cloze: '正在出填空题…',
+            }[assistBusy]}
           </span>
           <button
             type="button"

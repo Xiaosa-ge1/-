@@ -5,6 +5,12 @@ import { toast } from 'sonner'
 import { useThemeStore } from '../stores/useThemeStore'
 import { useLanguageStore } from '../stores/useLanguageStore'
 import { reviewApi } from '../api/review'
+import {
+  getAssistInstruction,
+  resetAssistInstruction,
+  saveAssistInstruction,
+  type AssistInstruction,
+} from '../api/notes'
 import MemoryPanel from '../components/settings/MemoryPanel'
 import ModelPanel from '../components/settings/ModelPanel'
 import SkillPanel from '../components/settings/SkillPanel'
@@ -204,6 +210,113 @@ function SummaryPromptCard() {
   )
 }
 
+/**
+ * 润色要求（2026-11-27）。
+ *
+ * 为什么是「一段要求」而不是「三个动作各配提示词」：
+ * 扩写/缩写是固定变换，不需要调；润色是最容易被用户嫌「改得不像我」的动作，
+ * 只给它一个人工口子，200 字足够写清边界。
+ */
+function AssistInstructionCard() {
+  const [data, setData] = useState<AssistInstruction | null>(null)
+  const [draft, setDraft] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [resetting, setResetting] = useState(false)
+
+  useEffect(() => {
+    getAssistInstruction()
+      .then((payload) => {
+        setData(payload)
+        setDraft(payload.instruction)
+      })
+      .catch(() => toast.error('加载润色要求失败'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const handleSave = async () => {
+    if (!draft.trim()) {
+      toast.error('内容不能为空，想用默认请点「恢复默认」')
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await saveAssistInstruction(draft.trim())
+      if (!res.data?.saved) {
+        toast.error(res.message || '保存失败')
+        return
+      }
+      setData((prev) => (prev ? { ...prev, instruction: draft.trim(), is_custom: true } : prev))
+      toast.success('已保存')
+    } catch {
+      toast.error('保存失败，请重试')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleReset = async () => {
+    setResetting(true)
+    try {
+      const payload = await resetAssistInstruction()
+      setData((prev) => (prev ? { ...prev, instruction: payload.instruction, is_custom: false } : prev))
+      setDraft(payload.instruction)
+      toast.success('已恢复默认')
+    } catch {
+      toast.error('恢复失败，请重试')
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  return (
+    <div id="assist-instruction" className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] p-6 space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-[var(--color-text)]">写作助手 · 润色要求</p>
+          <p className="mt-1 text-xs text-[var(--color-text-tertiary)]">
+            选中文字点「润色」时按这段要求改写。
+            {data?.is_custom && <span className="ml-1 text-[var(--color-accent)]">当前用的是你改过的版本</span>}
+          </p>
+        </div>
+        {data?.is_custom && (
+          <button
+            onClick={() => void handleReset()}
+            disabled={resetting}
+            className="shrink-0 rounded-md border border-[var(--color-border)] px-2.5 py-1 text-[11px] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50"
+          >
+            {resetting ? '恢复中…' : '恢复默认'}
+          </button>
+        )}
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-[var(--color-text-placeholder)]">加载中…</p>
+      ) : (
+        <>
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={4}
+            maxLength={200}
+            className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-xs leading-6 text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+          />
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-[var(--color-text-placeholder)]">{draft.length}/200</span>
+            <button
+              onClick={() => void handleSave()}
+              disabled={saving || !draft.trim()}
+              className="rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-xs text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {saving ? '保存中…' : '保存'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function Settings() {
   const { t } = useTranslation()
   const { theme, setTheme } = useThemeStore()
@@ -275,6 +388,7 @@ export default function Settings() {
         <SkillPanel />
         <ReviewRulesCard />
         <SummaryPromptCard />
+        <AssistInstructionCard />
         <MemoryPanel />
       </div>
     </div>

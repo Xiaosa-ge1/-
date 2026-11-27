@@ -41,4 +41,10 @@ class KBDocument(Base):
     filename = Column(String(255), nullable=False, comment="原始文件名")
     # 空 = 未分类
     folder_id = Column(String(36), nullable=True, index=True, comment="所属文件夹ID")
+    # 网页来源。文件为 NULL；同一 URL 再次保存时按这一列找到旧文件覆盖
+    source_url = Column(String(1024), nullable=True, comment="网页来源 URL")
+    # file / web。列表与详情靠它决定是否展示「网页」徽标和原链接
+    source_kind = Column(
+        String(16), nullable=False, server_default="file", default="file", comment="来源类型"
+    )
     created_at = Column(DateTime(timezone=True), server_default=func.now(), comment="创建时间")

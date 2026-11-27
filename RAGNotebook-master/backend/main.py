@@ -12,10 +12,12 @@ from app.core.background_init import init_manager
 from app.core.failed_response_register import register_exception_handlers
 from app.core.logger_handler import logger
 from app.core.memory_audit import memory_audit_scheduler
+from app.core.plan_reminder import reminder_scheduler
 from app.db.db_config import init_db, seed_test_user
 from app.db.redis_config import close_redis, connect_redis
 from app.router.chat import chat_router
 from app.router.health import health_router
+from app.router.browser_router import browser_router
 from app.router.knowledge_router import knowledge_router
 from app.router.memory_router import memory_router
 from app.router.model_config_router import model_config_router
@@ -52,6 +54,7 @@ async def add_process_time_header(request: Request, call_next):
 
 # 集成API路由
 app.include_router(chat_router)
+app.include_router(browser_router)
 app.include_router(knowledge_router)
 app.include_router(health_router)
 app.include_router(user_router)
@@ -186,6 +189,10 @@ async def startup_event():
     # 放在 init_db 之后，否则表还没建；start() 内部是后台任务，不阻塞启动。
     await memory_audit_scheduler.start()
 
+    # 计划闹钟 + 回顾提醒：同样是进程内 asyncio 循环。
+    # 10 秒后才开始扫，避开启动瞬间和模型/Chroma 初始化抢资源。
+    await reminder_scheduler.start()
+
     # 浏览器 MCP 服务：同样只排后台任务。首次要 npx 下载包，几十秒才就绪，
     # 不能让整个应用等它；就绪前网页工具不出现，就绪后下一轮对话自动可用。
     await mcp_server_manager.start()
@@ -198,6 +205,8 @@ async def shutdown_event():
     await mcp_server_manager.stop()
     # 停掉审计循环（进程内任务，不取消会在引擎 dispose 后再碰数据库）
     await memory_audit_scheduler.stop()
+    # 同理：先停提醒循环，否则它可能在引擎 dispose 后再查计划表
+    await reminder_scheduler.stop()
 
     # 关闭 Redis 连接
     await close_redis()

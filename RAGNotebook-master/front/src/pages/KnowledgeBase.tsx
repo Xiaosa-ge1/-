@@ -18,6 +18,7 @@ import {
   Plus,
   X,
   ArrowLeft,
+  Globe2,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { knowledgeApi } from '../api/knowledge'
@@ -51,6 +52,20 @@ const DOC_MIME = 'application/x-kb-doc'
 function errText(error: unknown, fallback: string): string {
   const data = (error as { response?: { data?: { detail?: string; message?: string } } })?.response?.data
   return data?.detail || data?.message || fallback
+}
+
+/** 网页条目：文件名是「标题-8位hash.md」，展示时去掉尾巴 */
+function docTitle(doc: KnowledgeDocument): string {
+  return doc.source_kind === 'web' ? doc.filename.replace(/-[0-9a-f]{8}\.md$/i, '') : doc.filename
+}
+
+function docHost(url?: string | null): string {
+  if (!url) return ''
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -756,19 +771,26 @@ export default function KnowledgeBase() {
                         : 'hover:bg-[var(--color-bg-secondary)]'
                     } ${dragDoc === doc.filename ? 'opacity-50' : ''}`}
                   >
-                    <FileText
-                      size={13}
-                      className={`mt-0.5 shrink-0 ${active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-tertiary)]'}`}
-                    />
+                    {doc.source_kind === 'web' ? (
+                      <Globe2
+                        size={13}
+                        className={`mt-0.5 shrink-0 ${active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-tertiary)]'}`}
+                      />
+                    ) : (
+                      <FileText
+                        size={13}
+                        className={`mt-0.5 shrink-0 ${active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-tertiary)]'}`}
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p
                         className={`truncate text-[13px] ${active ? 'text-[var(--color-accent)]' : 'text-[var(--color-text)]'}`}
-                        title={doc.filename}
+                        title={docTitle(doc)}
                       >
-                        {doc.filename}
+                        {docTitle(doc)}
                       </p>
                       <p className="truncate text-[11px] text-[var(--color-text-placeholder)]">
-                        {doc.chunk_count} 段
+                        {doc.source_kind === 'web' ? docHost(doc.source_url) : `${doc.chunk_count} 段`}
                         {doc.created_at ? ` · ${formatDate(doc.created_at)}` : ''}
                       </p>
                     </div>
@@ -841,6 +863,7 @@ export default function KnowledgeBase() {
           <DocumentViewer
             key={selectedDoc}
             filename={selectedDoc}
+            sourceUrl={documents.find((item) => item.filename === selectedDoc)?.source_url}
             highlight={highlight}
             onBack={returnTo ? () => navigate(returnTo) : undefined}
             onDelete={() => {

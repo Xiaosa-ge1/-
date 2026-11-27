@@ -107,17 +107,40 @@ def test_prompt_hides_source_id_from_answer_body():
 
 # ---------- 写作助手契约（2026-11-06 补） ----------
 
-def test_write_assistant_prompt_drops_continue():
-    """续写已移除：模板里不能再出现 continue 这个动作。
+def test_write_assistant_prompt_uses_resolved_instruction():
+    """动作名不再直接进提示词：模板只留 {instruction} 与 {content}。
 
-    原因（2026-11-06 用户判定）：只给正文、不给标题与前文时，续写结果常与
-    用户真正想写的内容不一致，价值有限。剩下 expand / summarize 都是
-    「对已有文本做变换」，输入输出的对应关系明确，不容易跑偏。
+    2026-11-27 改：英文动作名（expand / summarize）模型理解不稳定，
+    改由 `resolve_assist_instruction` 翻成中文要求；润色允许用户覆盖。
     """
     prompt = load_prompt("write_assistant_prompt")
     assert "continue" not in prompt
-    assert "expand" in prompt
-    assert "summarize" in prompt
+    assert "{instruction}" in prompt
+    assert "{content}" in prompt
+    assert "expand" not in prompt
+    assert "summarize" not in prompt
+
+
+def test_resolve_assist_instruction_maps_and_truncates():
+    from app.services.note_service import (
+        DEFAULT_POLISH_INSTRUCTION,
+        MAX_ASSIST_INSTRUCTION,
+        resolve_assist_instruction,
+    )
+
+    # 润色：没给要求就用默认；给了就用用户的
+    assert resolve_assist_instruction("polish", "") == DEFAULT_POLISH_INSTRUCTION
+    assert resolve_assist_instruction("polish", "  更正式  ") == "更正式"
+    # 超长截断，避免把整篇示例贴进每次请求
+    assert len(resolve_assist_instruction("polish", "字" * 500)) == MAX_ASSIST_INSTRUCTION
+    # 另外两个动作有固定要求
+    assert "扩写" in resolve_assist_instruction("expand")
+    assert "压缩" in resolve_assist_instruction("summarize")
+    # 学习类：固定要求 + 用户追加要求
+    assert "问答题" in resolve_assist_instruction("study_qa")
+    assert "额外要求：像面试官" in resolve_assist_instruction("study_qa", "像面试官")
+    assert "填空题" in resolve_assist_instruction("study_cloze")
+    assert "知识要点" in resolve_assist_instruction("study_summary")
 
 
 def test_assist_request_rejects_removed_continue_action():
@@ -133,6 +156,8 @@ def test_assist_request_rejects_removed_continue_action():
 
     assert AssistRequest(content="x", action="expand").action == "expand"
     assert AssistRequest(content="x", action="summarize").action == "summarize"
+    assert AssistRequest(content="x", action="polish").action == "polish"
+    assert AssistRequest(content="x", action="study_qa").action == "study_qa"
     # 不传时默认扩写（最常用的一种，降低前端接线成本）
     assert AssistRequest(content="x").action == "expand"
     with pytest.raises(ValidationError):

@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Library,
   ListTodo,
+  Globe2,
   Settings,
   User,
   Info,
@@ -33,6 +34,7 @@ const navItems = [
   { path: '/knowledge', icon: Library, labelKey: 'nav.knowledge' },
   // 计划是独立入口，不挂在笔记页里：数据同表，界面分开
   { path: '/plan', icon: ListTodo, labelKey: 'nav.plan' },
+  { path: '/browser', icon: Globe2, labelKey: 'nav.browser' },
 ]
 
 const bottomItems = [

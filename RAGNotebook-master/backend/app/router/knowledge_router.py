@@ -16,11 +16,13 @@ from app.schemas.models import (
     KnowledgeFolderUpdate,
     KnowledgeListResponse,
     KnowledgeTreeResponse,
+    KnowledgeWebCreate,
     MD5ListResponse,
     MD5Record,
 )
 from app.services.kb_service import kb_service
 from app.services.knowledge_service import KnowledgeService, get_knowledge_service
+from app.services.web_capture_service import web_capture_service
 from app.utils.auth_utils import get_current_user_id
 
 # 图片相关工具：定位存储目录，构建文件路径
@@ -197,6 +199,39 @@ async def get_user_knowledge_list(
         documents=documents,
         total_count=len(documents)
     ))
+
+
+@knowledge_router.post("/web")
+async def save_web_page(
+        payload: KnowledgeWebCreate,
+        user_id: str = Depends(get_current_user_id),
+        db: AsyncSession = Depends(get_db),
+        _: None = Depends(rate_limit(limit=5, window=60))
+):
+    """把网页存进知识库：抓正文 → 建索引 → 记来源。
+
+    同一 URL 再次保存会覆盖旧切片（先抓取成功才删，抓取失败不动旧数据）。
+    """
+    try:
+        data = await web_capture_service.save_web_page(
+            db,
+            user_id,
+            url=payload.url,
+            title=payload.title,
+            text=payload.text,
+            folder_id=payload.folder_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 —— 抓取侧的错误统一给 502
+        raise HTTPException(status_code=502, detail=f"网页保存失败：{exc}") from exc
+
+    return success_response(
+        message=f"已存入知识库：{data['filename']}",
+        data=data,
+    )
 
 
 @knowledge_router.get("/tree", response_model=KnowledgeTreeResponse)
