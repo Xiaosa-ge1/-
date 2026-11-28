@@ -63,6 +63,20 @@ export const knowledgeApi = {
     return res.data
   },
 
+  /**
+   * 保存编辑后的正文（2026-11-29）。
+   *
+   * 后端走的是整篇重切 + 整篇重写，不是段落级 diff —— 每次保存都重算这篇的向量。
+   * 文件名不能改：文件夹归属与网页来源都按 (user_id, filename) 对齐。
+   */
+  updateDocument: async (filename: string, content: string) => {
+    const res = await client.put<ApiResponse<{ chunk_count: number; md5: string }>>(
+      endpoints.knowledgeDocument,
+      { filename, content },
+    )
+    return res.data
+  },
+
   deleteByFilename: async (filename: string) => {
     const res = await client.delete<ApiResponse<null>>(endpoints.knowledgeDeleteFilename, { params: { filename } })
     return res.data

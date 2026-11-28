@@ -29,6 +29,7 @@ export const endpoints = {
   knowledgeFolders: '/knowledge/folders',
   knowledgeFolder: (id: string) => `/knowledge/folders/${id}`,
   knowledgeDocFolder: '/knowledge/document/folder',
+  knowledgeDocument: '/knowledge/document',
   knowledgeDetail: '/knowledge/detail',
   knowledgeImage: (md5: string, filename: string) => `/knowledge/image/${md5}/${filename}`,
   knowledgeMd5List: '/knowledge/md5/list',

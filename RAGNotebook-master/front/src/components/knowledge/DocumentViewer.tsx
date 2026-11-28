@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, AlertCircle, FileText, ArrowLeft, Trash2, Globe2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Loader2, AlertCircle, FileText, ArrowLeft, Trash2, Globe2, Pencil, Check, X } from 'lucide-react'
 import { knowledgeApi } from '../../api/knowledge'
 import type { KnowledgeDocumentDetail } from '../../types/api'
 import AuthImage from '../common/AuthImage'
@@ -23,6 +24,8 @@ interface DocumentViewerProps {
   /** 从会话跳过来时的回程票；点它回那场对话 */
   onBack?: () => void
   onDelete?: () => void
+  /** 保存编辑后通知父级：段数变了，左栏的统计要重拉 */
+  onSaved?: () => void
   /** 网页来源；有值时标题显示「网页」并给出原链接 */
   sourceUrl?: string | null
 }
@@ -46,6 +49,7 @@ export default function DocumentViewer({
   highlight,
   onBack,
   onDelete,
+  onSaved,
   sourceUrl,
 }: DocumentViewerProps) {
   const { t } = useTranslation()
@@ -53,6 +57,13 @@ export default function DocumentViewer({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+
+  // ── 编辑态（2026-11-29）──
+  // 整篇重注：保存时把整段正文送回后端重新切分。故意不用富文本编辑器，
+  // 因为正文是切片拼接出来的纯文本，走 Markdown 解析会改动原有换行与空行。
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -100,6 +111,45 @@ export default function DocumentViewer({
         {text.slice(idx + key.length)}
       </pre>
     )
+  }
+
+  const startEdit = () => {
+    setDraft(detail?.content ?? '')
+    setEditing(true)
+  }
+
+  const cancelEdit = () => {
+    setEditing(false)
+    setDraft('')
+  }
+
+  /**
+   * 保存：后端整篇重新切分并重建向量。
+   *
+   * 保存成功后必须重拉 detail —— 段数、正文都以服务端拼出来的为准，
+   * 本地直接乐观更新会跟「重新切分后的块」对不上。
+   */
+  const saveEdit = async () => {
+    if (!detail || saving) return
+    if (!draft.trim()) {
+      toast.error('正文不能为空')
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await knowledgeApi.updateDocument(filename, draft)
+      const next = await knowledgeApi.detail(filename)
+      setDetail(next.data)
+      setEditing(false)
+      setDraft('')
+      toast.success(res.message || '已保存')
+      onSaved?.()
+    } catch {
+      // 失败时留在编辑态：用户刚改的字不能丢
+      toast.error('保存失败，正文没变，请重试')
+    } finally {
+      setSaving(false)
+    }
   }
 
   /**
@@ -159,21 +209,68 @@ export default function DocumentViewer({
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {onDelete && (
-            <button
-              onClick={onDelete}
-              title="删除文档"
-              className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-danger-bg)] hover:text-[var(--color-danger)]"
-            >
-              <Trash2 size={15} />
-            </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {editing ? (
+            <>
+              <button
+                onClick={cancelEdit}
+                disabled={saving}
+                className="flex items-center gap-1 rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-secondary)] disabled:opacity-50"
+              >
+                <X size={12} />
+                取消
+              </button>
+              <button
+                onClick={() => void saveEdit()}
+                disabled={saving}
+                className="flex items-center gap-1 rounded-md bg-[var(--color-accent)] px-2.5 py-1 text-xs text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                {saving ? '保存中' : '保存'}
+              </button>
+            </>
+          ) : (
+            <>
+              {detail && (
+                <button
+                  onClick={startEdit}
+                  title="编辑正文"
+                  className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-accent)]"
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  onClick={onDelete}
+                  title="删除文档"
+                  className="rounded p-1.5 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-danger-bg)] hover:text-[var(--color-danger)]"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
       <div ref={contentRef} className="flex-1 overflow-y-auto p-6">
-        {loading ? (
+        {editing ? (
+          <div className="mx-auto flex h-full max-w-3xl flex-col">
+            <p className="mb-2 shrink-0 text-[11px] leading-relaxed text-[var(--color-text-tertiary)]">
+              保存后整篇重新切分并重建索引。原文里的图片不再关联，只保留文字。
+            </p>
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              spellCheck={false}
+              className="min-h-0 flex-1 resize-none rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3 text-sm leading-relaxed text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+            />
+            <p className="mt-1.5 shrink-0 text-[10px] text-[var(--color-text-placeholder)]">
+              {draft.length} 字 · 文件名不变，文件夹归属保留
+            </p>
+          </div>
+        ) : loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 size={24} className="animate-spin text-[var(--color-text-tertiary)]" />
           </div>

@@ -138,6 +138,19 @@ class KnowledgeDocMove(BaseModel):
     folder_id: str | None = Field(default=None, description="目标文件夹，空=未分类")
 
 
+class KnowledgeDocUpdate(BaseModel):
+    """编辑文档正文（2026-11-29）。
+
+    走的是**整篇重切 + 整篇重写**，不是段落级 diff。这是拍板过的 A 方案：
+    切分器与检索链路都不动，代价是每次保存都重算整篇文档的向量。
+
+    文件名不变：`kb_documents` 的归属记录按 (user_id, filename) 对齐，
+    只要名字不变，编辑后文件夹归属、网页来源都还在。
+    """
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, description="编辑后的完整正文")
+
+
 class KnowledgeTreeResponse(BaseModel):
     """左栏一次取全：文件夹树 + 文档（带归属）+ 未分类数"""
     folders: list[KnowledgeFolder]

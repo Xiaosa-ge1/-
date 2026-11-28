@@ -870,6 +870,8 @@ export default function KnowledgeBase() {
               const doc = documents.find((item) => item.filename === selectedDoc)
               if (doc) setDocToDelete(doc)
             }}
+            // 编辑保存后段数变了，左栏的「N 段」与文档数要重拉
+            onSaved={() => void loadTree(true)}
           />
         ) : (
           <div className="flex flex-1 items-center justify-center">

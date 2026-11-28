@@ -156,6 +156,27 @@ class KnowledgeService:
 
         return results
 
+    async def handle_update_document(self, user_id: str, filename: str, content: str) -> dict:
+        """编辑保存：整篇重新切分并重建向量。
+
+        这是 A 方案（用户 2026-11-29 拍板）：切分器与检索链路都不动，
+        代价是每保存一次就重算整篇。要「只重注改过的段落」得先落原文 +
+        段落级切分 + 块级 diff，那是另一条链路，不在本次范围。
+
+        文件名必须保持不变：文件夹归属、网页来源都按 (user_id, filename)
+        对齐，改名等于换了一篇文档。
+        """
+        store = VectorStoreService()
+        try:
+            result = await store.reindex_document_from_text(user_id, filename, content)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        _invalidate_search_cache(user_id, "kb_edit")
+        return result
+
     def _yield_start_event(self, total_files: int) -> str:
         """SSE 事件：开始处理，通知前端文件总数"""
         return SSEEvent(

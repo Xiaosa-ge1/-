@@ -12,6 +12,7 @@ from app.schemas.models import (
     DocumentChunksResponse,
     KnowledgeDocMove,
     KnowledgeDocumentDetail,
+    KnowledgeDocUpdate,
     KnowledgeFolderCreate,
     KnowledgeFolderUpdate,
     KnowledgeListResponse,
@@ -300,6 +301,24 @@ async def move_knowledge_document(
     """把文档移进文件夹；`folder_id` 为空表示退回未分类。"""
     result = await kb_service.move_document(db, user_id, payload.filename, payload.folder_id)
     return success_response(data=result)
+
+
+@knowledge_router.put("/document")
+async def update_knowledge_document(
+        payload: KnowledgeDocUpdate,
+        user_id: str = Depends(get_current_user_id),
+        knowledge_service: KnowledgeService = Depends(get_knowledge_service),
+        _: None = Depends(rate_limit(limit=5, window=60))
+):
+    """编辑文档正文，整篇重新切分并重建向量（2026-11-29）。
+
+    限流比上传更松一点（5 次/分钟）：改错字可能连改两三次，
+    但也不能让人拿这个接口当批量重灌用。
+    """
+    result = await knowledge_service.handle_update_document(
+        user_id, payload.filename, payload.content
+    )
+    return success_response(message=f"已重新注入 {result['chunk_count']} 个切片", data=result)
 
 
 @knowledge_router.get("/detail", response_model=KnowledgeDocumentDetail)

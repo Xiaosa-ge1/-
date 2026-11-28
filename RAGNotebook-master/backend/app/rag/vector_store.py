@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import shutil
 import threading
@@ -15,6 +16,7 @@ from app.utils.path_tool import get_abstract_path
 from .document_handler import DocumentProcessor
 from .md5_manager import MD5Store
 from .retrievers.hybrid_retriever import HybridRetriever
+from .source_formatter import assign_chunk_ids
 
 
 def _clear_chroma_cache():
@@ -207,6 +209,59 @@ class VectorStoreService:
         except Exception as e:
             logger.error(f"【向量数据库】删除用户 {user_id} 的文件 {filename} 时出错: {e}")
             return False
+
+    async def reindex_document_from_text(
+        self, user_id: str, filename: str, content: str
+    ) -> dict:
+        """按纯文本整篇重建一篇文档的向量（2026-11-29，编辑保存用）。
+
+        与上传共用同一条切分链路，区别只在入口：上传从文件加载，这里直接拿正文。
+        三个关键点：
+
+        1. **先删旧块再写**。编辑后正文可能变短，靠 chunk_id upsert 覆盖会留下
+           多出来的尾巴，检索照样能命中已经删掉的内容。
+        2. **md5 重算**。内容变了 md5 就该变，否则下次同名上传会被判「内容未变化」
+           而跳过，用户以为覆盖了、其实库里还是编辑前的版本。
+        3. **不删旧图片目录**。编辑写的块没有 `image_paths`，图片本来就不再关联；
+           但删磁盘是不可逆的，留着让用户还能自己找回。
+        """
+        text = (content or "").strip()
+        if not text:
+            raise ValueError("正文为空，没有可写入的内容")
+
+        old_md5 = await self.md5_store.get_md5_by_filename(user_id, filename)
+        if old_md5 is None:
+            raise LookupError(f"文档 {filename} 不存在")
+
+        new_md5 = hashlib.md5(text.encode("utf-8")).hexdigest()
+
+        await asyncio.to_thread(
+            self.vectors_store.delete,
+            where={"$and": [{"user_id": user_id}, {"md5": old_md5}]},
+        )
+
+        base = Document(page_content=text, metadata={"source": filename})
+        chunks = await self.document_processor.spliter.split_documents([base])
+        if not chunks:
+            raise ValueError("切分后为空，正文可能只有一个分隔符")
+
+        for doc in chunks:
+            doc.metadata["user_id"] = user_id
+            doc.metadata["original_filename"] = filename
+            doc.metadata["md5"] = new_md5
+
+        chunk_ids = assign_chunk_ids(chunks, new_md5, user_id)
+        await asyncio.to_thread(self.vectors_store.add_documents, chunks, ids=chunk_ids)
+
+        # 同名旧记录先删再登记，避免 md5_hex_store.txt 里同名记录越堆越多
+        await self.md5_store.delete_by_filename(user_id, filename)
+        await self.md5_store.save_md5_hex(new_md5, filename, filename, user_id)
+
+        logger.info(
+            f"【向量数据库】文档 {filename} 已按编辑内容重注："
+            f"{old_md5[:8]} → {new_md5[:8]}，{len(chunks)} 个切片"
+        )
+        return {"chunk_count": len(chunks), "md5": new_md5, "previous_md5": old_md5}
 
     async def delete_single_md5(self, user_id: str, md5_to_delete: str, delete_documents: bool = True):
         """
