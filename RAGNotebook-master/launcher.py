@@ -428,19 +428,29 @@ def attach_voice_window(voice_layer: tuple[object | None, object | None, object 
     logger.info("语音回合与状态已接通页面回推")
 
 
-def register_browser_opener(port: int) -> None:
-    """把「开浏览器窗口」注册给后端（后端不 import webview）。
+def attach_browser(window, port: int) -> None:
+    """把浏览器视图控制器注册给后端，并绑定主窗口。
 
-    只在桌面壳注册：`--browser` 模式下没有 GUI，接口会返回 unsupported。
+    内嵌版需要主窗口对象（要把视图挂成它的子窗体），所以只能在窗口创建后接，
+    不能像上一版那样提前注册一个闭包。`--browser` 模式下不调用，接口返回 unsupported。
     """
     try:
-        from app.core.browser_host import set_browser_opener  # noqa: PLC0415
-        from browser_window import open_browser_window  # noqa: PLC0415
+        from browser_window import create_controller  # noqa: PLC0415
+
+        from app.core.browser_host import set_browser_controller  # noqa: PLC0415
     except Exception as exc:  # noqa: BLE001 —— 缺 pywebview 时整个功能不可用，不影响主流程
         logger.info("内置浏览器不可用：%s", exc)
         return
-    set_browser_opener(lambda url, token: open_browser_window(url, token, port))
-    logger.info("内置浏览器已就绪")
+    controller = create_controller(port)
+    controller.attach(window)
+    # 🔴 关闭主窗口时必须先把子窗体拆掉：实测不拆的话 webview.start() 不返回，
+    #    进程会挂在后台（只剩主窗口时是正常退出的）。
+    try:
+        window.events.closing += lambda: controller.shutdown()
+    except Exception:  # noqa: BLE001 —— 事件接不上顶多多一个残留进程，不该拦住启动
+        logger.warning("浏览器视图关闭钩子接线失败", exc_info=True)
+    set_browser_controller(controller)
+    logger.info("内置浏览器已就绪（内嵌视图）")
 
 
 def open_window(url: str, prefer_browser: bool, js_api=None, on_window=None) -> str:
@@ -541,9 +551,6 @@ def main() -> int:
 
     logger.info("后端就绪：%s", url)
 
-    if not args.browser and not args.no_window:
-        register_browser_opener(port)
-
     # 语音层只在独立窗口模式下有意义：token 靠 pywebview 的 js_api 从页面推过来
     voice_layer: tuple[object | None, object | None, object | None] = (None, None, None)
     if not args.browser and not args.no_window and not args.no_voice:
@@ -557,7 +564,10 @@ def main() -> int:
             url,
             prefer_browser=args.browser,
             js_api=voice_layer[0],
-            on_window=lambda window: attach_voice_window(voice_layer, window),
+            on_window=lambda window: (
+                attach_browser(window, port),
+                attach_voice_window(voice_layer, window),
+            ),
         ) == "browser":
             logger.info("已在浏览器打开 %s。关闭本窗口（或 Ctrl+C）即停止服务。", url)
             block_until_interrupted(thread)

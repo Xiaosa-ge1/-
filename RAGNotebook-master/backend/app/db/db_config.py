@@ -393,6 +393,7 @@ async def _migrate_review_wipe_20261122(conn):
 async def init_db():
     # 确保所有 Model 已导入，注册到 Base.metadata
     from app.models import (  # noqa: F401
+        browser_history,
         chat_history,
         day_note,
         day_summary,
