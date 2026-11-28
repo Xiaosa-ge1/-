@@ -77,7 +77,8 @@ export default function FragmentPanel({ onChanged }: { onChanged?: () => void } 
 
   useEffect(() => {
     let alive = true
-    setLoading(true)
+    // 不在这里置 loading：effect 同步体内 setState 会触发级联渲染。
+    // 首屏由 useState(true) 兜住，展开更早的记录时由按钮先置位。
     fragmentApi
       .listRecent(days)
       .then((list) => { if (alive) setItems(list) })
@@ -227,10 +228,13 @@ export default function FragmentPanel({ onChanged }: { onChanged?: () => void } 
       {!loading && days < 365 && (
         <button
           type="button"
-          onClick={() => setDays(365)}
-          className="mt-4 text-[11px] text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-accent)]"
+          onClick={() => {
+            setLoading(true)
+            setDays(365)
+          }}
+          className="mt-4 w-full border-t border-[var(--color-divider)] pt-3 text-left text-[11px] text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-accent)]"
         >
-          看更早的（近一年）
+          展开更早的记录（近一年）
         </button>
       )}
     </div>

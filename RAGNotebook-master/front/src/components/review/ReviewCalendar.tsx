@@ -4,8 +4,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { reviewApi } from '../../api/review'
 import type { PlanDayStat, ReviewDayStat, ReviewOverview } from '../../types/api'
 
-type Mode = 'review' | 'plan'
-
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
 /** `YYYY-MM` 加减月份，跨年交给 Date 处理 */
@@ -25,41 +23,40 @@ function todayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** 复习档位：0 / 1-3 / 4-6 / 7-9 / 10+ */
-function reviewHeat(stat: ReviewDayStat | undefined): string {
-  if (!stat || stat.notes === 0) return 'review-heat-0'
-  if (stat.notes <= 3) return 'review-heat-1'
-  if (stat.notes <= 6) return 'review-heat-2'
-  if (stat.notes <= 9) return 'review-heat-3'
+/**
+ * 合并着色（2026-11-29 改版）。
+ *
+ * 原来是「复习 / 计划」两个 Tab 各看一维，用户要来回切才能知道某天到底干了多少。
+ * 现在一格里算「复习篇数 + 计划完成条数」，颜色深浅就是当天的总产出。
+ * 有安排但一条没动的日子仍给空心，和「那天什么都没排」区分开。
+ */
+function combinedHeat(review: ReviewDayStat | undefined, plan: PlanDayStat | undefined): string {
+  const notes = review?.notes ?? 0
+  const done = plan?.done ?? 0
+  const total = notes + done
+
+  if (total === 0) return (plan?.total ?? 0) > 0 ? 'review-heat-outline' : 'review-heat-0'
+  if (total <= 2) return 'review-heat-1'
+  if (total <= 4) return 'review-heat-2'
+  if (total <= 6) return 'review-heat-3'
   return 'review-heat-4'
 }
 
-/** 计划档位：没排 / 一条没动 / 不到一半 / 过半 / 全成 */
-function planHeat(stat: PlanDayStat | undefined): string {
-  if (!stat || stat.total === 0) return 'review-heat-0'
-  if (stat.done === 0) return 'review-heat-outline'
-  if (stat.done === stat.total) return 'review-heat-4'
-  return stat.done / stat.total < 0.5 ? 'review-heat-1' : 'review-heat-2'
-}
-
-function pct(rate: number | null): string {
-  return rate === null ? '—' : `${Math.round(rate * 100)}%`
-}
-
 interface Props {
-  /** 父级复习完一篇后 +1，用来刷新今天那一格 */
+  /** 父级复习完一篇 / 记了碎片后 +1，用来刷新今天那一格 */
   refreshKey?: number
 }
 
 export default function ReviewCalendar({ refreshKey = 0 }: Props) {
   const [month, setMonth] = useState(currentMonth)
-  const [mode, setMode] = useState<Mode>('review')
   const [data, setData] = useState<ReviewOverview | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let alive = true
-    setLoading(true)
+    // 这里不置 loading：在 effect 同步体里 setState 会触发级联渲染
+    // （react-hooks/set-state-in-effect）。翻月时由事件处理器先置位，
+    // 数据刷新（refreshKey）则静默进行，不闪骨架。
     reviewApi
       .overview(month)
       .then((next) => {
@@ -92,128 +89,70 @@ export default function ReviewCalendar({ refreshKey = 0 }: Props) {
   while (cells.length % 7 !== 0) cells.push(null)
 
   const today = todayStr()
-  const thisMonth = today.slice(0, 7)
-  const isCurrentMonth = month === thisMonth
+  const isCurrentMonth = month === today.slice(0, 7)
 
-  const metrics =
-    mode === 'review'
-      ? [
-          { label: '本月复习', value: `${data?.review.active_days ?? 0}`, unit: '天', accent: false },
-          { label: '连续复习', value: `${data?.review.streak ?? 0}`, unit: '天', accent: true },
-          { label: '累计篇次', value: `${data?.review.total_notes ?? 0}`, unit: '', accent: false },
-          { label: '日均', value: `${data?.review.avg_per_day ?? 0}`, unit: '篇', accent: false },
-        ]
-      : [
-          { label: '今日完成', value: `${data?.plan.today_done ?? 0}/${data?.plan.today_total ?? 0}`, unit: '', accent: false },
-          { label: '本月完成率', value: pct(data?.plan.month_rate ?? null), unit: '', accent: true },
-          { label: '全部完成', value: `${data?.plan.full_days ?? 0}`, unit: '天', accent: false },
-          { label: '本月计划', value: `${data?.plan.month_total ?? 0}`, unit: '条', accent: false },
-        ]
+  /** 翻月。loading 只在首次为真：换月时保留旧格子直到新数据到，比闪骨架稳 */
+  const changeMonth = (delta: number) => setMonth((m) => shiftMonth(m, delta))
 
   return (
-    <section className="bg-[var(--color-card)] rounded-lg border border-[var(--color-border)] px-5 py-4">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex gap-0.5 bg-[var(--color-bg-secondary)] rounded-md p-0.5">
-          {(['review', 'plan'] as Mode[]).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setMode(item)}
-              className={`px-3 py-1 text-xs rounded transition-colors ${
-                mode === item
-                  ? 'bg-[var(--color-card)] text-[var(--color-text)] font-medium'
-                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text)]'
-              }`}
-            >
-              {item === 'review' ? '复习' : '计划'}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
-          <span>
+    <section className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-[var(--color-text)]">月历</h2>
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-tertiary)]">
+          <span className="tabular-nums">
             {year} 年 {mon} 月
           </span>
           <button
             type="button"
             aria-label="上个月"
-            onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            className="p-0.5 rounded hover:text-[var(--color-accent)]"
+            onClick={() => changeMonth(-1)}
+            className="rounded p-0.5 hover:text-[var(--color-accent)]"
           >
-            <ChevronLeft size={13} />
+            <ChevronLeft size={12} />
           </button>
           <button
             type="button"
             aria-label="下个月"
-            onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            className="p-0.5 rounded hover:text-[var(--color-accent)]"
+            onClick={() => changeMonth(1)}
+            className="rounded p-0.5 hover:text-[var(--color-accent)]"
           >
-            <ChevronRight size={13} />
+            <ChevronRight size={12} />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-4 mb-4">
-        {metrics.map((item, index) => (
-          <div
-            key={item.label}
-            className={index === 0 ? 'pr-3' : 'pl-3 border-l border-[var(--color-divider)] pr-3 last:pr-0'}
-          >
-            <p className="text-[11px] text-[var(--color-text-tertiary)] mb-0.5">{item.label}</p>
-            <p
-              className={`text-xl font-medium leading-tight ${
-                item.accent ? 'text-[var(--color-accent)]' : 'text-[var(--color-text)]'
-              }`}
-            >
-              {item.value}
-              {item.unit && (
-                <span className="text-[11px] font-normal text-[var(--color-text-tertiary)] ml-0.5">
-                  {item.unit}
-                </span>
-              )}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+      <div className="grid grid-cols-7 gap-1">
         {WEEKDAYS.map((day) => (
-          <div key={day} className="text-[11px] text-center text-[var(--color-text-placeholder)]">
+          <div key={day} className="pb-1 text-center text-[10px] text-[var(--color-text-placeholder)]">
             {day}
           </div>
         ))}
       </div>
 
       {loading && !data ? (
-        <div className="h-[200px] rounded-md bg-[var(--color-bg-tertiary)] animate-pulse" />
+        <div className="h-[200px] animate-pulse rounded-md bg-[var(--color-bg-tertiary)]" />
       ) : (
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1">
           {cells.map((day, index) => {
             if (day === null) return <div key={`pad-${index}`} />
             const key = `${month}-${String(day).padStart(2, '0')}`
             const future = key > today
-            const heat = future
-              ? 'review-heat-none'
-              : mode === 'review'
-                ? reviewHeat(reviewMap.get(key))
-                : planHeat(planMap.get(key))
+            const reviewStat = reviewMap.get(key)
+            const planStat = planMap.get(key)
+            const heat = future ? 'review-heat-none' : combinedHeat(reviewStat, planStat)
 
             let title = `${day} 日`
             if (!future) {
-              if (mode === 'review') {
-                const stat = reviewMap.get(key)
-                title = stat ? `${day} 日 · 复习 ${stat.notes} 篇` : `${day} 日 · 没复习`
-              } else {
-                const stat = planMap.get(key)
-                title = stat ? `${day} 日 · 完成 ${stat.done}/${stat.total}` : `${day} 日 · 没排计划`
-              }
+              const parts = [`复习 ${reviewStat?.notes ?? 0} 篇`]
+              if (planStat && planStat.total > 0) parts.push(`计划 ${planStat.done}/${planStat.total}`)
+              title = `${day} 日 · ${parts.join(' · ')}`
             }
 
             return (
               <div
                 key={key}
                 title={title}
-                className={`h-8 rounded-md flex items-center justify-center text-xs select-none ${heat} ${
+                className={`flex aspect-square items-center justify-center rounded text-[10px] tabular-nums select-none ${heat} ${
                   key === today ? 'ring-1 ring-[var(--color-accent)]' : ''
                 }`}
               >
@@ -224,47 +163,20 @@ export default function ReviewCalendar({ refreshKey = 0 }: Props) {
         </div>
       )}
 
-      <div className="flex items-center justify-between mt-3 text-[11px] text-[var(--color-text-placeholder)]">
-        {mode === 'review' ? (
-          <div className="flex items-center gap-1.5">
-            <span>少</span>
-            <span className="w-5 h-2.5 rounded-sm review-heat-0" />
-            <span className="w-5 h-2.5 rounded-sm review-heat-1" />
-            <span className="w-5 h-2.5 rounded-sm review-heat-2" />
-            <span className="w-5 h-2.5 rounded-sm review-heat-3" />
-            <span>多</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm review-heat-0" />
-              没排
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm review-heat-outline" />
-              未动
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm review-heat-1" />
-              部分
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm review-heat-2" />
-              过半
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm review-heat-4" />
-              全成
-            </span>
-          </div>
-        )}
-
-        <span>
-          {isCurrentMonth && mode === 'plan'
-            ? '拖到明天的计划计入当天未完成'
-            : data?.since
-              ? `从 ${data.since} 开始记录`
-              : '还没有复习记录'}
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--color-divider)] pt-2.5 text-[10px] text-[var(--color-text-placeholder)]">
+        <div className="flex items-center gap-1">
+          <span>少</span>
+          <span className="h-2 w-2 rounded-sm review-heat-0" />
+          <span className="h-2 w-2 rounded-sm review-heat-1" />
+          <span className="h-2 w-2 rounded-sm review-heat-2" />
+          <span className="h-2 w-2 rounded-sm review-heat-3" />
+          <span className="h-2 w-2 rounded-sm review-heat-4" />
+          <span>多</span>
+        </div>
+        <span className="truncate">
+          {!isCurrentMonth
+            ? '复习 + 计划'
+            : `${data?.review.total_notes ?? 0} 篇复习 · 连续 ${data?.review.streak ?? 0} 天`}
         </span>
       </div>
     </section>

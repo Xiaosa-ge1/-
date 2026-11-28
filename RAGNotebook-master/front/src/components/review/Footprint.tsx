@@ -172,12 +172,24 @@ export default function Footprint({
         <p className="py-2 text-xs text-[var(--color-text-tertiary)]">{loadError}</p>
       ) : (
         <>
-          {/* ── 统计 ── */}
-          <div className="grid grid-cols-4 gap-2 rounded-md bg-[var(--color-bg-secondary)] px-3 py-2.5">
-            <Stat value={counts?.notes ?? 0} label="篇笔记" extra={counts?.notes_edited ? `改过 ${counts.notes_edited}` : ''} />
-            <Stat value={counts?.fragments ?? 0} label="条碎片" />
-            <Stat value={counts?.plans_done ?? 0} label={`/ ${counts?.plans ?? 0} 计划`} />
-            <Stat value={counts?.reviews ?? 0} label="篇复习" />
+          {/* ── 统计：拆成「产出 / 完成」两组 ──
+              原来四格平铺，读不出「写了多少」和「做完多少」的区别；
+              分组之后右列窄一点也站得住。 */}
+          <div className="mt-1 space-y-3">
+            <div>
+              <p className="mb-1.5 text-[10px] tracking-wide text-[var(--color-text-placeholder)]">产出</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Stat value={counts?.notes ?? 0} label="篇笔记" extra={counts?.notes_edited ? `改过 ${counts.notes_edited}` : ''} />
+                <Stat value={counts?.fragments ?? 0} label="条碎片" />
+              </div>
+            </div>
+            <div className="border-t border-[var(--color-divider)] pt-3">
+              <p className="mb-1.5 text-[10px] tracking-wide text-[var(--color-text-placeholder)]">完成</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Stat value={counts?.plans_done ?? 0} label={`/ ${counts?.plans ?? 0} 计划`} />
+                <Stat value={counts?.reviews ?? 0} label="篇复习" />
+              </div>
+            </div>
           </div>
 
           {/* ── AI 一句话：单独失败、单独重试 ── */}
@@ -327,9 +339,9 @@ export default function Footprint({
 
 function Stat({ value, label, extra }: { value: number; label: string; extra?: string }) {
   return (
-    <div className="min-w-0">
-      <p className="text-[15px] font-semibold tabular-nums text-[var(--color-text)]">{value}</p>
-      <p className="truncate text-[10.5px] text-[var(--color-text-tertiary)]">
+    <div className="min-w-0 rounded bg-[var(--color-bg-secondary)] px-2.5 py-1.5">
+      <p className="text-[17px] font-semibold leading-tight tabular-nums text-[var(--color-text)]">{value}</p>
+      <p className="mt-0.5 truncate text-[10px] text-[var(--color-text-tertiary)]">
         {label}
         {extra && <span className="ml-1 text-[var(--color-text-placeholder)]">{extra}</span>}
       </p>
