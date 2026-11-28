@@ -161,6 +161,12 @@ export function plainExcerpt(markdown: string, max = 200): string {
   let text = markdown
     // 代码块整体丢弃：摘要里出现半截代码没有意义
     .replace(/```[\s\S]*?```/g, ' ')
+    // HTML 表格整块丢弃（2026-11-28）：
+    //   Tiptap 序列化出来的表格带一长串脚手架 ——
+    //   `<table style="min-width: 100px;"><colgroup><col style="min-width: 25px;">…`
+    //   只清标签会留下一堆 `min-width: 25px` 的属性文本，比标签本身更难看。
+    //   摘要里出现半张表也没意义，直接整块去掉。
+    .replace(/<table\b[\s\S]*?<\/table>/gi, ' ')
     // 图片连 alt 一起丢 —— alt 是视觉描述，不是正文
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     // 链接只留文字
@@ -168,7 +174,12 @@ export function plainExcerpt(markdown: string, max = 200): string {
     .replace(/`([^`]*)`/g, '$1')
     // 粘贴带进来的 HTML 标签（只认常见行内/块级标签，避免误伤「a < b」）
     // `mark` 是笔记高亮（存成 <mark>），摘要里只要文字
-    .replace(/<\/?(br|p|div|span|strong|em|b|i|u|s|code|pre|hr|blockquote|mark)\b[^>]*>/gi, ' ')
+    // 表格标签也要认：上面整块丢弃只对「成对的 <table>…</table>」有效，
+    // 内容被截断、只有开头没有结尾时走这里兜底
+    .replace(
+      /<\/?(br|p|div|span|strong|em|b|i|u|s|code|pre|hr|blockquote|mark|table|thead|tbody|tfoot|tr|td|th|colgroup|col|caption)\b[^>]*>/gi,
+      ' ',
+    )
 
   const lines = text.split('\n')
     // 表格分隔行（|---|---|）和水平线（--- / *** / ___）都不是内容
@@ -232,4 +243,62 @@ export function stripOuterFence(markdown: string): string {
  */
 export function normalizeNoteMarkdown(markdown: string): string {
   return normalizeMarkdownTables(stripOuterFence(markdown))
+}
+
+/**
+ * 把 marked 的 GFM 任务列表改写成 Tiptap 认识的形态（2026-11-29）。
+ *
+ * 问题现象：编辑器里勾好的待办，保存后重新打开变成一排黑点。
+ *
+ * 根因是两端对不上，而不是数据丢了：
+ * - 保存：Turndown 的 `taskListItem` 规则把 Tiptap 节点正确写成 `- [ ] 待办`；
+ * - 回显：marked 把它渲染成 `<ul><li><input type="checkbox" disabled> 待办</li></ul>`，
+ *   但 Tiptap 的 TaskItem 只认 `li[data-type="taskItem"]`、
+ *   TaskList 只认 `ul[data-type="taskList"]` —— 认不出来就退回普通无序列表，
+ *   勾选框被丢弃，只剩黑点。
+ *
+ * 这里在 HTML 层面把结构补回去：剥掉 `input`，勾选状态搬到 `data-checked`。
+ *
+ * ⚠️ 必须**整组**转换：`ul[data-type="taskList"]` 里的每个 li 都得是 taskItem，
+ * 混进一个普通项会被 ProseMirror 的 schema 拒绝。同一列表里既有 `- [ ]` 又有
+ * `-` 的情况，普通项按未勾选处理（保留它在列表里，总比整组解析失败好）。
+ */
+export function convertTaskListHtml(html: string): string {
+  // 快路径：没有勾选框就不是任务列表，原样返回（避免每次渲染都建 DOM）
+  if (!html.includes('type="checkbox"')) return html
+
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  let converted = 0
+
+  doc.querySelectorAll('li > input[type="checkbox"]').forEach((input) => {
+    const li = input.parentElement
+    if (!li || li.getAttribute('data-type') === 'taskItem') return
+
+    const checked = input.hasAttribute('checked')
+    input.remove()
+    li.setAttribute('data-type', 'taskItem')
+    li.setAttribute('data-checked', checked ? 'true' : 'false')
+    // marked 在 input 后留了一个空格（`<input …> 待办`），
+    // 剥掉 input 后它会变成正文开头的空格
+    const first = li.firstChild
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      first.textContent = (first.textContent || '').replace(/^\s+/, '')
+    }
+    converted += 1
+  })
+
+  if (converted === 0) return html
+
+  doc.querySelectorAll('ul').forEach((ul) => {
+    if (!ul.querySelector('li[data-type="taskItem"]')) return
+    ul.setAttribute('data-type', 'taskList')
+    // 同一列表下的普通项补成未勾选的任务项，否则 schema 不收
+    Array.from(ul.children).forEach((child) => {
+      if (child.tagName !== 'LI' || child.hasAttribute('data-type')) return
+      child.setAttribute('data-type', 'taskItem')
+      child.setAttribute('data-checked', 'false')
+    })
+  })
+
+  return doc.body.innerHTML
 }

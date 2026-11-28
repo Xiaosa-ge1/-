@@ -24,7 +24,8 @@ import remarkGfm from 'remark-gfm'
 import { assistStream, type AssistAction } from '../api/notes'
 import { canCopyImage, copyImageToClipboard } from '../utils/clipboard'
 import { uploadApi } from '../api/upload'
-import { normalizeNoteMarkdown, looksLikeMarkdownTable, autolinkSegments } from '../utils/markdown'
+import { normalizeNoteMarkdown, looksLikeMarkdownTable, autolinkSegments, convertTaskListHtml } from '../utils/markdown'
+import { Image as ImageIcon, Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 
 // ── Turndown: HTML → Markdown ──
@@ -146,6 +147,18 @@ const HighlightMark = HighlightExtension.extend({
 })
 
 const lowlight = createLowlight(common)
+
+/**
+ * Markdown → 编辑器可吃的 HTML（2026-11-29）。
+ *
+ * 集中成一个函数，是因为 `marked.parse` 原先散在五个地方
+ * （初始化 / 外部更新 / 粘贴 / 两处写作助手插入），
+ * 每处各自拼装就会出现「某一条路径忘了处理」——任务列表变黑点正是这么来的：
+ * marked 输出 `<li><input type=checkbox>`，而 Tiptap 只认 `li[data-type="taskItem"]`。
+ */
+function mdToHtml(markdown: string): string {
+  return convertTaskListHtml(marked.parse(normalizeNoteMarkdown(markdown)) as string)
+}
 
 // ── Types ──
 
@@ -441,16 +454,18 @@ function EditorToolbar({ editor, onPickImage, onPickFile, busy }: {
         />
         <span className="toolbar-divider" />
 
-        {/* 图片与附件：粘贴/拖拽也能触发，这两个按钮是给不知道快捷键的人用的 */}
+        {/* 图片与附件：粘贴/拖拽也能触发，这两个按钮是给不知道快捷键的人用的
+            🔴 图标必须用 SVG，不能用 emoji（2026-11-28）：🖼 / 📎 在不同字体下
+            会渲染成豆腐块或彩色贴图，和旁边 B/I/S 的文字图标完全不是一个风格。 */}
         <ToolbarBtn
           onClick={onPickImage}
-          label={busy ? '…' : '🖼'}
+          label={busy ? '…' : <ImageIcon size={15} strokeWidth={1.8} />}
           title="插入图片（也可直接粘贴或拖进来）"
         />
         <span className="relative">
           <ToolbarBtn
             onClick={() => setFileMenu(v => !v)}
-            label={busy ? '…' : '📎'}
+            label={busy ? '…' : <Paperclip size={15} strokeWidth={1.8} />}
             title="插入文件（PDF / Word / PPT / Markdown / 文本）"
             active={fileMenu}
           />
@@ -600,10 +615,13 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       const up = await uploadApi.file(file)
       if (mode === 'link') {
         // 用 link mark 而不是裸文本：裸文本会被 Turndown 转义成 \[...\]\(...\)，链接直接废掉
+        // 🔴 锚文本不要再带 📎（2026-11-28）：emoji 在部分字体下渲染成豆腐块，
+        //    而且这是**正文内容**，会原样存进 Markdown 再被导出/检索到。
+        //    改用文字前缀，语义一样且不依赖字体。
         ed.chain().focus().insertContent([
           {
             type: 'text',
-            text: `📎 ${up.filename}`,
+            text: `附件：${up.filename}`,
             marks: [{ type: 'link', attrs: { href: up.url } }],
           },
           { type: 'text', text: ' ' },
@@ -664,7 +682,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
       Underline,
       HighlightMark.configure({ HTMLAttributes: { class: 'note-mark' } }),
     ],
-    content: marked.parse(normalizeNoteMarkdown(value || '')),
+    content: mdToHtml(value || ''),
     // 粘贴/拖入图片：ProseMirror 默认只认文本与 HTML，剪贴板里的图片文件会被直接丢弃，
     // 这是「截图粘不进来」的根本原因。这里拦下文件、走上传、再插节点。
     editorProps: {
@@ -689,7 +707,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
         // 单元格里粘一整张表没有意义，也不合法，交回默认逻辑
         if (!ed || ed.isActive('table')) return false
         event.preventDefault()
-        ed.chain().focus().insertContent(marked.parse(normalizeNoteMarkdown(text))).run()
+        ed.chain().focus().insertContent(mdToHtml(text)).run()
         return true
       },
       handleDrop: (_view, event) => {
@@ -722,7 +740,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     const normalized = normalizeNoteMarkdown(value)
     if (currentMd === normalized) return
     updatingRef.current = true
-    editor.commands.setContent(marked.parse(normalized || ''))
+    editor.commands.setContent(mdToHtml(normalized || ''))
     updatingRef.current = false
   }, [value, editor])
 
@@ -1014,7 +1032,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
           editor
             .chain()
             .deleteRange({ from, to: from + streamed.length })
-            .insertContentAt(from, marked.parse(streamed) as string)
+            .insertContentAt(from, mdToHtml(streamed))
             .run()
         } catch {
           /* 保留纯文本形态 */
@@ -1053,7 +1071,7 @@ const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(({ value,
     try {
       await assistStream(source, action, (delta) => { streamed += delta })
       if (streamed) {
-        editor.chain().focus('end').insertContent('\n\n' + (marked.parse(streamed) as string)).run()
+        editor.chain().focus('end').insertContent('\n\n' + mdToHtml(streamed)).run()
       }
     } catch (err) {
       console.error('出题失败', err)

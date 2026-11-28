@@ -299,9 +299,24 @@ body {
   align-items: flex-start;
   gap: 0.5em;
 }
+/* 🔴 任务项里的段落必须清掉上下 margin（2026-11-28）。
+   全局 `.ProseMirror p { margin: 0.6em 0 }` 会作用到 TaskItem 内部的
+   `<div><p>`，把文字整体往下推 0.6em，而勾选框只靠 label 的 margin-top
+   偏移 0.35em —— 差出来的那几像素就是用户看到的「字和框对不齐」。
+   多段落时用 p + p 补回间距，避免几段粘成一块。 */
+.tiptap-wrapper .ProseMirror ul[data-type="taskList"] li > div > p {
+  margin: 0;
+}
+.tiptap-wrapper .ProseMirror ul[data-type="taskList"] li > div > p + p {
+  margin-top: 0.4em;
+}
+/* 勾选框在**首行**内垂直居中：label 占满一行高度（正文行高 1.6em），
+   框在其中居中 —— 不再用 margin-top 猜偏移，换字号也不会错位。 */
 .tiptap-wrapper .ProseMirror ul[data-type="taskList"] li > label {
   flex-shrink: 0;
-  margin-top: 0.35em;
+  display: flex;
+  align-items: center;
+  height: 1.6em;
 }
 .tiptap-wrapper .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
   cursor: pointer;

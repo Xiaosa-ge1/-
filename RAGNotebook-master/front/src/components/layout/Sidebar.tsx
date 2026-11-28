@@ -68,6 +68,22 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const [sessionsExpanded, setSessionsExpanded] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null)
 
+  /**
+   * 收起侧栏时，把「查看更多」重置回初始态（2026-11-28）。
+   *
+   * 🔴 `collapsed` 只是 CSS 折叠、组件并不卸载，state 会原样留着 ——
+   * 用户收起再打开，看到的还是上次展开的全量列表，与「重新打开 = 回到最开始」不符。
+   *
+   * 为什么放在收起这一刻、而不是 `useEffect` 里：在 effect 里同步 setState 会触发
+   * 级联渲染，被 `react-hooks/set-state-in-effect` 拦下。收起动作只有这一个入口
+   * （MainLayout 的 `onToggle`），在这里做语义也更准。
+   * 只重置这一个：`sessionsOpen` 是用户主动折叠分组的选择，不该被连带清掉。
+   */
+  const handleToggle = () => {
+    if (!collapsed) setSessionsExpanded(false)
+    onToggle()
+  }
+
   const currentSessionId = location.pathname.startsWith('/chat/')
     ? location.pathname.split('/')[2]
     : undefined
@@ -163,7 +179,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </h1>
         )}
         <button
-          onClick={onToggle}
+          onClick={handleToggle}
           className="p-1.5 rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-text)] transition-colors"
           title={collapsed ? t('nav.expand') : t('nav.collapse')}
         >
