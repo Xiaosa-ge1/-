@@ -77,7 +77,16 @@ def _resolve_api_key(protocol: str) -> str:
 
     - `RERANK_API_KEY` 显式指定，优先
     - `dashscope` → 复用阿里云 key（embedding/vision 已经在用同一个）
-    - `openai`  → 复用评测那条硅基流动 key
+    - `openai`  → 复用**同供应商**的那条 key：先 `CHAT_API_KEY`，再退回 `JUDGE_API_KEY`
+
+    🔴 **2026-11-28 踩过的坑**：这里原本只退回 `JUDGE_API_KEY`，因为历史上裁判
+    就挂在 SiliconFlow。后来 CHAT / JUDGE 两个角色对调（CHAT 去 SiliconFlow、
+    JUDGE 去阿里云 maas），而 `RERANK_API_BASE` 仍指向 SiliconFlow ——
+    于是重排拿着 maas 的 key 去请求硅基流动，**401 Token is invalid**。
+    更麻烦的是它**静默降级**（`_rerank_items` 捕获后保持向量顺序），
+    跑了 23 分钟的全量评测，报告里却写着「重排序：已加载」。
+    所以顺序改成「CHAT 优先」——CHAT 与 RERANK 现在同供应商，语义才对得上。
+    `.env` 里也已显式配 `RERANK_API_KEY`，双保险。
     """
     explicit = os.getenv("RERANK_API_KEY", "").strip()
     if explicit:
@@ -87,7 +96,10 @@ def _resolve_api_key(protocol: str) -> str:
             os.getenv("ALIYUN_ACCESS_KEY_SECRET", "").strip()
             or os.getenv("DASHSCOPE_API_KEY", "").strip()
         )
-    return os.getenv("JUDGE_API_KEY", "").strip()
+    return (
+        os.getenv("CHAT_API_KEY", "").strip()
+        or os.getenv("JUDGE_API_KEY", "").strip()
+    )
 
 
 class HostedReranker:

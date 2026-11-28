@@ -212,6 +212,27 @@ class MD5Store:
         logger.info(f"【MD5存储】已删除用户 {user_id} 的文件 {filename} 的MD5记录")
         return found_md5
 
+    async def get_md5_by_filename(self, user_id: str, filename: str) -> str | None:
+        """
+        查**同名文件当前登记的是哪个 md5**
+
+        🔴 与 `check_md5_hex` 的分工（2026-11-28）：查重不能只问「这个 md5 在不在」，
+        还要问「这个名字现在对应哪个 md5」。只按 md5 查重时，用户改了内容再传同名文件
+        （md5 变、不命中）会**再写一批新块且旧块不删** ⇒ 同一文件名下两套向量共存，
+        检索会命中已经删掉的旧内容，而且不报错。
+
+        :param user_id: 用户 ID，None 表示公共知识库
+        :param filename: 文件名（优先 `filename`，缺失时退回 `original_filename`）
+        :return: 最新一条同名记录的 md5；没有同名记录返回 None
+        """
+        _, records = await self._read_md5_records(user_id)
+        found: str | None = None
+        for record in records:
+            name = record.get('filename') or record.get('original_filename')
+            if name == filename:
+                found = record.get('md5')
+        return found
+
     async def delete_single_md5(self, user_id: str, md5_to_delete: str) -> bool:
         """
         删除单个MD5记录

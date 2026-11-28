@@ -10,7 +10,6 @@
 """
 
 import asyncio
-import math
 import os
 import re
 
@@ -774,8 +773,15 @@ def _bm25_enabled() -> bool:
 
 
 def _l2_distance(vec_a, vec_b) -> float:
-    """两个向量的 l2 距离（与 Chroma 默认度量一致：越小越相似）"""
-    return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(vec_a, vec_b)))
+    """两个向量的**平方** L2 距离（与 Chroma 返回的 score 同量纲）
+
+    🔴 **不能开根号**（2026-11-28 修）：`RELEVANCE_DISTANCE_CEILING = 1.155`
+    是用 `similarity_search_with_score` 的返回值标定的，而 Chroma 的 l2 度量
+    返回的就是**平方** L2。这里开方会让 BM25 准入比向量侧松一档 ——
+    同一个 1.155，向量侧等价于 cos ≥ 0.42，开方后等价于 cos ≥ 0.33，
+    中间那一档（余弦 0.33~0.42）本该被拒的块会被 BM25 放进候选池。
+    """
+    return sum((float(x) - float(y)) ** 2 for x, y in zip(vec_a, vec_b))
 
 
 def _admit_by_distance(

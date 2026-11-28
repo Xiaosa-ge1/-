@@ -121,14 +121,19 @@ class DocumentProcessor:
             filename = file_names.get(file_path, os.path.basename(file_path))
 
             md5_hex = await get_file_md5_hex(file_path)
-            if await self.md5_store.check_md5_hex(md5_hex, user_id):
+            # 🔴 查重必须「按名字 + 按内容」，不能只按 md5（2026-11-28）：
+            #    只看 md5 的话，同名文件改了内容再传（md5 变、不命中）会被当成新文件写入，
+            #    而旧块一条不删 ⇒ 同一文件名下两套向量共存，检索会命中已经删掉的旧内容，
+            #    且全程不报错。用户以为「更新了」，实际库里新旧混着。
+            previous_md5 = await self.md5_store.get_md5_by_filename(user_id, filename)
+            if previous_md5 == md5_hex:
                 if progress_callback:
                     await progress_callback({
                         'step': 'skipping',
                         'filename': filename,
-                        'message': f'文件 {filename} 已存在，跳过'
+                        'message': f'文件 {filename} 内容未变化，跳过'
                     })
-                logger.info(f"【向量数据库】文件 {file_path} 的md5值 {md5_hex} 已存在，跳过")
+                logger.info(f"【向量数据库】文件 {file_path} 内容未变化（md5 一致），跳过")
                 if files:
                     try:
                         os.unlink(file_path)
@@ -203,6 +208,20 @@ class DocumentProcessor:
                 for doc in document:
                     doc.metadata['original_filename'] = filename
                     doc.metadata['md5'] = md5_hex
+
+                # 🔴 同名旧版本要先清掉再写（2026-11-28）。
+                #    位置很关键：放在「加载 + 切分都成功之后、写库之前」——
+                #    加载或切分失败时旧版本完好无损，只有真正要写入时才清理。
+                if previous_md5 and previous_md5 != md5_hex:
+                    where = {"md5": previous_md5}
+                    if user_id:
+                        where = {"$and": [{"user_id": user_id}, {"md5": previous_md5}]}
+                    await asyncio.to_thread(self.vectors_store.delete, where=where)
+                    await self.md5_store.delete_by_filename(user_id, filename)
+                    logger.info(
+                        f"【向量数据库】同名文件 {filename} 的旧版本已清除，"
+                        f"{previous_md5[:8]} → {md5_hex[:8]}"
+                    )
 
                 # 写入前分配稳定 chunk_id 并作为文档 ID 落库。
                 # 检索侧读的是 metadata['chunk_id']，不落库就会被 Chroma 自动生成 uuid，
