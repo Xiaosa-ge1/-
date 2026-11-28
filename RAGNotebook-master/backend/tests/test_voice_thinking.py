@@ -81,10 +81,15 @@ def _run_stream(monkeypatch, **call_kwargs) -> dict:
     """跑一遍流式响应，返回模型工厂实际收到的参数。"""
     seen: dict = {}
 
-    def _fake_create_chat_model(custom_model=None, custom_thinking=None, model_config=None):
+    def _fake_create_chat_model(
+        custom_model=None, custom_thinking=None, model_config=None, streaming=True
+    ):
         seen["custom_thinking"] = custom_thinking
         # 2026-11-15：多了一个用户自定义网关参数，签名同步扩一位
         seen["model_config"] = model_config
+        # 2026-11-28：多了一个 streaming（评测传 False 绕开流式 usage 膨胀）。
+        # 记下来是为了锁住「页面与语音链路仍然是流式」—— 只有 run_eval 该关它。
+        seen["streaming"] = streaming
         return _FakeToolModel(messages=iter([AIMessage(content="好的")]))
 
     monkeypatch.setattr(agent_factory, "_create_chat_model", _fake_create_chat_model)
@@ -112,6 +117,17 @@ def test_页面请求不传思考开关(monkeypatch):
     """非语音链路保持 None ⇒ 走环境变量，与改造前完全一致。"""
     seen = _run_stream(monkeypatch, voice=False)
     assert seen["custom_thinking"] is None
+    assert seen["streaming"] is True, "页面链路必须保持流式（只有 run_eval 该关）"
+
+
+def test_语音链路保持流式(monkeypatch):
+    """流式是页面的默认行为；评测关流式不能顺带把语音也关掉。
+
+    2026-11-28：`streaming=False` 是为绕开 SiliconFlow 的流式 usage 膨胀而加的，
+    只应在 `run_eval` 这种不需要逐字输出的场景使用。
+    """
+    seen = _run_stream(monkeypatch, voice=True)
+    assert seen["streaming"] is True
 
 
 def test_调用方显式指定时不被覆盖(monkeypatch):

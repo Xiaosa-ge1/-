@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 
 from app.core.logger_handler import logger
+from app.utils.stream_usage import dedupe_stream_usage
 
 # 加载环境变量
 load_dotenv()
@@ -242,7 +243,10 @@ def build_openai_compat_chat_model(
         f"(thinking={thinking if send_thinking else 'off'}, json_mode={json_mode}, "
         f"sampling={'on' if send_sampling else 'off'})"
     )
-    return ChatOpenAI(**kwargs)
+    # 🔴 只保留最后一份 usage（见 app/utils/stream_usage.py）：
+    #    SiliconFlow 每个 chunk 都带累计 usage，LangChain 逐块相加会平方级膨胀
+    #    （实测真实 37 token 被算成 10840）。对规范网关等价于原行为。
+    return dedupe_stream_usage(ChatOpenAI(**kwargs))
 
 
 class BaseModelFactory(ABC):

@@ -29,6 +29,10 @@ def _used_tokens(messages) -> int:
     直接遍历 state 里的 AIMessage 累加 `usage_metadata.total_tokens` ——
     每次模型调用都会在消息上留下完整用量，比在流式 chunk 里猜增量可靠。
 
+    ⚠️ 前提是 usage 可信。SiliconFlow 的流式响应每个 chunk 都带累计 usage，
+    LangChain 逐块相加会平方级膨胀 —— 那个问题在**模型构造处**修掉了
+    （`app/utils/stream_usage.py`），所以这里拿到的是真值，不需要再防御。
+
     🔴 只统计**最后一条 HumanMessage 之后**的消息：state 里还带着会话历史，
     历史消息万一带 usage_metadata（同进程复用消息对象时可能发生），
     会把前几轮的成本算进本轮，让预算提前触发。

@@ -190,6 +190,7 @@ class AgentFactory:
         custom_model: str | None = None,
         custom_thinking: bool | None = None,
         model_config: dict | None = None,
+        streaming: bool = True,
     ):
         """内部方法：根据LLM_TYPE创建聊天模型实例
 
@@ -198,13 +199,20 @@ class AgentFactory:
         :param model_config: 用户在设置页配置的网关（base_url / api_key / model）。
             传了就走 OpenAI 兼容分支，**无视 LLM_TYPE** —— LLM_TYPE 是进程级
             配置，用户切换模型不该要求他改 .env 再重启。
+        :param streaming: 是否流式。默认 True（页面要逐字出）。
+            🔴 **评测必须传 False**（2026-11-28）：SiliconFlow 的 DeepSeek 在流式下
+            **每个 chunk 都上报累计 usage**，LangChain 逐块求和 → 平方膨胀
+            （实测一句 54 字的话被报成 2956 output token，实际 38）。
+            `agent_middleware._used_tokens` 累加它 → 第 2 轮就超预算 →
+            所有工具被拦 → 模型以为失败反复重试 → 死循环，0 条样本跑完却烧掉 85 万 token。
+            Qwen 网关只在最后一块上报，所以此前从未暴露。
         """
         if model_config and model_config.get("base_url"):
             return build_openai_compat_chat_model(
                 model_name=custom_model or model_config.get("model"),
                 base_url=model_config["base_url"],
                 api_key=model_config.get("api_key"),
-                streaming=True,
+                streaming=streaming,
                 thinking=(
                     custom_thinking
                     if custom_thinking is not None
@@ -231,7 +239,7 @@ class AgentFactory:
             return ChatOllama(
                 model=model_name,
                 base_url=base_url,
-                streaming=True,
+                streaming=streaming,
                 top_p=0.7,
             )
 
@@ -252,7 +260,7 @@ class AgentFactory:
                 model=model_name,
                 api_key=api_key,
                 base_url=base_url,
-                streaming=True,
+                streaming=streaming,
                 top_p=0.7,
             )
 
@@ -264,7 +272,7 @@ class AgentFactory:
             return build_openai_compat_chat_model(
                 "CHAT",
                 model_name=custom_model or self.model,
-                streaming=True,
+                streaming=streaming,
                 thinking=custom_thinking,
                 # 🔴 不传 top_p → 走 `_default_sampling('CHAT')` 的按链路默认值
                 # （temperature=0.3 / top_p=0.9 / seed=42），见 utils/factory.py
@@ -283,6 +291,7 @@ class AgentFactory:
             custom_middleware: list | None = None,
             custom_thinking: bool | None = None,
             model_config: dict | None = None,
+            streaming: bool = True,
     ):
         """
         核心工厂方法：创建全新的 LangGraph Agent 实例
@@ -297,12 +306,16 @@ class AgentFactory:
         :param custom_thinking: None = 读 `CHAT_ENABLE_THINKING`（默认行为，页面与评测走这条）；
             传 False 只对本次 Agent 实例关思考，用于语音链路
         :param model_config: 用户自定义网关配置（见 model_config_service）
+        :param streaming: 默认 True（页面逐字输出）。**评测传 False** ——
+            流式 usage 在部分网关（SiliconFlow/DeepSeek）会逐块累加导致预算误判，
+            详见 `_create_chat_model` 的说明。
         :return: 编译后的 LangGraph 图
         """
         chat_model = self._create_chat_model(
             custom_model=custom_model,
             custom_thinking=custom_thinking,
             model_config=model_config,
+            streaming=streaming,
         )
         tools = custom_tools or self._tools_for_round()
         middleware = custom_middleware if custom_middleware is not None else self.default_middleware
