@@ -12,8 +12,17 @@
 骨架本身是纯数据，不依赖任何模型与数据库，便于评审和调整。
 """
 
+import os
+
 # 评测专用用户，与真实用户数据完全隔离（检索按 user_id 过滤）
-EVAL_USER_ID = "evaluser0000000000000001"
+#
+# 🔴 2026-11-28 起支持环境变量覆盖：账号会被**反复灌库**，同一账号跑过多轮之后
+# 库里会积累历史残留（实测旧账号 58 篇笔记 vs 语料 49 篇，多出的 9 篇是上一版
+# 语料的孤儿数据，会成为检索干扰项）。做干净基线时用新账号：
+#     EVAL_USER_ID=evaluser0000000000000002 python -m eval.seed_corpus
+# 默认值保持旧账号不变 —— 历史 report.json / retrieval_baseline.json 里记的就是它，
+# 改默认值会让「复现旧基线」变成一件需要翻 git 历史的事。
+EVAL_USER_ID = os.environ.get("EVAL_USER_ID") or "evaluser0000000000000001"
 EVAL_USERNAME = "eval_user"
 
 # 跨域交叉项是本骨架最有价值的设计：

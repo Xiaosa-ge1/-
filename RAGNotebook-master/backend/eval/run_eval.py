@@ -746,7 +746,15 @@ async def main(limit: int | None = None, purge: bool = True) -> None:
     # ⚠️ 两者必须分开：被测 Agent 用 CHAT_*，裁判用 JUDGE_*。
     # 早前两者共用 agent_factory._create_chat_model()，导致「换模型」换不掉同源问题，
     # eval-plan.md §1 要求的异源裁判落不了地。
-    agent = agent_factory.create_agent()
+    #
+    # `streaming=False`：评测关心最终输出、不关心中间流，少一层分块解析的变量。
+    #
+    # 🔴 历史上这里是被**迫**关掉的：SiliconFlow 的 DeepSeek 流式下每个 chunk 都上报
+    # 累计 usage，LangChain 逐块相加 → 平方膨胀 → `_used_tokens` 第 2 轮就判超预算
+    # → 工具全被拦 → 死循环（实测 0 条样本跑完却烧掉 85 万 token）。
+    # 该问题已在 `app/utils/stream_usage.py` 根治，流式/非流式 usage 现在一致
+    # （实测 input 37 vs 37）。所以这里是**取舍**，不是限制 —— 想改回流式随时可以。
+    agent = agent_factory.create_agent(streaming=False)
     judge_model = build_judge_model()
 
     results: list[dict] = []
@@ -872,7 +880,8 @@ async def rejudge() -> None:
     """
     # 🔴 复算**不加载重排器**（见下方 need_reranker=False），所以跳过内存检查 ——
     # 内存阈值是按加载 2.27GB reranker 标定的，对复算是误拦。
-    precheck = run_precheck(skip_memory=True)
+    # 同理跳过重排探活：复算复用已有轨迹，一次检索都不跑。
+    precheck = run_precheck(skip_memory=True, skip_rerank=True)
     if not precheck["ok"]:
         logger.error(
             f"【评测】前置检查未通过：{'、'.join(precheck['failed'])} → 拒绝启动"

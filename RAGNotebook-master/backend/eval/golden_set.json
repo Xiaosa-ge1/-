@@ -1532,8 +1532,10 @@
     "id": "q_059",
     "query": "《PostgreSQL 查询计划与 EXPLAIN 分析踩坑记录》全文给我看看",
     "difficulty": "retrieval_detail",
-    "ground_truth_title": null,
-    "ground_truth_titles": [],
+    "ground_truth_title": "PostgreSQL 查询计划与 EXPLAIN 分析踩坑记录",
+    "ground_truth_titles": [
+      "PostgreSQL 查询计划与 EXPLAIN 分析踩坑记录"
+    ],
     "distractor_titles": [],
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
@@ -1543,14 +1545,17 @@
     ],
     "added_in": "v1",
     "tool_chain_ordered": true,
-    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
+    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链",
+    "source": "note"
   },
   {
     "id": "q_060",
     "query": "《Redis 缓存与数据库一致性踩坑笔记》别只给片段，整篇发我",
     "difficulty": "retrieval_detail",
-    "ground_truth_title": null,
-    "ground_truth_titles": [],
+    "ground_truth_title": "Redis 缓存与数据库一致性踩坑笔记",
+    "ground_truth_titles": [
+      "Redis 缓存与数据库一致性踩坑笔记"
+    ],
     "distractor_titles": [],
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
@@ -1560,14 +1565,17 @@
     ],
     "added_in": "v1",
     "tool_chain_ordered": true,
-    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
+    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链",
+    "source": "note"
   },
   {
     "id": "q_061",
     "query": "HTTP 缓存那篇知识库文档，我要完整内容",
     "difficulty": "retrieval_detail",
-    "ground_truth_title": null,
-    "ground_truth_titles": [],
+    "ground_truth_title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
+    "ground_truth_titles": [
+      "HTTP 缓存机制详解：Cache-Control 与 ETag"
+    ],
     "distractor_titles": [],
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
@@ -1577,7 +1585,8 @@
     ],
     "added_in": "v1",
     "tool_chain_ordered": true,
-    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
+    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链",
+    "source": "knowledge_base"
   },
   {
     "id": "q_062",
@@ -1651,8 +1660,10 @@
     "id": "q_066",
     "query": "上次讲通勤时间怎么利用的那篇，全文给我",
     "difficulty": "retrieval_detail",
-    "ground_truth_title": null,
-    "ground_truth_titles": [],
+    "ground_truth_title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+    "ground_truth_titles": [
+      "通勤阅读与时间记录：三个月把碎片时间攒成系统"
+    ],
     "distractor_titles": [],
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
@@ -1662,14 +1673,17 @@
     ],
     "added_in": "v1",
     "tool_chain_ordered": true,
-    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
+    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链",
+    "source": "note"
   },
   {
     "id": "q_067",
     "query": "限流降级那个知识库文档，我要看完整的",
     "difficulty": "retrieval_detail",
-    "ground_truth_title": null,
-    "ground_truth_titles": [],
+    "ground_truth_title": "服务限流与降级：常用算法与落地实践",
+    "ground_truth_titles": [
+      "服务限流与降级：常用算法与落地实践"
+    ],
     "distractor_titles": [],
     "should_refuse": false,
     "notes": "工具型样本，期望调用链 search_knowledge_tool → get_document_detail_tool",
@@ -1679,7 +1693,8 @@
     ],
     "added_in": "v1",
     "tool_chain_ordered": true,
-    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链"
+    "why_this_tool": "原 expected_tool_sequence 标注为 ['search_knowledge_tool', 'get_document_detail_tool']，此前判定只读单值，第二跳形同虚设；本次改为按序判定整条链",
+    "source": "knowledge_base"
   },
   {
     "id": "q_068",

@@ -9,6 +9,7 @@ IO 部分（Chroma / BM25Retriever）由集成冒烟单独覆盖 —— 单测�
 """
 
 import asyncio
+import math
 
 import pytest
 from langchain_community.retrievers import BM25Retriever
@@ -25,25 +26,41 @@ from app.rag.retrievers.zh_tokenizer import tokenize_zh
 
 
 class TestL2Distance:
+    """口契约：平方 L2，与 Chroma 返回的 score 同量纲（2026-11-28 修）"""
+
     def test_identical_vectors_are_zero(self):
         assert _l2_distance([1.0, 2.0], [1.0, 2.0]) == 0.0
 
-    def test_known_value(self):
-        assert _l2_distance([0.0, 0.0], [3.0, 4.0]) == pytest.approx(5.0)
+    def test_known_value_is_squared(self):
+        """3² + 4² = 25，**不开根号** —— 开方会让 BM25 准入比向量侧松一档"""
+        assert _l2_distance([0.0, 0.0], [3.0, 4.0]) == pytest.approx(25.0)
+
+    def test_matches_chroma_score_scale(self):
+        """归一化向量的平方 L2 必须等于 `2 - 2cos`
+
+        阈值 1.155 就是按这个量纲标定的：等价于 cos ≥ 0.42。
+        若这里开方，同一个 1.155 会变成 cos ≥ 0.33，多放一档噪声进来。
+        """
+        angle = math.pi / 3  # cos = 0.5
+        vec_a = [1.0, 0.0]
+        vec_b = [math.cos(angle), math.sin(angle)]
+        assert _l2_distance(vec_a, vec_b) == pytest.approx(2 - 2 * 0.5)
 
 
 class TestAdmitByDistance:
     """C1 红线：BM25 独有条目必须过与向量侧同一把尺子"""
 
     def test_keeps_close_candidate(self):
-        assert _admit_by_distance([("n1", [0.5, 0.0])], [0.0, 0.0], 1.1) == {"n1": 0.5}
+        admitted = _admit_by_distance([("n1", [0.5, 0.0])], [0.0, 0.0], 1.1)
+        assert admitted == pytest.approx({"n1": 0.25})
 
     def test_drops_far_candidate(self):
         """距离 > 阈值 → 不准入（保住拒答机制的关键）"""
         assert _admit_by_distance([("n1", [2.0, 0.0])], [0.0, 0.0], 1.1) == {}
 
     def test_boundary_is_inclusive(self):
-        admitted = _admit_by_distance([("n1", [1.1, 0.0])], [0.0, 0.0], 1.1)
+        """边界用例按平方口径取：sqrt(1.1)² = 1.1"""
+        admitted = _admit_by_distance([("n1", [math.sqrt(1.1), 0.0])], [0.0, 0.0], 1.1)
         assert admitted == pytest.approx({"n1": 1.1})
 
     def test_mixed_candidates(self):

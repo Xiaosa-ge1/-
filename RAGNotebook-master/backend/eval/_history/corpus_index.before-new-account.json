@@ -1,0 +1,361 @@
+{
+  "user_id": "evaluser0000000000000001",
+  "notes": [
+    {
+      "note_id": "b195e217-623a-4e4c-b582-148656628586",
+      "title": "缓存没清，脑子也满",
+      "category": "study",
+      "length": 85
+    },
+    {
+      "note_id": "b2638f70-fed4-4922-bf80-891bf99b3e02",
+      "title": "订单中心慢 SQL 笔记",
+      "category": "study",
+      "length": 419
+    },
+    {
+      "note_id": "442a233d-9bc3-48ce-a69f-557fd8d6557a",
+      "title": "库存服务 MQ 笔记",
+      "category": "study",
+      "length": 330
+    },
+    {
+      "note_id": "b2c9285e-d51f-4969-9043-3a308c3d9f14",
+      "title": "内容分发平台 CDN 笔记",
+      "category": "study",
+      "length": 409
+    },
+    {
+      "note_id": "284e6788-5e62-4294-ba5f-f568ec56397b",
+      "title": "下单超时联合复盘笔记",
+      "category": "study",
+      "length": 1778
+    },
+    {
+      "note_id": "dadf2840-401b-4a30-88c9-3210f9a835ba",
+      "title": "2024-08-03 技术阅读周记：那些意思撞车的词",
+      "category": "study",
+      "length": 1748
+    },
+    {
+      "note_id": "7e91cc85-5869-48f7-9749-4b1f4a8ae00c",
+      "title": "支付网关限流降级笔记",
+      "category": "study",
+      "length": 442
+    },
+    {
+      "note_id": "e979fd6f-cfbd-4987-b9f2-3ce7ea9eee50",
+      "title": "卡片笔记先记三行",
+      "category": "study",
+      "length": 90
+    },
+    {
+      "note_id": "fbd29bf5-9d0d-4779-b67b-cef8f903d71f",
+      "title": "《思考，快与慢》读到一半：系统1太爱抄近路",
+      "category": "study",
+      "length": 360
+    },
+    {
+      "note_id": "2affd77f-5ba9-4bff-8ad2-fc1846651703",
+      "title": "主题阅读那几本书：索引到底怎么用",
+      "category": "study",
+      "length": 410
+    },
+    {
+      "note_id": "ef0c26bc-908b-429e-8c59-c6fa5544da0a",
+      "title": "从《思考，快与慢》到青鸟内容平台：慢思考、复盘和索引",
+      "category": "study",
+      "length": 2004
+    },
+    {
+      "note_id": "2d6b4272-83a3-4f9e-bb01-dcbb4cf46d1d",
+      "title": "《卡片笔记》第二次读：把想法变成可检索的东西",
+      "category": "study",
+      "length": 413
+    },
+    {
+      "note_id": "1071093f-2cc3-4e34-a8b7-f8f5cf9739ad",
+      "title": "读《深度工作》和《思考，快与慢》：我的知识网络怎么长出来",
+      "category": "study",
+      "length": 1999
+    },
+    {
+      "note_id": "f48dfa66-5741-40c0-9656-487dd5b80848",
+      "title": "跟老王聊完：复述检验比划线有用",
+      "category": "study",
+      "length": 379
+    },
+    {
+      "note_id": "73ed1f25-e92e-41de-ad22-6cbb6a407fc6",
+      "title": "2024-09-18 站会碎片",
+      "category": "work",
+      "length": 78
+    },
+    {
+      "note_id": "b159834e-f697-409b-9d96-ed9e74ef980d",
+      "title": "2024-09-20 订单履约需求评审会记录与结论",
+      "category": "work",
+      "length": 541
+    },
+    {
+      "note_id": "fe93b477-9103-41a8-bc6a-46ab0a68f1da",
+      "title": "2024-10-08 Q3线上故障复盘：订单超时专项",
+      "category": "work",
+      "length": 1560
+    },
+    {
+      "note_id": "c331ae5e-8d22-45ff-96a1-7b16ac2d3678",
+      "title": "2024-12-20 季度OKR复盘与下季度目标（个人版）",
+      "category": "work",
+      "length": 450
+    },
+    {
+      "note_id": "588e6cd4-c335-4105-83af-275a0775cdff",
+      "title": "2025-01-05 项目排期与待办队列管理周记（含读书复盘）",
+      "category": "work",
+      "length": 1108
+    },
+    {
+      "note_id": "bfef77b2-448b-473b-ac8e-4b771eaa133d",
+      "title": "2024-09-25 支付结果页缓存与超时排查",
+      "category": "work",
+      "length": 396
+    },
+    {
+      "note_id": "5be3c10a-c73c-49eb-8e42-bf6958fe4c31",
+      "title": "2025-01-12 读书复盘与下周排期",
+      "category": "work",
+      "length": 435
+    },
+    {
+      "note_id": "9492efae-dd39-4239-8a50-5a08dcd60e7b",
+      "title": "5/11 断舍离+睡眠碎片",
+      "category": "life",
+      "length": 76
+    },
+    {
+      "note_id": "4f465e62-79a0-4ec6-9be0-c03de30a453d",
+      "title": "周末100骑行记录：滨江绿道与装备清单",
+      "category": "life",
+      "length": 319
+    },
+    {
+      "note_id": "4d834fa2-b13d-487d-9252-827b62dd9caa",
+      "title": "五月预算与睡眠：工作记忆缓存、读书复盘",
+      "category": "life",
+      "length": 340
+    },
+    {
+      "note_id": "ef6a4eed-af8d-4142-b0ce-ece759f394fe",
+      "title": "2024-05-18 周末综合记录：骑行、收纳、预算、睡眠，以及那个订单履约链路",
+      "category": "life",
+      "length": 1313
+    },
+    {
+      "note_id": "5f44811f-bdd7-4bdb-bbb8-4d34622cdde3",
+      "title": "睡眠曲线：把精力当预算管",
+      "category": "life",
+      "length": 351
+    },
+    {
+      "note_id": "a1f22910-2057-45a0-a463-d131fc37b49b",
+      "title": "2024-05-25 家庭收纳、读书索引与周末100：把生活做成可检索的库",
+      "category": "life",
+      "length": 1201
+    },
+    {
+      "note_id": "74d246a2-0c05-4651-902a-ab05e8ede16e",
+      "title": "5/31 月末收口：骑行装备、预算、睡眠",
+      "category": "life",
+      "length": 531
+    },
+    {
+      "note_id": "c0a2ee8a-4edf-4b69-aef3-15a095b65789",
+      "title": "2024-05-06 拾贝笔记：新用户访谈与需求挖掘（第一批）",
+      "category": "work",
+      "length": 1583
+    },
+    {
+      "note_id": "82aff698-0118-483e-8eb7-122bcd82a7f5",
+      "title": "2024-05-12 拾贝笔记：AB实验设计与灰度发布记录",
+      "category": "work",
+      "length": 611
+    },
+    {
+      "note_id": "16f760ea-cbff-4cf6-bbd2-c138e2d83d66",
+      "title": "2024-05-15 待办：用户访谈补访",
+      "category": "work",
+      "length": 66
+    },
+    {
+      "note_id": "887f81a6-9726-421d-89dd-e8dccb8a93fc",
+      "title": "2024-05-18 产品笔记：用户认知、书末索引与待办队列",
+      "category": "work",
+      "length": 1584
+    },
+    {
+      "note_id": "b4ba7fb0-ca14-4308-836d-2abc021fd96b",
+      "title": "2024-05-23 拾贝笔记：线上故障复盘与性能瓶颈",
+      "category": "work",
+      "length": 660
+    },
+    {
+      "note_id": "78ac655f-b35d-4840-b18e-e2c492ee399e",
+      "title": "2024-05-28 竞品分析与市场调研：用户访谈补充",
+      "category": "work",
+      "length": 524
+    },
+    {
+      "note_id": "1178acb5-0c2d-49be-abd5-cfbca65d6c46",
+      "title": "2024-06-03 拾贝笔记：数据埋点与转化漏斗分析",
+      "category": "work",
+      "length": 650
+    },
+    {
+      "note_id": "3ace379e-79e2-4e35-a8af-ab9aec86faec",
+      "title": "超市购物清单",
+      "category": "life",
+      "length": 85
+    },
+    {
+      "note_id": "632cdc6d-b541-4ae6-ac45-94d5d07e1c17",
+      "title": "今天日程流水",
+      "category": "life",
+      "length": 88
+    },
+    {
+      "note_id": "7b333c2a-dfdf-4be9-9f5f-a005b1e2326a",
+      "title": "下雨天",
+      "category": "life",
+      "length": 79
+    },
+    {
+      "note_id": "2c3223df-c17b-4cc0-870f-468fce44701b",
+      "title": "临时记一句",
+      "category": "life",
+      "length": 75
+    },
+    {
+      "note_id": "8a6752b6-028b-4df3-8210-3cda528db566",
+      "title": "外卖吐槽",
+      "category": "life",
+      "length": 79
+    },
+    {
+      "note_id": "2f574ffa-8e89-4c05-98cb-f80e9c9fb8e1",
+      "title": "便利店随手记",
+      "category": "life",
+      "length": 87
+    },
+    {
+      "note_id": "bb274d1d-0802-4360-b359-3e45eefe9e93",
+      "title": "PostgreSQL 查询计划与 EXPLAIN 分析踩坑记录",
+      "category": "study",
+      "length": 2014
+    },
+    {
+      "note_id": "738f5486-bf20-47aa-a0c5-797939d95033",
+      "title": "读《思考，快与慢》：系统一和系统二的日常应用",
+      "category": "study",
+      "length": 1665
+    },
+    {
+      "note_id": "6170ea6b-1aa3-41b2-a991-c23719a22bc8",
+      "title": "Q3 订单超时故障复盘：从网关到库存锁的连锁反应",
+      "category": "work",
+      "length": 1544
+    },
+    {
+      "note_id": "3ca4fa20-3663-4acb-a578-983e26f1a3d4",
+      "title": "家庭收纳与断舍离实践：从满到空的三个月",
+      "category": "life",
+      "length": 1110
+    },
+    {
+      "note_id": "471cc0df-b75a-4325-8057-1cea1a9fead1",
+      "title": "用户访谈与需求挖掘：别把抱怨当成需求",
+      "category": "work",
+      "length": 1442
+    },
+    {
+      "note_id": "d686509b-53cd-42ec-b565-363ead6e01a3",
+      "title": "Redis 缓存与数据库一致性踩坑笔记",
+      "category": "study",
+      "length": 1543
+    },
+    {
+      "note_id": "aa3810c5-4434-4b48-826e-dd503be4a0bd",
+      "title": "读《非暴力沟通》：把指责翻译成需求",
+      "category": "study",
+      "length": 1370
+    },
+    {
+      "note_id": "c28f2749-4da1-40c8-9aa7-ee2fb5472e04",
+      "title": "通勤阅读与时间记录：三个月把碎片时间攒成系统",
+      "category": "life",
+      "length": 1269
+    }
+  ],
+  "kb_docs": [
+    {
+      "title": "PostgreSQL 官方文档导读：EXPLAIN 输出字段含义",
+      "source": "eval/PostgreSQL 官方文档导读：EXPLAIN 输出字段含义.md",
+      "chunk_count": 15
+    },
+    {
+      "title": "HTTP 缓存机制详解：Cache-Control 与 ETag",
+      "source": "eval/HTTP 缓存机制详解：Cache-Control 与 ETag.md",
+      "chunk_count": 6
+    },
+    {
+      "title": "《思考，快与慢》核心概念梳理",
+      "source": "eval/《思考，快与慢》核心概念梳理.md",
+      "chunk_count": 8
+    },
+    {
+      "title": "费曼学习法实践指南",
+      "source": "eval/费曼学习法实践指南.md",
+      "chunk_count": 10
+    },
+    {
+      "title": "线上故障复盘的标准流程（Postmortem 模板）",
+      "source": "eval/线上故障复盘的标准流程（Postmortem 模板）.md",
+      "chunk_count": 12
+    },
+    {
+      "title": "消息队列选型对比：Kafka / RabbitMQ / RocketMQ",
+      "source": "eval/消息队列选型对比：Kafka / RabbitMQ / RocketMQ.md",
+      "chunk_count": 7
+    },
+    {
+      "title": "卡片笔记法（Zettelkasten）操作手册",
+      "source": "eval/卡片笔记法（Zettelkasten）操作手册.md",
+      "chunk_count": 5
+    },
+    {
+      "title": "AB 实验设计与统计显著性判断指南",
+      "source": "eval/AB 实验设计与统计显著性判断指南.md",
+      "chunk_count": 6
+    },
+    {
+      "title": "数据埋点规范与漏斗分析指标定义",
+      "source": "eval/数据埋点规范与漏斗分析指标定义.md",
+      "chunk_count": 12
+    },
+    {
+      "title": "服务限流与降级：常用算法与落地实践",
+      "source": "eval/服务限流与降级：常用算法与落地实践.md",
+      "chunk_count": 7
+    }
+  ],
+  "reviews": [
+    {
+      "title": "读《非暴力沟通》",
+      "note_id": "aa3810c5-4434-4b48-826e-dd503be4a0bd"
+    },
+    {
+      "title": "家庭收纳与断舍离实践",
+      "note_id": "3ca4fa20-3663-4acb-a578-983e26f1a3d4"
+    }
+  ]
+}

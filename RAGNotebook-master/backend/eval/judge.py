@@ -58,8 +58,8 @@ FULL_TEXT_MAX_LENGTH = 3000
 # 给小了会截断成空 content → 样本被误记「未判定」→ 指标分母悄悄缩水。
 DEFAULT_JUDGE_MAX_TOKENS = 4096
 
-# 单次裁判调用超时（秒）。🔴 2026-10-05 实测教训：官方端点**关不掉思考**，
-# 长 prompt 单条可达 **50s+**；而调用点原本**既无超时、成功时也不打日志** ——
+# 单次裁判调用超时（秒）。🔴 2026-10-05 实测教训：长 prompt 单条可达 **50s+**；
+# 而调用点原本**既无超时、成功时也不打日志** ——
 # 一旦挂住就永久阻塞，从外面看与「正常串行跑」完全一样（都是零输出），
 # 复算因此被误判成「卡死」。180s 足够宽松（正常 10~60s），只兜真正的 hang。
 JUDGE_CALL_TIMEOUT_SECONDS = float(os.getenv("JUDGE_CALL_TIMEOUT_SECONDS") or 180)
@@ -67,18 +67,24 @@ JUDGE_CALL_TIMEOUT_SECONDS = float(os.getenv("JUDGE_CALL_TIMEOUT_SECONDS") or 18
 
 def build_judge_model():
     """
-    构造评测裁判模型（异源，`deepseek-ai/DeepSeek-V4.1-Flash` @ SiliconFlow）
+    构造评测裁判模型（异源：`qwen3.8-flash` @ 阿里云 maas，2026-11-28 起）
 
-    🔴 2026-10-20 实测：SiliconFlow 端点**同样关不掉思考** —— 返回体带
-    `reasoning_content` 字段且内容很长。所以 `JUDGE_ENABLE_THINKING=false`
-    在这里仍只是「传了但不生效」的兼容项，`max_tokens` 给小了照样会被思考吃光。
-    单条实测 ~11s（短 prompt）；长 prompt 仍按上面 50s+ 估。
+    🔴 思考开关已实测生效（2026-11-28，裸 httpx 直调端点）：
+    `enable_thinking=false` → `reasoning_content` 为空；`true` → 数百字推理。
+    所以 `JUDGE_ENABLE_THINKING=false` 是真的关掉了，不再有「传了但不生效」的问题。
+
+    ⚠️ 但**不能靠日志判断开关是否生效**：走 langchain 时 `additional_kwargs` 里
+    拿不到 `reasoning_content`（OpenAI 兼容层丢弃非标准字段），
+    开关为 true 时日志照样显示 0 字。要验就直调端点，别看这层。
 
     三点设计：
     - **与生产 Agent 分离**：读 `JUDGE_*` 而非 `CHAT_*`。不拆开的话，
       "换模型"换不掉同源问题，异源裁判这条要求落不了地。
-    - **关思考**（`JUDGE_ENABLE_THINKING=false`）：裁判只吐一行 JSON，
-      思考纯属浪费额度，还会把 max_tokens 吃光导致空返回。
+      （当前 Agent = DeepSeek @ SiliconFlow，裁判 = Qwen @ maas，两个端点两个 key。）
+    - **关思考**：裁判只吐一行 JSON，思考纯属浪费额度与时间。
+      注意关思考会削弱推理 —— 实测「9.11 vs 9.9」这类比较题会答错，
+      但裁判任务是「给的证据是否支持这句话」，属判读而非推理，影响可接受；
+      若发现引用支持率异常偏低，第一个该怀疑的就是这里。
     - **json_mode**：走 `response_format=json_object`，省掉正则兜底解析。
       `parse_judge_result` 仍保留作二次兜底，不删。
     """

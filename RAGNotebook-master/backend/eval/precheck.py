@@ -185,9 +185,52 @@ def check_judge(timeout: float = 30.0) -> tuple[bool, str]:
     return False, f"不可用（HTTP {code}）：{detail}"
 
 
+def check_rerank(timeout: float = 30.0) -> tuple[bool, str]:
+    """真实打一发重排请求。
+
+    🔴 **为什么必须有**（2026-11-28）：CHAT / JUDGE 两个角色对调后，重排的密钥
+    回退链（原本只退 `JUDGE_API_KEY`）指向了阿里云 maas，而 `RERANK_API_BASE`
+    仍是 SiliconFlow → **401 Token is invalid**。要命的是 `_rerank_items`
+    捕获异常后**静默降级为向量顺序**，于是 23 分钟的全量评测整轮没有重排，
+    报告头却写着「重排序：已加载（与线上一致）」，指标全部偏低却无人察觉。
+
+    探活成本约 1 秒（一次两文档的打分），能把这个静默故障挡在开跑之前。
+    """
+    provider = (os.getenv("RERANK_PROVIDER") or "local").strip().lower()
+    if (os.getenv("RERANK_ENABLED") or "1").strip().lower() in ("0", "false", "no", "off"):
+        return True, "已关闭（RERANK_ENABLED=0）"
+    if provider == "off":
+        return True, "已关闭（RERANK_PROVIDER=off）"
+    if provider != "api":
+        return True, f"provider={provider}，本地模型不在此探活"
+
+    from app.rag.rerank_api import HostedReranker
+
+    try:
+        scores = HostedReranker().predict([
+            ("缓存击穿是什么", "缓存击穿是指热点 key 失效，请求直接打到数据库"),
+            ("缓存击穿是什么", "今天天气不错，适合出门散步"),
+        ])
+    except Exception as exc:  # noqa: BLE001 —— 探活要把任何异常变成明确的失败
+        return False, (
+            f"🔴 不可用：{type(exc).__name__}: {str(exc)[:120]}"
+            f" → 会静默降级成向量顺序，指标全偏低"
+        )
+
+    if len(scores) != 2:
+        return False, f"返回条数异常：{len(scores)}（应为 2）"
+    if scores[0] <= scores[1]:
+        return False, (
+            f"分数反了（相关 {scores[0]:.4f} <= 无关 {scores[1]:.6f}）"
+            f" → 检查 RERANK_API_MODEL 是否为重排模型"
+        )
+    return True, f"可用（相关 {scores[0]:.3f} / 无关 {scores[1]:.6f}）"
+
+
 def run_precheck(
     skip_judge: bool = False,
     skip_memory: bool = False,
+    skip_rerank: bool = False,
     verbose: bool = True,
     baseline_mem: dict | None = None,
 ) -> dict:
@@ -198,6 +241,7 @@ def run_precheck(
     :param skip_memory: 跳过内存检查。🔴 **`--rejudge` 必须跳过** ——
         复算复用已有轨迹、`ensure_initialized(need_reranker=False)` **不加载重排器**，
         而下面的内存阈值是**按加载 2.27GB reranker 标定的**，对复算是误拦。
+    :param skip_rerank: 跳过重排探活（复算等不复用检索的场景）
     :param verbose: 是否打印明细
     :param baseline_mem: 进程启动时（重 import 之前）的内存读数。
         🔴 **调用方必须传**：`run_eval.py` 顶部import `langchain_text_splitters`
@@ -214,6 +258,12 @@ def run_precheck(
         mem_check = {"name": "内存", "ok": mem_ok, "detail": mem_detail}
 
     checks = [mem_check, {"name": "依赖服务", "ok": svc_ok, "detail": svc_detail}]
+
+    if skip_rerank:
+        checks.append({"name": "重排", "ok": True, "detail": "已跳过（不跑检索的场景）"})
+    else:
+        rerank_ok, rerank_detail = check_rerank()
+        checks.append({"name": "重排", "ok": rerank_ok, "detail": rerank_detail})
 
     if skip_judge:
         checks.append({"name": "裁判额度", "ok": True, "detail": "已跳过（--skip-judge）"})
@@ -239,16 +289,25 @@ def run_precheck(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="评测前置检查（内存 / 裁判额度 / 依赖服务）")
+    parser = argparse.ArgumentParser(description="评测前置检查（内存 / 依赖服务 / 重排 / 裁判额度）")
     parser.add_argument("--skip-judge", action="store_true", help="跳过裁判探活（不跑裁判的场景）")
     parser.add_argument(
         "--skip-memory",
         action="store_true",
         help="跳过内存检查（复算等不加载重排器的场景）",
     )
+    parser.add_argument(
+        "--skip-rerank",
+        action="store_true",
+        help="跳过重排探活（复算等不跑检索的场景）",
+    )
     args = parser.parse_args()
 
-    result = run_precheck(skip_judge=args.skip_judge, skip_memory=args.skip_memory)
+    result = run_precheck(
+        skip_judge=args.skip_judge,
+        skip_memory=args.skip_memory,
+        skip_rerank=args.skip_rerank,
+    )
     if result["ok"]:
         return 0
     if result["failed"] == ["内存"]:

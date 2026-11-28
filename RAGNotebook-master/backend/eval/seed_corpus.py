@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -57,9 +58,58 @@ REVIEW_SEED_TITLE_PREFIXES = (
 )
 
 
+async def wait_vector_index_done(timeout: float = 1800.0, idle_rounds: int = 3) -> bool:
+    """等所有后台向量化任务落地。
+
+    🔴 为什么必须有（2026-11-28 实测）：`create_note` 的向量写入是 `_spawn` 的
+    后台任务，本函数之前它只 `await db.commit()` 就返回。灌完 49 篇脚本即退出，
+    进程一结束没跑完的任务全部丢失 —— 实测 **MySQL 49 篇全在、向量只有 14 块**
+    （应为约 289 块），知识库更是 0 块。
+
+    这种「一半语料只有原文没有索引」的状态跑出来的基线，召回率是假的：
+    未命中的样本里会混进「根本没进向量库」的文档，看起来像检索差。
+
+    :param timeout: 最长等待秒数
+    :param idle_rounds: 连续多少轮「全空」才判定完成 —— 任务之间有排队间隙，
+        单次为空不代表后面没有新任务
+    :return: True 表示已排空；False 表示超时（调用方应视为失败）
+    """
+    from app.services import note_service as ns
+
+    started = time.monotonic()
+    quiet = 0
+    last_report = 0.0
+    while time.monotonic() - started < timeout:
+        pending = len(ns._BACKGROUND_TASKS)
+        indexing = len(ns._INDEXING_NOTES)
+        if pending == 0 and indexing == 0:
+            quiet += 1
+            if quiet >= idle_rounds:
+                return True
+        else:
+            quiet = 0
+            now = time.monotonic()
+            # 只有真卡住才报进度：单篇正常 3~5 秒，逐篇调用时不该反复刷屏
+            if now - started > 15 and now - last_report > 15:
+                last_report = now
+                print(f"   索引中：{indexing} 篇待完成 / {pending} 个后台任务"
+                      f"（已等 {now - started:.0f}s）", flush=True)
+        await asyncio.sleep(0.5)
+    return False
+
+
 async def seed_notes(corpus: dict, user_id: str) -> list[dict]:
     """
     灌入笔记（逐篇走 create_note，保证 metadata 与线上一致）
+
+    🔴 **串行灌、逐篇等索引**（2026-11-28 实测）：`create_note` 的向量化是后台任务，
+    一次性灌 49 篇会让 49 个任务同时打 embedding 接口。语义合并要逐块算相似度，
+    一篇 2000 字就是十几个请求 —— 49 篇同时发等于几百个请求挤在几秒内，
+    阿里云直接返回 `Requests rate limit exceeded`，实测 **245 个请求里大部分 429，
+    最终只写入 51 块**（应为约 289 块），而脚本 exit 0、没有任何报错上抛。
+
+    串行的代价是慢（49 篇约 3~5 分钟），收益是每一篇的失败都能被 `wait_vector_index_done`
+    和后面的按篇自检抓住 —— 评测基线宁可慢，不能跑在缺索引的语料上。
 
     :param corpus: 语料
     :param user_id: 归属用户
@@ -69,8 +119,9 @@ async def seed_notes(corpus: dict, user_id: str) -> list[dict]:
     from app.db.db_config import AsyncSessionLocal
 
     seeded: list[dict] = []
+    total = len(corpus["notes"])
     async with AsyncSessionLocal() as db:
-        for doc in corpus["notes"]:
+        for index, doc in enumerate(corpus["notes"], start=1):
             payload = NoteCreate(
                 title=doc["title"],
                 content=doc["content"],
@@ -85,6 +136,12 @@ async def seed_notes(corpus: dict, user_id: str) -> list[dict]:
                 "length": len(doc["content"]),
             })
             logger.info(f"【灌库】笔记已写入: {doc['title']}")
+            if not await wait_vector_index_done():
+                raise RuntimeError(
+                    f"【灌库】第 {index}/{total} 篇「{doc['title'][:20]}」向量化超时"
+                )
+            if index % 10 == 0 or index == total:
+                print(f"   已灌 {index}/{total} 篇（含向量）", flush=True)
     return seeded
 
 
@@ -448,9 +505,37 @@ async def main(user_id: str) -> None:
     logger.info(f"【灌库】初始化完成 {init_info}")
 
     notes = await seed_notes(corpus, user_id)
+    print(f"\n  笔记已落库 {len(notes)} 篇，等待后台向量化排空…", flush=True)
+    if not await wait_vector_index_done():
+        raise RuntimeError(
+            "【灌库】等待后台向量化超时（1800s）—— 此时向量库只有部分块，"
+            "请勿用这个状态跑基线，先排查 embedding 是否报错。"
+        )
+    print("  向量化已排空", flush=True)
     kb_docs = await seed_knowledge_base(corpus, user_id)
     reviews = await seed_review_records(notes, user_id)
     plans = await seed_plans(user_id)
+
+    # 🔴 回查实际块数：「MySQL 有、向量没有」是最危险的静默失败 ——
+    # 2026-11-28 实测过两次：① 进程退出切断后台任务 → 14 块；② 49 篇并发触发
+    # 阿里云 429 限流 → 51 块。两次都是 exit 0。
+    # 判据必须是「每一篇都有向量」，不是「块数 >= 篇数」—— 后者在 51 块 / 49 篇时
+    # 会放行，而实际约一半的笔记一条向量都没写进去。
+    from app.core.background_init import init_manager
+
+    got = init_manager.note_service.notes_store.get(
+        where={"user_id": user_id}, include=["metadatas"]
+    )
+    note_blocks = len(got["ids"])
+    indexed_ids = {(m or {}).get("note_id") for m in got["metadatas"]}
+    missing = [n for n in notes if n["note_id"] not in indexed_ids]
+    print(f"\n   向量自检：{note_blocks} 块，覆盖 {len(indexed_ids)}/{len(notes)} 篇")
+    if missing:
+        preview = "、".join(n["title"][:18] for n in missing[:3])
+        raise RuntimeError(
+            f"【灌库】{len(missing)} 篇笔记没有向量（如：{preview}…）—— "
+            f"多半是 embedding 限流或报错，请查 eval/_seed_new_account.log。"
+        )
 
     INDEX_PATH.write_text(
         json.dumps({"user_id": user_id, "notes": notes, "kb_docs": kb_docs,

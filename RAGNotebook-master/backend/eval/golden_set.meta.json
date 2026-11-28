@@ -90,6 +90,35 @@
       "what": "16 条 expected_tools 的首跳由 search_knowledge_tool 改为 find_notes_tool（12 条单步 + 4 条链式）",
       "reason": "工具边界改定为「要条目/定位 → find_notes，要内容/引用 → search」。这 16 条查询都指名到篇、且主要求定位/枚举/取全文/标记复习，find_notes 是更短且能给出 note_id 的路径。逐条用真实库核对：按查询里的关键词跑 find_notes，标准来源均在前 5 条内（q_013 第 4 位，其余 1–2 位），路径可达。⚠️ 另有 5 条（q_016/022/024/036/041）同样指名，但关键词是带「和/、/与」的多词串，整串 LIKE 命中 0 条 —— 等 keyword 支持多词匹配后再改，先保留 search。⚠️ 知识库文档类（q_044/047/049/051/053/061/067）与语义近邻类（q_062/063）也保持不变：find_notes 只查笔记、给不出近邻。",
       "backup": "eval/_history/golden_set.before-tool-boundary.json"
+    },
+    {
+      "revised_at": "2026-11-28T15:49:39+08:00",
+      "what": "补 5 条 retrieval_detail 的 ground_truth_title，检索分母 61 → 66",
+      "scope": [
+        "q_059",
+        "q_060",
+        "q_061",
+        "q_066",
+        "q_067"
+      ],
+      "reason": "这 5 条的 query 已经指名文档（书名号或明确特征），但 ground_truth_title 为空 ⇒ 不进检索分母 ⇒ 最能测「精确定位一篇」的样本被排除在测量之外。补上后它们参与 Recall@5 / MRR / P@1。",
+      "method": "manual",
+      "model": null,
+      "model_note": "未使用模型：3 条标题直接写在书名号里可机械提取，2 条（HTTP 缓存 / 限流降级）在 59 篇语料里唯一命中，人工核对比让模型猜更快且不会引入幻觉。补完后已用 validate_ground_truth_titles 校验，5 个标题全部存在于语料。",
+      "excluded": {
+        "ids": [
+          "q_062",
+          "q_063"
+        ],
+        "reason": "difficulty=related，测的是「找思路接近的几篇」——期望来源是**集合**且「接近」本身需要判断，填单一标题会把集合型查询判成单点定位，反而制造假阴性。保持不进检索分母。"
+      },
+      "before": {
+        "retrieval_pool": 61
+      },
+      "after": {
+        "retrieval_pool": 66
+      },
+      "backup": "eval/_history/golden_set.before-title-fix.json"
     }
   ],
   "field_schema": {
@@ -98,6 +127,7 @@
     "max_tool_calls": "调用总数上限；库内无答案样本固定 3",
     "why_this_tool": "一句话说明为什么是这条路径，标注过期时据此快速判断",
     "added_in": "批次标识",
-    "gold_ambiguity": "单轮指代歧义标记，下期多轮样本的来源"
+    "gold_ambiguity": "单轮指代歧义标记，下期多轮样本的来源",
+    "ground_truth_title": "单来源样本的标准来源标题；多来源用 ground_truth_titles（数组）。两者都非空时由 metrics.expected_titles 合并去重。⚠️ 53 条非检索样本（create_note / 闲聊 / 拒答 / 计划 / 复习）两者都为空，这是刻意标注的空，不是漏填 —— 它们不进检索分母。"
   }
 }
