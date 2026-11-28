@@ -512,3 +512,53 @@ def test_plan_model_has_duration_columns():
     """列名是前后端约定的锚点，改名会静默让时长永远为空"""
     columns = {c.name for c in Note.__table__.columns}
     assert {"plan_duration", "plan_break", "plan_deferred_from"} <= columns
+
+
+# ---------- 「也作为笔记展示」开关（2026-11-29） ----------
+
+def test_visible_in_note_list_includes_flagged_plans():
+    """笔记列表的可见范围 = 所有笔记 + 用户自己拨了开关的计划。
+
+    🔴 刻意**不按「正文非空」自动判定**：一条计划要不要进笔记由用户决定，
+    系统不替他判断。所以条件里必须只有 `plan_in_note`，不能出现
+    `content != ''` 之类的长度判定。
+    """
+    from app.models.note import visible_in_note_list
+
+    sql = str(visible_in_note_list().compile(compile_kwargs={"literal_binds": True}))
+    assert "plan_in_note" in sql
+    assert "note_type = 'plan'" in sql
+    assert "note_type IS NULL" in sql
+    # 开关是唯一判据，不能偷偷加内容长度
+    assert "content" not in sql
+
+
+def test_visible_in_note_list_keeps_notes_unfiltered():
+    """普通笔记不受开关影响：没拨过开关的笔记照旧全部可见"""
+    from app.models.note import visible_in_note_list
+
+    sql = str(visible_in_note_list().compile(compile_kwargs={"literal_binds": True}))
+    assert "note_type = 'note'" in sql
+
+
+def test_plan_in_note_column_defaults_off():
+    """默认关：没写过正文的待办不该去笔记页占位"""
+    cols = {c.name: c for c in Note.__table__.columns}
+    col = cols["plan_in_note"]
+    assert col.nullable is False
+    assert str(col.server_default.arg) == "0"
+
+
+def test_plan_update_accepts_the_switch():
+    """计划行与编辑器都走 PlanUpdate / NoteUpdate，字段必须在两边都能进"""
+    from app.schemas.models import NoteUpdate
+
+    assert PlanUpdate(plan_in_note=True).plan_in_note is True
+    assert PlanUpdate().plan_in_note is None
+    assert NoteUpdate(plan_in_note=True).plan_in_note is True
+
+
+def test_note_response_hides_switch_by_default():
+    """历史行 / 笔记上没有这个字段时一律回 false，不能是 None 让前端判错"""
+    resp = NoteResponse(id="1", user_id="u", title="t", content="c")
+    assert resp.plan_in_note is False

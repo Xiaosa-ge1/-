@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, GripVertical, SlidersHorizontal, Trash2, Bell } from 'lucide-react'
+import { Check, FileText, GripVertical, SlidersHorizontal, Trash2, Bell } from 'lucide-react'
 import type { Note } from '../../types/api'
 import type { PlanUpdatePayload } from '../../api/plan'
 
@@ -161,18 +161,21 @@ export default function PlanRow({
           </span>
         )}
 
-        <button
-          type="button"
-          onClick={() => navigate(`/notes/${plan.id}?from=/plan`)}
-          className={`flex-1 min-w-0 text-left text-sm truncate hover:underline decoration-dotted underline-offset-2 ${
-            plan.plan_done
-              ? 'line-through text-[var(--color-text-placeholder)]'
-              : 'text-[var(--color-text)]'
-          }`}
-          title={`${plan.title}（点击编辑正文）`}
-        >
-          {plan.title}
-        </button>
+        {/* 标题即入口：点进去就是编辑器，正文在那里写、在那里存 */}
+        <div className="flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(`/notes/${plan.id}?from=/plan`)}
+            className={`block w-full text-left text-sm truncate hover:underline decoration-dotted underline-offset-2 ${
+              plan.plan_done
+                ? 'line-through text-[var(--color-text-placeholder)]'
+                : 'text-[var(--color-text)]'
+            }`}
+            title={`${plan.title}（点击编辑正文）`}
+          >
+            {plan.title}
+          </button>
+        </div>
 
         {busy && (
           <span className="text-[10px] text-[var(--color-text-placeholder)] shrink-0">保存中</span>
@@ -303,9 +306,31 @@ export default function PlanRow({
             </div>
           </div>
 
-          <p className="w-full text-[10px] text-[var(--color-text-placeholder)] leading-relaxed">
-            结束时刻按开始时间加时长算。拖动只调整顺序，不会改这里的时间。
-          </p>
+          {/* 是否同时出现在笔记列表（2026-11-29）。
+              只改标记、不改 note_type —— 改了类型这篇就从计划页消失，
+              而用户要的是「笔记里能看到，计划页也照样能点进来改」。
+              默认关：没写正文的待办不该去笔记页占位。 */}
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] text-[var(--color-text-placeholder)]">笔记列表</span>
+            <button
+              type="button"
+              onClick={() => onUpdate(plan.id, { plan_in_note: !plan.plan_in_note })}
+              aria-pressed={Boolean(plan.plan_in_note)}
+              title={
+                plan.plan_in_note
+                  ? '已在笔记列表显示，点击隐藏（计划本身不受影响）'
+                  : '在笔记列表里也显示这条（计划本身不受影响）'
+              }
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors ${
+                plan.plan_in_note
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-bg)] text-[var(--color-accent)]'
+                  : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]'
+              }`}
+            >
+              <FileText size={11} />
+              {plan.plan_in_note ? '显示中' : '隐藏'}
+            </button>
+          </div>
         </div>
       )}
     </li>

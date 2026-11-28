@@ -259,9 +259,6 @@ export default function PlanRulePanel({ onChanged }: Props) {
             </button>
           </form>
 
-          <p className="mt-2 text-[11px] text-[var(--color-text-placeholder)]">
-            自动生成最近 7 天，停用或删除不影响已生成的计划。
-          </p>
           {error && <p className="mt-1 text-[10px] text-[var(--color-danger,#ef4444)]">{error}</p>}
         </div>
       )}

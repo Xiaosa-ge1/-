@@ -21,6 +21,8 @@ export interface PlanUpdatePayload {
   /** 提醒开关与时刻；remind_at 传空串表示清空（回退开始时间） */
   remind?: boolean
   remind_at?: string
+  /** 是否同时出现在笔记列表（同一行数据，计划页照旧可见可编辑） */
+  plan_in_note?: boolean
 }
 
 /** 一条待提醒：计划闹钟或长期未回顾的笔记 */

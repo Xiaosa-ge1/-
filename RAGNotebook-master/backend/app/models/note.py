@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Index, Integer, String, Text, Time, or_
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Index, Integer, String, Text, Time, and_, or_
 from sqlalchemy.sql import func
 
 from app.models.chat_history import Base
@@ -91,6 +91,14 @@ class Note(Base):
     plan_reminded_at = Column(
         DateTime(timezone=True), comment="上次提醒时间，防止同一条重复推",
     )
+    # 🔴 计划默认不出现在笔记列表（`is_note_row()` 只认 note）。
+    #    但用户会把正文写在计划里当笔记用，所以要有一个**由用户自己开**的开关：
+    #    打开 → 这条计划同时出现在笔记列表，仍留在计划页、仍可点进去改（同一行数据）。
+    #    没做「正文非空就自动出现」：进不进笔记是用户的决定，不是系统的判断。
+    plan_in_note = Column(
+        Boolean, nullable=False, default=False, server_default="0",
+        comment="计划是否同时作为笔记展示，仅对 note_type=plan 有意义",
+    )
 
     # ---- 回顾提醒（2026-11-27）----
     # 「长期没打开」要有一个可判定的时间点。只有用户真正打开编辑器时上报，
@@ -152,6 +160,22 @@ def is_note_row():
     漏一处的后果是计划混进笔记的统计或复习队列。
     """
     return or_(Note.note_type.is_(None), Note.note_type == "note")
+
+
+def visible_in_note_list():
+    """SQL 条件：这一行**出现在笔记列表**里。
+
+    比 `is_note_row()` 宽一档：除了所有笔记，还包括**用户自己拨了开关**的计划
+    （`plan_in_note`）。开关的动机是「正文写在计划里，但想当笔记用」——
+    同一行数据、两个入口，计划页照旧可见可编辑。
+
+    🔴 刻意**不按「正文非空」自动判定**：一条计划要不要进笔记由用户决定，
+    系统不替他判断。默认全关，所以没写过东西的待办不会去笔记页占位。
+    """
+    return or_(
+        is_note_row(),
+        and_(Note.note_type == "plan", Note.plan_in_note.is_(True)),
+    )
 
 
 def not_deleted():

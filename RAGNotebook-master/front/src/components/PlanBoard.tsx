@@ -92,6 +92,8 @@ function applyPatch(plan: Note, patch: PlanUpdatePayload): Note {
       next.plan_start && next.plan_duration ? addMinutes(next.plan_start, next.plan_duration) : null
   }
   if (patch.break_min !== undefined) next.plan_break = patch.break_min
+  // 笔记列表开关：不加这行，点完要等服务端回来才变色，看起来像没响应
+  if (patch.plan_in_note !== undefined) next.plan_in_note = patch.plan_in_note
   return next
 }
 
@@ -234,16 +236,17 @@ export default function PlanBoard() {
   }
 
   /**
-   * 看板只拉三天（2026-11-16）：昨天 / 今天 / 明天。
+   * 看板只拉今天（2026-11-28 收紧）。
    *
-   * 改前取的是后端默认窗口（今天 -30 ~ +60 天）然后全量分组渲染，
-   * 结果 11-09 的计划在 11-16 还占着页面。窗口收到三天后，更早更远的
-   * 进 `archive`，由「其他时间」抽屉承接 —— 数据一条没少，只是不再抢视线。
+   * 改前拉的是昨天 / 今天 / 明天三天然后全部渲染，用户要的是「只显式展示今天」。
+   * 🔴 取数窗口必须跟着收窄：只在前端过滤的话，昨天和明天的计划既不在看板、
+   * 也进不了 `archive`（那边原来的条件是 `< yesterday || > tomorrow`），会直接消失。
+   * 现在看板 = 今天，其余全部由 `loadArchive` 承接。
    */
   const loadBoard = () => {
     setLoading(true)
     planApi
-      .list({ date_from: yesterday, date_to: tomorrow })
+      .list({ date_from: today, date_to: today })
       .then((list) => {
         setPlans(list)
         setError('')
@@ -257,8 +260,8 @@ export default function PlanBoard() {
     planApi
       .list({ date_from: archiveFrom, date_to: archiveTo })
       .then((list) => {
-        // 窗口内的已经在看板上，别在抽屉里重复一份
-        setArchive(list.filter((p) => p.plan_date && (p.plan_date < yesterday || p.plan_date > tomorrow)))
+        // 今天的已经在看板上，别在抽屉里重复一份
+        setArchive(list.filter((p) => p.plan_date !== today))
       })
       .catch(() => setArchive([]))
       .finally(() => setArchiveLoading(false))
@@ -448,25 +451,24 @@ export default function PlanBoard() {
 
   // 今天 → 未来（近到远）→ 过去（近到远）。窗口只有三天，过去只剩「昨天」。
   const groups = useMemo(() => {
+    // 🔴 只显式展示今天（2026-11-28）：昨天、明天、更远的一律进「其他时间」抽屉，
+    // 不再挤占主视图。例外是「未定日期」—— 它不属于任何一天，
+    // 藏进抽屉等于让用户以为计划丢了，所以留在主视图。
+    const visible = plans.filter((p) => p.plan_date === today || !p.plan_date)
+
     const map = new Map<string, Note[]>()
-    for (const plan of plans) {
+    for (const plan of visible) {
       const key = plan.plan_date ?? '未定日期'
       const bucket = map.get(key)
       if (bucket) bucket.push(plan)
       else map.set(key, [plan])
     }
-    // 今天永远留一个位置：否则「今天没安排、只有明天」时页面会直接跳掉今天，
-    // 用户找不到往今天拖的落点
-    if (plans.length > 0 && !map.has(today)) map.set(today, [])
-    const rank = (d: string) => (d === today ? 0 : d > today ? 1 : 2)
+    // 今天永远留一个位置：否则「今天没安排、只有未定日期」时找不到往今天拖的落点
+    if (visible.length > 0 && !map.has(today)) map.set(today, [])
+    // 现在只剩两种：今天（0）和未定日期（1）
+    const rank = (d: string) => (d === today ? 0 : 1)
     return [...map.entries()]
-      .sort(([a], [b]) => {
-        const ra = rank(a)
-        const rb = rank(b)
-        if (ra !== rb) return ra - rb
-        // 未来升序、过去降序（越近的越靠前）
-        return ra === 2 ? b.localeCompare(a) : a.localeCompare(b)
-      })
+      .sort(([a], [b]) => rank(a) - rank(b))
       .map(([day, list]) => [day, sortPlans(list)] as const)
   }, [plans, today])
 
@@ -566,7 +568,9 @@ export default function PlanBoard() {
     }
   }
 
-  const totalDone = plans.filter((p) => p.plan_done).length
+  // 统计只看今天：看板现在只渲染今天，把明天/昨天的算进来会对不上号
+  const todayPlans = plans.filter((p) => p.plan_date === today)
+  const totalDone = todayPlans.filter((p) => p.plan_done).length
   const activePlan = activeId ? plans.find((p) => p.id === activeId) : null
 
   return (
@@ -615,10 +619,10 @@ export default function PlanBoard() {
       <div className="flex items-center justify-between mb-6 min-h-[20px] gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <p className="text-xs text-[var(--color-text-placeholder)] shrink-0">
-            {plans.length > 0 && `最近三天 ${plans.length} 条，已完成 ${totalDone} 条`}
+            {todayPlans.length > 0 && `今天 ${todayPlans.length} 条，已完成 ${totalDone} 条`}
           </p>
           {/* 顺序默认完全手动；想要时间顺序时点一下，不做隐式重排 */}
-          {plans.length > 1 && (
+          {todayPlans.length > 1 && (
             <button
               type="button"
               onClick={() => void handleReorderByTime()}
@@ -649,12 +653,9 @@ export default function PlanBoard() {
 
       {loading ? (
         <p className="text-sm text-[var(--color-text-secondary)]">加载中…</p>
-      ) : plans.length === 0 ? (
+      ) : groups.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-sm text-[var(--color-text-secondary)]">最近三天没有安排</p>
-          <p className="text-xs text-[var(--color-text-placeholder)] mt-2">
-            在上面写一句「今天要做什么」，选定日期后回车即可
-          </p>
+          <p className="text-sm text-[var(--color-text-secondary)]">今天没有安排</p>
         </div>
       ) : (
         <DndContext

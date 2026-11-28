@@ -234,6 +234,8 @@ class NoteUpdate(BaseModel):
     # 关掉后不再出现在每日回顾（已有 review_record 一并删除）
     review_enabled: bool | None = None
     review_question_count: int | None = Field(default=None, ge=1, le=10)
+    # 计划专属：是否同时出现在笔记列表。笔记上无意义，传了也不影响查询。
+    plan_in_note: bool | None = None
 
 
 class NoteResponse(BaseModel):
@@ -265,6 +267,8 @@ class NoteResponse(BaseModel):
     plan_remind: bool = False
     plan_remind_at: str | None = None
     plan_reminded_at: str | None = None
+    # 计划是否同时出现在笔记列表（用户自己开的开关）
+    plan_in_note: bool = False
     # 用户最后一次打开正文的时间（NULL = 从未打开）
     last_opened_at: str | None = None
     # 是否参与每日回顾（做题巩固）。新建时按用户默认规则判定，逐篇可改。
@@ -332,6 +336,8 @@ class PlanUpdate(BaseModel):
     # 提醒开关与时刻：remind_at 传空串表示清空时刻。开启时两者都空则拒绝。
     remind: bool | None = None
     remind_at: str | None = None
+    # 是否同时出现在笔记列表（同一行数据，计划页照旧可见可编辑）
+    plan_in_note: bool | None = None
 
 
 class PlanReorderByTimeRequest(BaseModel):

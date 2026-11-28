@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logger_handler import logger
 from app.db.db_config import AsyncSessionLocal
-from app.models.note import Note, is_note_row, not_deleted
+from app.models.note import Note, is_note_row, not_deleted, visible_in_note_list
 from app.models.plan_rule import PlanRule
 from app.models.review_record import ReviewRecord
 from app.rag.embed_text import build_embed_text, should_embed_title
@@ -374,6 +374,10 @@ class NoteService:
             plan_reminded_at=(
                 note.plan_reminded_at.isoformat() if note.plan_reminded_at else None
             ),
+            # 历史行若因迁移细节拿到 NULL，按「不展示」处理 —— 与新默认值一致。
+            # getattr 兜底：这个函数也被若干「瘦对象」（测试替身）调用，
+            # 老对象没有这个新字段时不能直接抛 AttributeError。
+            plan_in_note=bool(getattr(note, "plan_in_note", False)),
             last_opened_at=note.last_opened_at.isoformat() if note.last_opened_at else None,
             # 历史行若因迁移细节拿到 NULL，按「不参与」处理 —— 必须和新默认值一致。
             # 原来反着来（NULL 当 True），那是「宁可多复习一篇」的时代；现在默认关，
@@ -492,16 +496,23 @@ class NoteService:
         """
         try:
             async with AsyncSessionLocal() as session:
-                current = await session.scalar(select(Note.content).where(Note.id == note_id))
-                trashed = await session.scalar(
-                    select(Note.deleted_at).where(Note.id == note_id)
-                )
-            if current is None:
+                row = (await session.execute(
+                    select(
+                        Note.content, Note.deleted_at, Note.note_type, Note.plan_in_note
+                    ).where(Note.id == note_id)
+                )).first()
+            if row is None:
                 logger.info(f"【笔记向量化】note_id={note_id} 已删除，跳过")
                 return
+            current, trashed, note_type, plan_in_note = row
             if trashed is not None:
                 # 软删后到达的任务：不能把向量写回去，否则已删笔记还能被检索到
                 logger.info(f"【笔记向量化】note_id={note_id} 在回收站里，跳过")
+                return
+            if note_type == "plan" and not plan_in_note:
+                # 开关在这期间被关掉（或从来就没开）：不能写。
+                # 否则会出现「笔记列表看不到、检索却搜得到」的孤儿向量。
+                logger.info(f"【笔记向量化】note_id={note_id} 计划未开启笔记展示，跳过")
                 return
             if current != content:
                 logger.info(f"【笔记向量化】note_id={note_id} 正文已更新，跳过过期任务")
@@ -609,11 +620,13 @@ class NoteService:
             return None
 
         content_changed = payload.content is not None
-        # 🔴 计划不走向量写入。计划在 /plan 页可以直接点进编辑器改正文，
-        #    走的正是这个方法 —— 不拦住就会把待办塞进 notes_collection，
-        #    之后问「Redis 一致性怎么保证」可能检索出「周五前把 Redis 扩容」，
-        #    和 create_plan 里「计划不写向量库」的边界自相矛盾。
+        # 🔴 计划的向量写入由 `plan_in_note` 决定（2026-11-29 放开）：
+        #    - 开关关着：不写。待办进 notes_collection 会被检索出来当知识答，
+        #      比如问「Redis 一致性怎么保证」命中「周五前把 Redis 扩容」。
+        #    - 开关打开：当成笔记写。用户在计划里写了正文并主动标记「也在笔记里显示」，
+        #      那它就该和笔记一样能被搜到。
         is_plan = note.note_type == "plan"
+        was_in_note = bool(note.plan_in_note) if is_plan else False
 
         # 判断「真的变了」要在赋值之前：前端每次保存都发全量正文，
         # 只看 payload 是否为 None 会把「只改分类」也算成正文变更
@@ -630,6 +643,10 @@ class NoteService:
             note.tags = payload.tags
         if payload.is_pinned is not None:
             note.is_pinned = payload.is_pinned
+        # 计划专属开关：是否同时出现在笔记列表。这里也放行，
+        # 是因为编辑器页与计划行改的是同一行数据，两条入口都要能拨这个开关。
+        if payload.plan_in_note is not None and note.note_type == "plan":
+            note.plan_in_note = payload.plan_in_note
 
         # 复习开关：只改字段不够 —— 关掉时那条 review_record 还在，
         # 它照样会出现在「今日回顾」里，用户会以为开关没生效。
@@ -665,11 +682,17 @@ class NoteService:
             _spawn(self._ensure_review_record(note_id, user_id, note.created_at))
             logger.info(f"【复习开关】打开 note_id={note_id}，已排队补建回顾记录")
 
-        # content 变更时更新向量（清除旧块 + 重新切块写入，清除已内含在
-        # _write_note_vectors 里，这样块数变少时不会留下孤儿向量）
-        # 🔴 同样放后台：保存一篇长笔记不该卡住 30 秒以上（见 _vectorize_note）
-        if content_changed and not is_plan:
+        # 向量：内容变了就重写（清除旧块内含在 _write_note_vectors 里，
+        # 块数变少时不会留下孤儿向量）。计划的入口由 `plan_in_note` 把着 ——
+        # 关着不写（待办不进检索），开着才当成笔记写。
+        # 🔴 放后台：保存一篇长笔记不该卡住 30 秒以上（见 _vectorize_note）
+        now_in_note = bool(note.plan_in_note) if is_plan else False
+        if content_changed and (not is_plan or now_in_note):
             self._spawn_vectorize(note_id, user_id, note.title, note.content)
+        elif was_in_note and not now_in_note:
+            # 刚关掉开关：向量必须一起删，否则笔记列表看不到、检索却照样搜得到
+            _spawn(self._drop_note_vectors(note_id))
+            self._invalidate_search_cache(user_id, "plan_in_note_off")
 
         return self._doc_to_response(note)
 
@@ -896,7 +919,14 @@ class NoteService:
         选中一个标签后第一页经常只剩两三条，`total` 却还是全量 —— 翻页对不上，
         「共 N 篇」也是错的。
         """
-        conditions = [Note.user_id == user_id, is_note_row(), not_deleted()]
+        conditions = [
+            Note.user_id == user_id,
+            # 笔记 + 用户主动标记「也在笔记里显示」的计划。
+            # 计划与笔记共用一行数据：同一篇在两个入口点进去都是它，
+            # 不存在「两份内容要同步」。可见范围见 visible_in_note_list()。
+            visible_in_note_list(),
+            not_deleted(),
+        ]
         if category:
             conditions.append(Note.category == category)
         if tag:
@@ -944,9 +974,13 @@ class NoteService:
     async def create_plan(self, db: AsyncSession, user_id: str, payload: PlanCreate) -> NoteResponse:
         """创建一条计划。
 
-        🔴 **不写向量库**：计划是「当天要做的事」，不是知识。一旦进 Chroma，
+        🔴 **默认不写向量库**：计划是「当天要做的事」，不是知识。一旦进 Chroma，
         问「Redis 一致性怎么保证」就可能检索出「周五前把 Redis 扩容」，
         拿待办当知识依据回答。
+
+        例外（2026-11-29 放开）：用户把这条计划的「笔记列表」开关拨到显示后，
+        它就被当成笔记写进向量库 —— 那是用户明确说「这是笔记」的信号。
+        新建时开关恒为关（`PlanCreate` 不收这个字段），所以这里仍然不需要向量处理。
         """
         start = _parse_clock(payload.start)
         plan_date = payload.plan_date or date.today()
@@ -1047,6 +1081,15 @@ class NoteService:
         if plan is None:
             return None
 
+        # 笔记展示开关的状态流转要在赋值前记下来：
+        # 开→关要删向量，关→开要补写，开着改正文/标题要重写。
+        was_in_note = bool(plan.plan_in_note)
+        body_changed = payload.content is not None and payload.content != plan.content
+        next_title = (
+            (payload.title.strip() or plan.title) if payload.title is not None else plan.title
+        )
+        title_changed = next_title != plan.title
+
         if payload.title is not None:
             plan.title = payload.title.strip() or plan.title
         if payload.content is not None:
@@ -1077,12 +1120,30 @@ class NoteService:
             # 空串 = 清空（回退 plan_start），和 start / duration 的既有约定一致
             plan.plan_remind_at = _parse_clock(payload.remind_at)
 
+        # 是否同时作为笔记展示：只改标记，不动 note_type ——
+        # 改了类型这篇就从计划页消失了，而用户要的是两边都能进。
+        if payload.plan_in_note is not None:
+            plan.plan_in_note = payload.plan_in_note
+
         # 兜底：开了提醒但既没有独立时刻、也没有开始时间 → 关掉，否则永远不响
         if plan.plan_remind and plan.plan_remind_at is None and plan.plan_start is None:
             plan.plan_remind = False
 
         await db.commit()
         await db.refresh(plan)
+
+        # 向量同步（2026-11-29 放开）：开关拨到「显示」后，这篇计划就是笔记了，
+        # 必须能被检索到，否则会出现「笔记列表看得到、搜不到」。
+        now_in_note = bool(plan.plan_in_note)
+        if now_in_note and (not was_in_note or body_changed or title_changed):
+            # 新开启 / 正文变了 / 标题变了 → 写（或重写）。重写内含清旧块。
+            self._spawn_vectorize(plan.id, user_id, plan.title, plan.content)
+            self._invalidate_search_cache(user_id, "plan_in_note_on")
+        elif was_in_note and not now_in_note:
+            # 关掉：向量一起删，否则笔记列表看不到、检索却照样搜得到
+            _spawn(self._drop_note_vectors(plan.id))
+            self._invalidate_search_cache(user_id, "plan_in_note_off")
+
         return self._doc_to_response(plan)
 
     async def delete_plan(self, db: AsyncSession, plan_id: str, user_id: str) -> bool:
@@ -1097,6 +1158,10 @@ class NoteService:
 
         await db.delete(plan)
         await db.commit()
+        # 计划是物理删除（不进回收站），向量必须跟着删 ——
+        # 尤其开了「也在笔记里显示」的那些，不删就留下检索得到、正文不存在的孤儿块。
+        _spawn(self._drop_note_vectors(plan_id))
+        self._invalidate_search_cache(user_id, "delete_plan")
         return True
 
     async def schedule_plan(
@@ -1867,7 +1932,9 @@ class NoteService:
                  ⚠️ `distribution` 是**并集**（标题∪正文）口径，
                  `title_distribution` 是**仅标题命中**口径，二者不可混用。
         """
-        base = [Note.user_id == user_id, is_note_row(), not_deleted()]
+        # 与笔记列表保持同一口径：笔记 + 用户主动标记「也在笔记里显示」的计划。
+        # 不这么改会出现「列表看得到、问 AI 说没找到」——比搜不到更让人困惑。
+        base = [Note.user_id == user_id, visible_in_note_list(), not_deleted()]
         if since is not None:
             base.append(Note.created_at >= since)
         if until is not None:

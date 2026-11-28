@@ -52,6 +52,8 @@ export interface Note {
   plan_remind?: boolean
   plan_remind_at?: string | null
   plan_reminded_at?: string | null
+  /** 计划是否同时出现在笔记列表（用户自己开的开关，默认关） */
+  plan_in_note?: boolean
   /** 用户最后一次打开正文的时间（null = 从未打开） */
   last_opened_at?: string | null
   /** normal / urgent */
