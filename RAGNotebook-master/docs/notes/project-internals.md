@@ -37,16 +37,23 @@
 
 ## 二、模型配置
 
-- `LLM_TYPE=OPENAI_COMPAT` → Agent `qwen3.8-flash` @ `maas.qianwenaiapi.com`；
-  裁判 `deepseek-ai/DeepSeek-V4.1-Flash` @ **SiliconFlow**（**与 CHAT 不同源**，这是刻意设计）。
-  🔴 **接入点变过三次**：maas → DeepSeek 官方（09-30）→ SiliconFlow（10-20，官方 402 停用）。
-  ① 本文旧版写的「裁判 @ DeepSeek 官方」**已失效**，以 `.env` 的 `JUDGE_BASE_URL` 为准。
+- `LLM_TYPE=OPENAI_COMPAT` → Agent `deepseek-ai/DeepSeek-V4.1-Flash` @ **SiliconFlow**；
+  裁判 `qwen3.8-flash` @ `maas.qianwenaiapi.com`（**与 CHAT 不同源**，这是刻意设计）。
+  🔴 **两个角色 2026-11-28 对调过**（此前正好相反）：`BASE_URL / API_KEY / MODEL` 三项要一起换，
+  key 不跟端点走就 401。接入点历史：maas → DeepSeek 官方（09-30）→ SiliconFlow（10-20，官方 402 停用）→ 对调（11-28）。
+  以 `.env` 的 `CHAT_*` / `JUDGE_*` 为准。
 - ⚠️ **只切 `LLM_TYPE`，不动 `EMBED_*` / `VISION_*`** —— 改错 embedding 会 401，检索全瘫。
 - ⚠️ **「模型名」≠「API 调用名」**：DeepSeek 官方只收 `deepseek-flash` / `deepseek-v4-pro`
   （传 `deepseek-v4.1-flash` 实测 **400**）；而官方元数据里 `name = DeepSeek-V4.1-Flash` → **同一个模型**。
   SiliconFlow 侧反过来要用**全名** `deepseek-ai/DeepSeek-V4.1-Flash`。换网关时必须重对调用名。
-- ⚠️ **两个端点都关不掉思考** → `JUDGE_MAX_TOKENS=4096` 兜底（思考吃 token，给小了会截断成空返回）。
-- ⚠️ **CHAT / JUDGE 共用同一 key** → 额度绑在一起。`probe_quota` 探到 200 **不代表裁判有额度**。
+- ✅ **思考开关两家都真的生效**（2026-11-28 实测）：`enable_thinking=false` → `reasoning_content` 为空，
+  `true` → 数百字推理。所以 `JUDGE_MAX_TOKENS=4096` 是常规兜底，不再是「关不掉只好给足」。
+  ⚠️ 但**走 langchain 时看不到 `reasoning_content`**（OpenAI 兼容层丢弃非标准字段），
+  开关为 `true` 时日志里照样显示 0 字 —— 要验只能裸 httpx 直调，别拿日志当证据。
+- ⚠️ **三处密钥别混**：`CHAT_API_KEY`（SiliconFlow）/ `JUDGE_API_KEY`（maas）/ `RERANK_API_KEY`（SiliconFlow）。
+  🔴 重排原本没配 `RERANK_API_KEY`，回退链只退 `JUDGE_API_KEY`；11-28 对调后它拿到 maas 的 key
+  去请求硅基流动 → **401，且 `_rerank_items` 静默降级为向量顺序**（白跑一轮 23 分钟评测才发现）。
+  现已显式配置，回退顺序也改成 CHAT 优先。
 
 ## 三、检索链路（现行 = Agent 链路）
 
@@ -75,8 +82,9 @@
 - 笔记向量 id = `{note_id}__c{index}`；**必须先 `delete(where={"note_id"})` 再写**，否则留孤儿向量。
 - 🔴 知识库**写库前必须 `assign_chunk_ids`**（`source_formatter.py:339`，签名已加 `user_id`），
   否则 Chroma 自动生成 uuid → `source_id` 退化成临时路径 → **二级取全文必失败**。
-- ⚠️ `chunk_id` 只由内容 md5 派生、**不含 user_id** → 同语料灌两个账号会互相覆盖。
-  评测侧已修，**线上未修**。
+- ✅ `chunk_id` **含 `user_id`**（`derive_chunk_id`，2026-10 起）：`processor.py:212` 与
+  `knowledge_service.py:94` 两处调用都传了 `user_id` ⇒ 两个账号灌同一份文件不会互相覆盖。
+  ⚠️ 旧版此处写「只由内容 md5 派生、不含 user_id、线上未修」，**已过期**（2026-11-28 复核）。
 - ⚠️ `ALIYUN_ACCESS_KEY_SECRET` 三处共用（embedding / vision / 旧分支）。
 
 ## 五、Agent 链路

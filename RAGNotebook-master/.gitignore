@@ -121,3 +121,6 @@ backend/eval/_history/report.autosave-*
 # 这条只是兜底：手动在项目里跑 npx 时它还是会写在这里
 .playwright-mcp/
 
+# 本地预览草稿：改版示意 HTML，随时可重生成，不属于产品代码
+.preview/
+

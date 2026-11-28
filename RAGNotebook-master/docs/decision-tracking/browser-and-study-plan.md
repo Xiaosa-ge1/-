@@ -6,8 +6,13 @@
 > [`voice-assistant-plan.md`](./voice-assistant-plan.md)（写作助手的来源）
 >
 > 🔴 **一句话结论**：不把网页 iframe 进应用（会被 `X-Frame-Options` 拦死），
-> 而是开一个**独立原生窗口**，往页面里**注入**顶栏与选区浮条。
+> 而是把浏览器窗口**嵌成主窗口的子窗体**（`TopLevel=False` + `Parent`），
+> React 负责首页与左侧历史栏，页面内**注入**右侧自动隐藏工具条与选区浮条。
 > 只有桌面壳（pywebview）可用，`--browser` 模式置灰。
+>
+> 🔴 **2026-11-27 第二版（用户否决了独立窗口）**：第一版是「独立第二窗口」，
+> 用户看到实物后明确「要的是内置的窗口，不是单独蹦出来一个」，于是改回内嵌。
+> 详情见 §10。
 
 ## 1. 需求
 
@@ -23,7 +28,7 @@
 |---|---|---|
 | iframe | 主流站点带 `X-Frame-Options` / `CSP frame-ancestors` | 不能在 React 页面里嵌真网站 |
 | pywebview | **一个窗口只能装一个网页**，没有多标签 | 多标签只能做成主界面的标签管理，不是浏览器 |
-| pywebview 6.2.1 | 支持运行时从**非主线程**创建第二窗口（`webview/__init__.py:417-427`） | 后端接口可以拉起浏览器窗口 |
+| pywebview 6.2.1 | 支持运行时从**非主线程**创建窗口，且可 `TopLevel=False` 挂成主窗体的子窗体 | 浏览器视图能嵌进内容区，不另开窗口 |
 | 注入 | `evaluate_js` 可执行任意脚本，`js_api` 暴露 `window.pywebview.api` | 顶栏、选区浮条、保存动作都靠注入 |
 | 截屏 | pywebview **没有截图 API** | 用 `GetWindowRect` + 屏幕抓取；失败回退 `PrintWindow` |
 
@@ -185,3 +190,75 @@
 真正落到 Chroma 那一步没能在这个实例上跑通 —— 同机已有正在运行的主实例占着嵌入模型，
 第二个实例的 `init_manager.embed_model` 一直是 None。**重启主实例后需要走一遍**：
 打开浏览器 → 存入知识库 → 列表出现「网页」条目。
+
+
+## 10. 第二版改动（2026-11-27 晚，内嵌）
+
+### 10.1 为什么要改
+
+第一版做的是独立第二窗口。用户看到实物后否掉：「我要的是一个内置的窗口，不是单独出来一个」。
+同时确认了首页与工具条形态：
+
+1. 首页只有一个居中的搜索框 + 一点装饰，没有列表；
+2. 工具条改成**右侧可隐藏竖条**：鼠标贴右边缘滑出，离开 420ms 收起；
+3. 左侧加一条**可开可关的浏览历史栏**，点一条就在右边打开；
+4. 输入不是网址就按搜索处理（写清楚：像域名才当网址）。
+
+### 10.2 实测结论（spike，脚本已删）
+
+| 项 | 结果 |
+|---|---|
+| 子窗体嵌入 | `TopLevel=False` → `FormBorderStyle=None` → `Parent=主窗体` → `Bounds`，顺序不能换；换错直接抛 |
+| 矩形精度 | 125% 缩放，React 报 `(357.6, 0, 1028.8, 823.2)` CSS → 实际 Bounds `(447, 0, 1286, 1029)` 设备像素，完全对齐 |
+| 显隐 | `Visible=False/True` 正常，`window.innerWidth` 跟随 Bounds 变化 |
+| 关闭 | ⚠️ **不先把子窗体拆掉，`webview.start()` 不返回**，进程挂在后台；`events.closing` 里调 `controller.shutdown()` 才能干净退出 |
+| 导航 | 不能用 `load_url`：它会 clear `loaded` 事件，之后 `evaluate_js` 白等 20 秒报「Main window failed to start」。改用 `location.href = ...` |
+| 注入时序 | 在 `loaded` 回调里直接 `evaluate_js` 会卡住（回调也在 GUI 线程），必须另起线程 |
+
+### 10.3 结构变化
+
+| 位置 | 第一版 | 第二版 |
+|---|---|---|
+| 窗口 | 独立第二窗口（`on_top`） | 主窗口子窗体，随主窗口裁剪/最小化 |
+| 顶栏 | 注入 38px 横条 | 取消，导航放右侧竖条 + React 细轨 |
+| 首页 | React 输入卡 + 已保存列表 | React 居中搜索框 + 淡渐变，无列表 |
+| 历史 | 无 | `browser_history` 表 + 左侧可开合抽屉（React） |
+| 位置 | 固定 1200×820 | React 每次布局变化上报矩形（含 dpr），后端按矩形摆放 |
+| 桥 | nonce 不变 | nonce 不变，新增 `/browser/bounds` 等控制接口 |
+
+### 10.4 已知限制
+
+1. 原生控件盖不住 HTML：应用自己的 toast / 弹窗如果压在网页区域会被挡住，所以
+   弹窗类操作一律放在网页外侧（历史栏、细轨）或改成网页内注入的提示。
+2. 圆角、阴影做不到，只能靠留白和 1px 边框。
+3. 切换路由靠 `useEffect` 卸载时隐藏；窗口被系统最小化时不用管（子窗体会跟着藏）。
+4. 只覆盖整页导航的历史记录；SPA 内部 `pushState` 不记。
+5. 新窗口一律就地打开（`target=_blank`、`window.open`、中键点击、`form target=_blank`
+   四条路都拦）。代价是靠弹窗完成的 OAuth 登录拿不到独立窗口，会变成主视图跳到授权页。
+   另外 `window.open` 被替换成返回 stub 对象，靠 `w.document.write` 往新窗口写内容的
+   老站点会失效（不会崩，但写不进去）。
+
+### 10.5 2026-11-28 两处行为修正
+
+用户实测报了两个问题，根因都不在本项目代码里，而是 pywebview 的默认值：
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| 浏览器页面能被鼠标拖走，像没嵌住 | `frameless=True` 时 `easy_drag` 默认 `True`，`webview/js/customize.js` 在 `window` 上挂 `mousedown` → `pywebviewMoveWindow` 直接改窗体 `Location`，子窗体照样被搬 | `create_window(easy_drag=False)` |
+| 点搜索结果弹出系统浏览器 | `webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER']` 默认 `True`，`EdgeChrome.on_new_window_request` 走 `webbrowser.open` | 见下 |
+
+**为什么没直接把这个全局设置改 False**：知识库的「网页」外链按钮
+（`DocumentViewer.tsx`）靠的正是它，改了会在主窗口里加载外部网页，应用界面被顶掉。
+所以改成两层：
+
+1. **页面内拦截**（`JS_TEMPLATE`）：覆盖 `window.open`、捕获阶段拦
+   `a[target=_blank]` 与中键 `auxclick`、把 `form[target=_blank]` 改成 `_self`。
+   绝大多数点击走这条，连 `NewWindowRequested` 都不会触发。
+2. **兜底接管**（`_install_new_window_guard`）：monkeypatch
+   `EdgeChrome.on_new_window_request`，只对浏览器子窗体改成 `self.load_url(uri)`；
+   判断靠 `_NEW_WINDOW_TARGET` 里的当前窗口引用，主窗口仍走系统浏览器。
+
+🔴 守卫必须赶在 `create_window` 之前装：`on_webview_ready` 里做的是
+`NewWindowRequested += self.on_new_window_request`，绑定的是当时的 bound method，
+事后再改类方法对已绑定的 delegate 无效。pywebview 升级导致方法名变动时静默跳过，
+最坏退回「弹系统浏览器」，不影响浏览本身。

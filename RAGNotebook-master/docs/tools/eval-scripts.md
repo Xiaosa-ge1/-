@@ -50,12 +50,12 @@ post_cleanup         删掉样本真实创建的笔记（run_eval 内部自动�
 | `golden_set.py` | 从语料**反向出题**生成金标 v1（99 条，seed 42）⚠️ 会覆盖现有 114 条，见 §1 红线 | `python -m eval.golden_set --seed 42` | 一次性，分钟级 |
 | `expand_golden_set.py` | 扩样本：把金标从 30 条扩到覆盖全语料（v1 收口在 99） | `python -m eval.expand_golden_set --plan` / `--generate` / `--write` | 一次性 |
 | `gen_tool_samples.py` | 生成**工具覆盖候选**（v2 那 15 条从这来），人工筛选后入金标 | `python -m eval.gen_tool_samples` | 一次性 |
-| `probe_quota.py` | 对话模型配额探活（⚠️ **只探 CHAT**，探不到裁判） | `python -m eval.probe_quota --model qwen3.8-flash` | 秒级 |
-| `precheck.py` | 🔴 **开跑前置检查**：内存（物理 ≥3.5GB **且** commit 可用 ≥6GB）/ 裁判额度（**真实打一发 `JUDGE_*`**）/ MySQL+Redis 端口。不通过即拒绝开跑 | `python -m eval.precheck`（`--skip-judge` / `--skip-memory` 可分别跳过；**`--rejudge` 自动跳过内存**，因为它不加载重排器） | 秒级 |
+| `probe_quota.py` | 对话模型配额探活（⚠️ **只探 CHAT**，探不到裁判） | `python -m eval.probe_quota --model deepseek-ai/DeepSeek-V4.1-Flash` | 秒级 |
+| `precheck.py` | 🔴 **开跑前置检查**：内存（物理 ≥3.5GB **且** commit 可用 ≥6GB）/ MySQL+Redis 端口 / **重排探活**（真打一次 `/v1/rerank`，防 401 静默降级）/ 裁判额度（**真实打一发 `JUDGE_*`**）。不通过即拒绝开跑 | `python -m eval.precheck`（`--skip-judge` / `--skip-memory` / `--skip-rerank` 可分别跳过；**`--rejudge` 自动跳过内存与重排**） | 秒级 |
 | `cleanup.py` | 按账号精确清理（默认只删评测隔离账号 `evaluser`） | `python -m eval.cleanup --yes` | 秒级 |
-| `seed_corpus.py` | 灌语料：笔记走 `note_service.create_note`、知识库走项目上传路径 | `python -m eval.seed_corpus`（另有 `--list-users` / `--reset-reviews`） | 分钟级 |
+| `seed_corpus.py` | 灌语料：笔记走 `note_service.create_note`、知识库走项目上传路径。⚠️ **串行灌 + 逐篇等向量排空 + 「每篇必须有向量」自检** —— 向量化是后台任务，灌完就退出会只落一半 | `python -m eval.seed_corpus`（另有 `--list-users` / `--reset-reviews`；账号可用 `EVAL_USER_ID` 环境变量覆盖） | **≈10 min / 49 篇**（实测 11-28，受 embedding 限流约束） |
 | `calibrate_threshold.py` | 🔴 **标定距离阈值**：跑真实 Agent 拿它改写后的 query，取**原始距离**（绕阈值过滤），输出正例/负例两组分布与建议阈值。**改切分或换 embedding 模型后必做** | `KMP_DUPLICATE_LIB_OK=TRUE ./.venv/Scripts/python.exe -u -m eval.calibrate_threshold --dump`（`--limit N` = 正负例**各**取 N 条） | **≈19 min / 69 条**（实测 10-04） |
-| `run_eval.py` | **主入口**：逐条走真实 Agent（真模型 / 真检索 / 真工具），捕获轨迹后算指标。**内置**：开跑前置检查 → 金标↔库一致性校验 → 旧报告自动归档 → 裁判健康度 | `python -m eval.run_eval`（`--limit N` = 正负例**各**取 N 条）/ `--rejudge`（复用轨迹只重算 L2/L3） | **≈31 min / 114 条**（实测 2026-11-17，latency 合计 1869s；含裁判与灌库墙钟约 40 min） |
+| `run_eval.py` | **主入口**：逐条走真实 Agent（真模型 / 真检索 / 真工具），捕获轨迹后算指标。**内置**：开跑前置检查 → 金标↔库一致性校验 → 旧报告自动归档 → 裁判健康度。⚠️ **内部用 `create_agent(streaming=False)`**（主动选择：评测不关心中间流，且少一层变量）。历史上曾被流式 usage 膨胀逼着关，该问题已在 `app/utils/stream_usage.py` 根治 | `python -m eval.run_eval`（`--limit N` = 正负例**各**取 N 条）/ `--rejudge`（复用轨迹只重算 L2/L3） | **≈23 min / 114 条**（实测 2026-11-28，DeepSeek 非流式；含裁判判定） |
 
 ### 2.2 专项工具（6 个，按需跑）
 
@@ -84,7 +84,7 @@ post_cleanup         删掉样本真实创建的笔记（run_eval 内部自动�
 | `corpus_spec.py` | 语料骨架定义（主题域 / 概念 / 配比） |
 | `corpus_utils.py` | 语料工具函数（长度分档等） |
 | `golden_quality.py` | **金标质量闸门**纯函数（工具存在性 / 语义一致 / 新样本必须写理由），被出题与校验脚本共用 |
-| `judge.py` | 裁判（与生产模型**异源**，`deepseek-ai/DeepSeek-V4.1-Flash` @ **SiliconFlow**，2026-10-20 起）；`attach_full_text()` 给裁判喂全文 |
+| `judge.py` | 裁判（与生产模型**异源**，`qwen3.8-flash` @ **阿里云 maas**，2026-11-28 起；此前是 DeepSeek @ SiliconFlow，两个角色对调过）；`attach_full_text()` 给裁判喂全文 |
 | `metrics.py` | 四层指标计算（口径权威见 `docs/notes/eval-plan.md` §2） |
 | `trace.py` | 轨迹捕获（工具调用 / 检索来源 / 引用 / token） |
 | `timing.py` | 耗时分解（ttft / llm / tools / overhead），只读回调、不改主链路 |
