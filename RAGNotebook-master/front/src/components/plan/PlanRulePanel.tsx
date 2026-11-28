@@ -115,7 +115,7 @@ export default function PlanRulePanel({ onChanged }: Props) {
         className="flex items-center gap-2 w-full h-9 px-3 text-left"
       >
         <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">日常任务</span>
-        <span className="text-[10px] text-[var(--color-text-placeholder)]">
+        <span className="text-[10px] tabular-nums text-[var(--color-text-placeholder)]">
           {loading ? '…' : `${rules.length} 条`}
         </span>
         {rules.filter((r) => r.active).length > 0 && (
@@ -134,7 +134,7 @@ export default function PlanRulePanel({ onChanged }: Props) {
       {open && (
         <div className="px-3 pb-3 pt-1 border-t border-[var(--color-border)]">
           {rules.length === 0 ? (
-            <p className="text-[11px] text-[var(--color-text-placeholder)] py-2">
+            <p className="text-[11px] text-[var(--color-text-tertiary)] py-2">
               还没有日常任务。
             </p>
           ) : (
@@ -259,7 +259,7 @@ export default function PlanRulePanel({ onChanged }: Props) {
             </button>
           </form>
 
-          {error && <p className="mt-1 text-[10px] text-[var(--color-danger,#ef4444)]">{error}</p>}
+          {error && <p className="mt-1 text-[11px] text-[var(--color-danger,#ef4444)]">{error}</p>}
         </div>
       )}
     </div>

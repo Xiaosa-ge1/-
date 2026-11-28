@@ -178,7 +178,7 @@ export default function PlanRow({
         </div>
 
         {busy && (
-          <span className="text-[10px] text-[var(--color-text-placeholder)] shrink-0">保存中</span>
+          <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)] shrink-0">保存中</span>
         )}
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -209,7 +209,7 @@ export default function PlanRow({
       {open && (
         <div className="flex flex-wrap items-end gap-x-3 gap-y-2 px-3 pb-3 pt-2 border-t border-[var(--color-border)]">
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">开始</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">开始</span>
             <input
               type="time"
               value={start}
@@ -220,7 +220,7 @@ export default function PlanRow({
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">时长（分钟）</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">时长（分钟）</span>
             <input
               type="number"
               min={5}
@@ -234,7 +234,7 @@ export default function PlanRow({
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">休息（分钟）</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">休息（分钟）</span>
             <input
               type="number"
               min={0}
@@ -247,7 +247,7 @@ export default function PlanRow({
           </label>
 
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">优先级</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">优先级</span>
             <div className="inline-flex rounded border border-[var(--color-border)] overflow-hidden">
               <button
                 type="button"
@@ -276,7 +276,7 @@ export default function PlanRow({
 
           {/* 到点提醒：没开始时间也能开，但要先选一个提醒时刻 */}
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">提醒</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">提醒</span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -311,7 +311,7 @@ export default function PlanRow({
               而用户要的是「笔记里能看到，计划页也照样能点进来改」。
               默认关：没写正文的待办不该去笔记页占位。 */}
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-[var(--color-text-placeholder)]">笔记列表</span>
+            <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">笔记列表</span>
             <button
               type="button"
               onClick={() => onUpdate(plan.id, { plan_in_note: !plan.plan_in_note })}

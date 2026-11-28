@@ -269,7 +269,7 @@ export default function DailyReview() {
               ].map((cell) => (
                 <div key={cell.label} className="rounded-md bg-[var(--color-bg-secondary)] px-2 py-2 text-center">
                   <p className="text-base font-semibold text-[var(--color-text)]">{cell.value}</p>
-                  <p className="mt-0.5 text-[10px] text-[var(--color-text-tertiary)]">{cell.label} · {cell.hint}</p>
+                  <p className="mt-0.5 text-[10px] tracking-wide text-[var(--color-text-tertiary)]">{cell.label} · {cell.hint}</p>
                 </div>
               ))}
             </div>
@@ -282,7 +282,7 @@ export default function DailyReview() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-5">
-            <p className="mb-1 text-[11px] font-medium text-[var(--color-text-secondary)]">逐篇明细</p>
+            <p className="mb-1 text-[10px] tracking-wide text-[var(--color-text-placeholder)]">逐篇明细</p>
             {results.map((r) => (
               <div
                 key={r.noteId}
@@ -412,7 +412,7 @@ export default function DailyReview() {
             </div>
             {currentQuestion?.evidence && (
               <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2">
-                <p className="mb-1 text-[10px] text-[var(--color-text-placeholder)]">原文依据</p>
+                <p className="mb-1 text-[10px] tracking-wide text-[var(--color-text-placeholder)]">原文依据</p>
                 <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--color-text-secondary)]">
                   {currentQuestion.evidence}
                 </p>

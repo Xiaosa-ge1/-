@@ -195,7 +195,7 @@ export default function Footprint({
           {/* ── AI 一句话：单独失败、单独重试 ── */}
           <div className="mt-3 rounded-md border border-[var(--color-border)] px-3 py-2.5">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-medium text-[var(--color-text-tertiary)]">一句话</span>
+              <span className="text-[10px] tracking-wide text-[var(--color-text-placeholder)]">一句话</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -218,9 +218,9 @@ export default function Footprint({
               </div>
             </div>
             {summaryLoading ? (
-              <p className="text-[12px] text-[var(--color-text-placeholder)]">正在写…</p>
+              <p className="text-[11px] text-[var(--color-text-placeholder)]">正在写…</p>
             ) : (
-              <p className="text-[12.5px] leading-6 text-[var(--color-text-secondary)]">
+              <p className="text-[12px] leading-6 text-[var(--color-text-secondary)]">
                 {summary?.summary || summary?.message || '今天还没有可写的。'}
               </p>
             )}
@@ -234,7 +234,7 @@ export default function Footprint({
           ) : (
             <ul className="mt-4 space-y-2.5">
               {timeline.map((item, index) => (
-                <li key={`${item.kind}-${index}`} className="flex items-start gap-2.5 text-[12.5px]">
+                <li key={`${item.kind}-${index}`} className="flex items-start gap-2.5 text-[12px]">
                   <span className="w-9 shrink-0 pt-0.5 text-right text-[11px] tabular-nums text-[var(--color-text-placeholder)]">
                     {item.at || '—'}
                   </span>
@@ -289,10 +289,10 @@ export default function Footprint({
                   rows={3}
                   maxLength={2000}
                   placeholder="今天为什么没做完，思路要不要改…"
-                  className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-[12.5px] leading-6 text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-accent)] focus:outline-none"
+                  className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-[12px] leading-6 text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-accent)] focus:outline-none"
                 />
                 <div className="mt-1.5 flex items-center justify-between">
-                  <span className="text-[10px] text-[var(--color-text-placeholder)]">
+                  <span className="text-[11px] text-[var(--color-text-tertiary)]">
                     {savingNote ? '保存中…' : '失焦保存 · Ctrl/⌘+Enter 保存'}
                   </span>
                   <button
@@ -315,7 +315,7 @@ export default function Footprint({
                 title="编辑想法"
               >
                 <span className="mt-1 h-full w-0.5 shrink-0 self-stretch rounded bg-[var(--color-border)]" />
-                <span className="min-w-0 flex-1 whitespace-pre-wrap text-[12.5px] leading-6 text-[var(--color-text-secondary)]">
+                <span className="min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-6 text-[var(--color-text-secondary)]">
                   {savedNote}
                 </span>
                 <PenLine size={12} className="mt-1.5 shrink-0 text-[var(--color-text-placeholder)] group-hover:text-[var(--color-accent)]" />
@@ -341,7 +341,7 @@ function Stat({ value, label, extra }: { value: number; label: string; extra?: s
   return (
     <div className="min-w-0 rounded bg-[var(--color-bg-secondary)] px-2.5 py-1.5">
       <p className="text-[17px] font-semibold leading-tight tabular-nums text-[var(--color-text)]">{value}</p>
-      <p className="mt-0.5 truncate text-[10px] text-[var(--color-text-tertiary)]">
+      <p className="mt-0.5 truncate text-[10px] tracking-wide text-[var(--color-text-tertiary)]">
         {label}
         {extra && <span className="ml-1 text-[var(--color-text-placeholder)]">{extra}</span>}
       </p>
