@@ -211,10 +211,13 @@ def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     `test_merge_sources_两源阈值相同时等价于旧单阈值`）——
     这让「分源」在任何时刻都可以通过把两个常量设成同值来退回。
 
-    🔴 **单篇文档的席位上限**（2026-10-21）：知识库一篇文档切成多块，
-    同一篇文档会占多个席位（实测 top5 席位的 10.1% 被同文档重复占用，
-    最极端一条 top5 五项全是同一篇文档的五个章节）⇒ 别的文档连机会都没有。
-    见 `MAX_CHUNKS_PER_DOC` 的注释与受控实验数据。
+    ⚠️ **单篇席位上限已移除**（2026-11-29）：原实现按 `MAX_CHUNKS_PER_DOC=2`
+    限制同篇占位，理由是「一篇占满 5 席」。但受控实验里 61 条样本**只有 1 条改善**
+    （80.3% → 82.0%），是噪声而非结论；且笔记侧 `_search_notes` 本就一篇留一块，
+    那次调用是空转。标准 RAG 的召回池语义是「按相关性取前 K」，再按文档限席
+    等于在召回阶段替 rerank 做多样性决策。
+    同篇多块占满前 5 的问题改由**展示层聚合**解决：块照样进候选、照样喂模型，
+    只是卡片合并成一张。函数本身保留（`cap=0` 可回退），但不再被这里调用。
 
     :param note_items: 笔记结果（含 score，语义为距离）
     :param kb_items: 知识库结果（含 score，语义为距离）
@@ -222,9 +225,6 @@ def merge_sources(note_items: list[dict], kb_items: list[dict]) -> list[dict]:
     """
     note_kept = filter_relevant(note_items, ceild=NOTE_DISTANCE_CEILING)
     kb_kept = filter_relevant(kb_items, ceild=KB_DISTANCE_CEILING)
-
-    note_kept = cap_chunks_per_doc(note_kept)
-    kb_kept = cap_chunks_per_doc(kb_kept)
 
     merged: list[dict] = []
     for items in (note_kept, kb_kept):

@@ -258,8 +258,16 @@ def _install_fake_store(monkeypatch, pairs):
     return store
 
 
-def test_search_notes_dedupes_and_keeps_closest_chunk(monkeypatch):
-    """同一笔记多块 → 只留一条，且是**距离最小**的那块（snippet 因此更贴题）"""
+def test_search_notes_保留同篇多块(monkeypatch):
+    """
+    🔴 **2026-11-29 行为变更**：不再按 note_id 收敛。
+
+    同篇的多个段落可能各自回答了问题的不同侧面，提前只留「距离最小的一块」
+    等于在向量阶段替 rerank 做了多样性决策。让步数交给重排后的
+    `_take_diverse`（按 rerank 分、一篇一条）处理。
+
+    原断言是「n1 只留高分块」，现在三块全留、按距离升序。
+    """
     pairs = [
         (_doc("n1", "低分块"), 0.9),
         (_doc("n1", "高分块"), 0.3),
@@ -269,9 +277,10 @@ def test_search_notes_dedupes_and_keeps_closest_chunk(monkeypatch):
 
     items = asyncio.run(ks._search_notes("u1", "q", 5))
 
-    assert [item["source_id"] for item in items] == ["note:n1", "note:n2"]
-    assert items[0]["snippet"] == "高分块"
-    assert items[0]["score"] == 0.3
+    assert len(items) == 3
+    assert [item["snippet"] for item in items] == ["高分块", "唯一块", "低分块"]
+    assert [item["score"] for item in items] == [0.3, 0.8, 0.9]
+    assert {item["source_id"] for item in items} == {"note:n1", "note:n2"}
 
 
 def test_search_notes_enlarges_fetch(monkeypatch):
@@ -292,11 +301,15 @@ def test_search_notes_caps_at_top_k(monkeypatch):
 
 
 def test_search_notes_source_id_is_stable_across_chunks(monkeypatch):
-    """所有块必须映射到同一个 source_id，二级检索才能按它取回整篇"""
+    """所有块必须映射到同一个 source_id，二级检索才能按它取回整篇
+
+    🔴 2026-11-29：块不再收敛成一条，但 source_id 仍需一致 ——
+    `_take_diverse` 靠 `doc_key` 收敛，`doc_key` 又由 note_id 派生。
+    """
     _install_fake_store(monkeypatch, [(_doc("n1", "块A"), 0.4), (_doc("n1", "块B"), 0.5)])
     items = asyncio.run(ks._search_notes("u1", "q", 5))
-    assert len(items) == 1
-    assert items[0]["source_id"] == "note:n1"
+    assert len(items) == 2, "两块都应保留，收敛交给重排后的 _take_diverse"
+    assert {item["source_id"] for item in items} == {"note:n1"}
 
 
 def test_unique_note_ids_keeps_first_appearance():

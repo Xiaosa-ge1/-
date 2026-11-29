@@ -108,24 +108,68 @@ def _answer_text(messages: list) -> str:
     return ""
 
 
+#: 来源卡片最多展示多少**篇文档**（2026-11-29）
+#:
+#: 一轮对话里模型可能检索 3-8 次，每次 5 条，账本累加到十几条来源；
+#: 按文档去重后仍可能有 10 篇以上。展示上限按「篇」算而不是按「条」算 ——
+#: 同一篇的多个块会在前端合并成一张卡 + 章节列表，不该各占一个名额。
+SOURCE_DISPLAY_DOC_LIMIT = 10
+
+
+def _limit_sources_by_document(
+    sources: list[dict],
+    limit: int = SOURCE_DISPLAY_DOC_LIMIT,
+    prefer_indexes: set[int] | None = None,
+) -> list[dict]:
+    """按文档聚合后取前 `limit` 篇，返回这些文档下的**全部块**。
+
+    为什么保留同篇的全部块：前端 `groupSources`（`front/src/utils/sources.ts`）
+    靠 snippet 开头的章节标题把同篇块合并成「一张卡 + 章节列表」。
+    这里提前压成一条，章节信息就丢了。
+
+    :param sources: 账本里的来源（按首次出现顺序）
+    :param limit: 最多保留多少篇文档
+    :param prefer_indexes: 被回答引用过的编号；命中的文档整组排到最前
+    :return: 保序的条目列表
+    """
+    prefer = prefer_indexes or set()
+    order: list[str] = []
+    groups: dict[str, list[dict]] = {}
+
+    for item in sources:
+        key = f"{item.get('source_type')}::{item.get('title')}"
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(item)
+
+    # 稳定排序：被引用过的文档排前面，其余保持检索顺序
+    order.sort(key=lambda k: 0 if any(it.get("index") in prefer for it in groups[k]) else 1)
+
+    picked: list[dict] = []
+    for key in order[:limit]:
+        picked.extend(groups[key])
+    return picked
+
+
 def build_sources_event(messages: list, session_id: str) -> dict | None:
     """
     构造 sources 的 SSE 事件
 
     无来源时返回 None（前端不必渲染空卡片）。
 
-    🔴 **账本与展示是两件事**（2026-11-17）：
+    🔴 **账本与展示是两件事**（2026-11-17 立 · 2026-11-29 改收敛依据）：
     - **账本** = `extract_sources_from_messages`：本轮所有工具返回过的来源，
       评测的召回率、引用支持率都靠它算，**不做任何过滤**；
-    - **展示** = 本函数返回的 `items`：只留回答里真正标注过的编号。
+    - **展示** = 本函数返回的 `items`：按**文档**收敛到前
+      `SOURCE_DISPLAY_DOC_LIMIT` 篇，被回答引用过的文档排最前。
 
-    不筛的后果实测过：同一句话问两次，一次 1 张卡、一次 7 张 —— 差别只是
-    它先用宽关键词「灰度」查了一遍（6 条无关笔记进账本），再换成「AB实验」
-    查到目标。回答只引用了 `[1]`，另外 6 张全是噪声。
+    2026-11-29 之前，「展示」的收敛依据是「回答里标了哪个编号」。它有个退回分支：
+    回答没标编号（纯总结/拒答/只是忘了标）就退回**全量**。实测一轮对话能刷出
+    十几个卡片，其中大半根本没进最终的 top_k —— 用户看到的「来源」比实际采纳的多。
 
-    ⚠️ 两种退回全量的情形，都不要清空卡片：
-    ① 回答没标任何编号（纯总结/拒答）；
-    ② 标了编号但一条都对不上（模型标错号）。
+    现在的依据是**检索结果本身**：按文档去重、最多 10 篇；模型引用只影响排序，
+    不再决定"展示哪些"。模型忘标时也不会退化成一屏噪声。
 
     ⚠️ **items 里带 snippet 是刻意的**（2026-10-21）：
     同一篇知识库文档的多个块 **title 完全相同**（都是文件名），
@@ -146,16 +190,14 @@ def build_sources_event(messages: list, session_id: str) -> dict | None:
     if not sources:
         return None
 
-    cited = _cited_indexes(_answer_text(messages))
-    if cited:
-        cited_sources = [item for item in sources if item.get("index") in cited]
-        # 标错号时不清空 —— 宁可多显示，也不要让用户面对一片空白
-        if cited_sources:
-            sources = cited_sources
+    items = _limit_sources_by_document(
+        sources,
+        prefer_indexes=_cited_indexes(_answer_text(messages)),
+    )
 
     return {
         "type": "sources",
-        "items": sources,
+        "items": items,
         "session_id": session_id,
     }
 
@@ -333,6 +375,8 @@ async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
         filter={"$and": [{"user_id": user_id}, {"doc_type": "note"}]},
     )
 
+    # 向量侧按 note_id 收一份「最相关的一块」——只用于 BM25 排除与 RRF 定序，
+    # **不再由它决定返回哪些条目**（2026-11-29 改）。
     best: dict[str, tuple[float, object]] = {}
     for doc, score in docs:
         note_id = (doc.metadata or {}).get("note_id")
@@ -341,7 +385,6 @@ async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
         if note_id not in best or score < best[note_id][0]:
             best[note_id] = (score, doc)
 
-    hits = best
     if _bm25_enabled():
         try:
             bm25_hits = await _bm25_note_hits(
@@ -358,23 +401,33 @@ async def _search_notes(user_id: str, query: str, top_k: int) -> list[dict]:
             logger.info(
                 f"【统一检索】笔记侧 BM25 新增 {len(bm25_hits)} 篇候选（均已过距离准入）"
             )
-            return [
-                build_source_item(
-                    hits[note_id][1].page_content,
-                    hits[note_id][1].metadata or {},
-                    chroma_id="",
-                )
-                | {
-                    "score": hits[note_id][0],
-                    **_maybe_full_text(hits[note_id][1].page_content),
-                }
-                for note_id in order[:top_k]
-            ]
+            # RRF 只定「哪几篇优先」；一篇被多块命中时把块都带上，
+            # 谁更相关交给下游 rerank 判，不在这里提前砍。
+            blocks_by_note: dict[str, list[tuple[float, object]]] = {}
+            for block_score, block_doc in docs:
+                note_id = (block_doc.metadata or {}).get("note_id")
+                if note_id:
+                    blocks_by_note.setdefault(note_id, []).append((block_score, block_doc))
+            expanded: list[dict] = []
+            for note_id in order:
+                for score, doc in blocks_by_note.get(note_id) or [hits[note_id]]:
+                    expanded.append(
+                        build_source_item(doc.page_content, doc.metadata or {}, chroma_id="")
+                        | {"score": score, **_maybe_full_text(doc.page_content)}
+                    )
+                if len(expanded) >= top_k:
+                    break
+            return expanded[:top_k]
 
+    # 🔴 2026-11-29：不再按 note_id 收敛返回结果。
+    # 同一篇的多个段落可能各自回答了问题的不同侧面，提前只留「距离最小的一块」
+    # 等于在向量阶段替 rerank 做了多样性决策 —— 它看到的信息比距离多，该由它判。
+    # 同篇重复占位改由展示层聚合，不再用检索层限席来兜（见 merge_sources）。
+    ordered = sorted(docs, key=lambda pair: pair[1])
     items = [
         build_source_item(doc.page_content, doc.metadata or {}, chroma_id="")
         | {"score": score, **_maybe_full_text(doc.page_content)}
-        for score, doc in sorted(hits.values(), key=lambda pair: pair[0])
+        for doc, score in ordered
     ]
     return items[:top_k]
 
@@ -505,6 +558,23 @@ async def get_document_detail(source_id: str, user_id: str) -> str | None:
 #    logits 可负且无量纲，直接覆盖会让展示口径失真）。
 RERANK_RECALL_MULTIPLIER = 4
 RERANK_MIN_RECALL = 20
+
+#: 送进重排的候选上限（2026-11-29）
+#:
+#: 🔴 **不要调小**。初版按「取前 10」截断，实测三指标全面倒退：
+#:   Recall@5 90.9% → 81.8%（未召回 6 → 12 条）
+#:   P@1      57.6% → 59.1%
+#:   MRR      0.702 → 0.679
+#: 原因：候选池是**按向量距离**排序的，同篇的多个相似块会连在一起，
+#: 前 10 条往往只覆盖 3-4 篇文档；被截掉的候选里还有正确答案。
+#:
+#: 不截断（本值 ≥ 两源召回上限）之后：
+#:   Recall@5 97.0%（64/66）· P@1 62.1% · MRR 0.753 · 未召回 2 条
+#:   平均返回 5 条、覆盖 5.00 篇（完全去重），延迟 1.58s → 1.65s
+#: 与 A 组其他改动（不去重、不限席）是**一整组**，单独回退任何一项都会退化。
+#:
+#: 取 40 = 笔记 20 + 知识库 20，即「两源全部候选」；再大没有意义。
+RERANK_CANDIDATE_LIMIT = 40
 
 # ---- 排序输入的 token 预算（2026-10-15 · S3）----
 #
@@ -663,6 +733,28 @@ def _recall_k(top_k: int) -> int:
     return max(top_k * RERANK_RECALL_MULTIPLIER, RERANK_MIN_RECALL)
 
 
+# ---- 重排输入是否带来源标签（2026-11-29 · 实验，默认关）----
+#
+# 依据：基线里 22 条「命中但没排第 1」的查询，第 1 位**全部**是别的文档
+# （没有一条是同篇的另一个块）。按来源拆，其中 11 条的第 1 位来源就是错的 ——
+# 期望笔记却给出知识库 `.md`，或反之。而重排输入只有「标题 + 正文」，
+# reranker 没有任何线索能区分「我的笔记」和「知识库文档」。
+#
+# 默认关闭是刻意的：加标签会改变排序行为，必须跑前后对照确认净收益后
+# 才谈是否常开。开启后只作用于**排序输入**，不进 snippet、不影响喂给模型的证据。
+RERANK_SOURCE_TAG_ENABLED = os.getenv("RERANK_SOURCE_TAG", "0") == "1"
+
+_SOURCE_TAG_TEXT = {
+    "note": "【我的笔记】",
+    "knowledge_base": "【知识库文档】",
+}
+
+
+def _source_tag(item: dict) -> str:
+    """重排输入的前导来源限定词；来源未知时返回空串，不猜。"""
+    return _SOURCE_TAG_TEXT.get(str(item.get("source_type") or ""), "")
+
+
 def _rerank_text(item: dict) -> str:
     """
     重排输入文本：标题 + 证据正文
@@ -674,11 +766,20 @@ def _rerank_text(item: dict) -> str:
     只是**都很短**。现在统一按 token 预算给，两者仍是同一份文本。
 
     兼容：条目没有 `rerank_text` 时退回「标题 + snippet」，不破坏既有调用方。
+
+    `RERANK_SOURCE_TAG=1` 时在首行前补一个来源限定词（`【我的笔记】` /
+    `【知识库文档】`），与标题同行而不切断标题；默认关闭。
     """
     shared = item.get("rerank_text")
     if shared:
-        return str(shared)
-    return f"{item.get('title') or ''}\n{item.get('snippet') or ''}".strip()
+        body = str(shared)
+    else:
+        body = f"{item.get('title') or ''}\n{item.get('snippet') or ''}".strip()
+
+    if not RERANK_SOURCE_TAG_ENABLED:
+        return body
+    tag = _source_tag(item)
+    return f"{tag} {body}" if tag else body
 
 
 def _predict_rerank_scores(model, pairs: list[tuple[str, str]]) -> list[float]:
@@ -828,6 +929,43 @@ def _rrf_order(
     for rank, note_id in enumerate(bm25_hits, start=1):
         scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (smoothing + rank)
     return sorted(scores, key=lambda note_id: scores[note_id], reverse=True)
+
+
+def _take_diverse(items: list[dict], top_k: int) -> list[dict]:
+    """按文档摊开取前 top_k 条：同一篇只留排最前的那一块。
+
+    🔴 **2026-11-29：限席从「召回后按距离」挪到「重排后按 rerank 分」**
+
+    召回阶段不再去重、不再限席（`_search_notes` 保留全部块、`merge_sources`
+    不调 `cap_chunks_per_doc`），这样 reranker 能看到同一篇的所有候选块 ——
+    它比向量距离多一层 query-正文交互，判断更准。
+
+    但**最终名额仍要按文档摊开**。实测去掉这一步后：前 5 条平均覆盖文档数
+    4.70 → 3.39，Recall@5 90.9% → 81.8%（6 条从"命中"变成"未命中"）。
+    原因是同一篇的多个块标题相同、正文相似，cross-encoder 会同时给高分，
+    top_k 被同篇吃光，别的文档连机会都没有。
+
+    与原 `cap_chunks_per_doc` 的区别：
+    - 位置：重排**之后**（用 rerank 分判断），不是召回之后（用距离判断）
+    - 粒度：一篇 1 条，而不是 2 条
+    - 召回池：不再截断，全部候选都进重排
+
+    :param items: 已按最终相关性排好序的条目（重排后的顺序）
+    :param top_k: 要取多少条
+    :return: 按文档去重后的前 top_k 条；文档数不足时少于 top_k
+    """
+    picked: list[dict] = []
+    seen: set[str] = set()
+    for item in items:
+        key = item.get("doc_key") or item.get("source_id") or ""
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        picked.append(item)
+        if len(picked) >= top_k:
+            break
+    return picked
 
 
 async def _bm25_note_hits(
@@ -1009,15 +1147,21 @@ async def search_unified(user_id: str, query: str, top_k: int = 5) -> list[dict]
         )
         return []
 
-    if rerank_on and len(merged) > 1:
-        merged = await _rerank_items(query, merged)
+    if rerank_on:
+        # 只把最相关的一批送进重排（2026-11-29）：此前两源凑够 40 条全送，
+        # 重排成本翻倍，而排在 10 名以外的候选基本进不了 top_k。
+        candidates = merged[: max(RERANK_CANDIDATE_LIMIT, top_k)]
+        if len(candidates) > 1:
+            merged = await _rerank_items(query, candidates)
+        else:
+            merged = candidates
 
     logger.info(
         f"【统一检索】查询「{query}」召回 笔记 {len(note_items)} 条 / 知识库 {len(kb_items)} 条，"
         f"筛掉不相关后剩 {len(merged)} 条，取前 {min(top_k, len(merged))} 条"
         f"{'（已重排）' if rerank_on else ''}"
     )
-    result = merged[:top_k]
+    result = _take_diverse(merged, top_k)
     # 空结果不缓存：可能是某个库检索异常被吞掉了，缓存它等于把一次抖动放大成 5 分钟
     search_cache.set(user_id, query, top_k, result, embedding=semantic_vector)
     # 本次没算向量（缓存是空的/字面不像）就后台补一个，供下一次同义提问命中

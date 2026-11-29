@@ -159,21 +159,29 @@ def test_上限为None即关闭限制(restore_cap):
     assert len(sf.cap_chunks_per_doc(items)) == 2
 
 
-def test_关闭限制后merge_sources等价于旧行为(restore_cap):
+def test_merge_sources_不再按文档限席(restore_cap):
     """
-    🔴 端到端回退保证：
-    关掉席位上限后，合并结果与「不做限制」逐条一致。
+    🔴 **2026-11-29 行为变更**：`merge_sources` 不再调用 `cap_chunks_per_doc`。
+
+    推翻 2026-10-21 的结论，两条理由：
+    1. 原受控实验（61 条正例）里「≤2」相对「不限」只有 **1 条改善**
+       （80.3% → 82.0%，逐样本 ↑1/↓0）—— 这是噪声，不是结论；
+    2. 笔记侧 `_search_notes` 本来就一篇只留一块，那次调用是**空转**。
+
+    标准 RAG 的召回池语义是「按相关性取前 K」，再按文档限席等于在召回阶段
+    替 rerank 做多样性决策。同篇多块占满前 5 的观感问题，改由展示层聚合解决
+    （`build_sources_event` + `front/src/utils/sources.ts`）。
+
+    函数本身保留：`cap_chunks_per_doc(items, cap=N)` 仍可单独调用，
+    需要回退时在 `merge_sources` 里把那两行加回来即可。
     """
+    sf.MAX_CHUNKS_PER_DOC = 2
     notes = [_note(0.5), _note(0.6, note_id="n2")]
     kb = [_kb_chunk("kb:A.md", 0.7), _kb_chunk("kb:A.md", 0.8), _kb_chunk("kb:A.md", 0.9)]
 
-    sf.MAX_CHUNKS_PER_DOC = 0
-    unlimited = sf.merge_sources(notes, kb)
-
-    sf.MAX_CHUNKS_PER_DOC = 2
-    limited = sf.merge_sources(notes, kb)
-
-    assert len(unlimited) == len(limited) + 1  # 恰好少一个 A.md 块
+    merged = sf.merge_sources(notes, kb)
+    a_count = sum(1 for i in merged if i["doc_key"] == "kb:A.md")
+    assert a_count == 3, f"限席已移除，A.md 的 3 个块都应保留，实际 {a_count}"
 
 
 def test_默认上限是2():
@@ -186,10 +194,15 @@ def test_默认上限是2():
 # ======================================================================
 
 
-def test_merge_sources_同文档不会垄断top席(restore_cap):
+def test_merge_sources_同文档可以占满top席(restore_cap):
     """
-    🔴 核心行为：5 篇同文档的块不应占满 top5。
-    这是 §10 误诊的真因修复。
+    🔴 **2026-11-29 行为变更**：同文档的块可以占满 top5。
+
+    这是「按相关性取前 K」的正确语义 —— 5 个章节都最相关时，就该 5 个都进。
+    原实现会砍到 2 个，被砍掉的块本来要喂给模型，等于为了卡片好看牺牲了证据。
+
+    用户看到的重复卡片由**展示层**聚合（同一篇的块合并成一张卡 + 章节列表），
+    不再用检索层限席来兜。
     """
     sf.MAX_CHUNKS_PER_DOC = 2
     kb = [_kb_chunk("kb:A.md", d) for d in (0.5, 0.6, 0.7, 0.8, 0.9)]
@@ -199,8 +212,8 @@ def test_merge_sources_同文档不会垄断top席(restore_cap):
     merged = sf.merge_sources(notes, kb)
     top5 = merged[:5]
     a_count = sum(1 for i in top5 if i["doc_key"] == "kb:A.md")
-    assert a_count <= 2, f"同文档占了 {a_count} 席，应 ≤2"
-    assert len(top5) == 5, "应补齐到 5 条（用别的文档/笔记填满）"
+    assert a_count == 5, f"限席已移除，同文档应可占满 5 席，实际 {a_count}"
+    assert len(top5) == 5, "应补满 5 条"
 
 
 def test_merge_sources_限制后仍按相似度排序(restore_cap):
