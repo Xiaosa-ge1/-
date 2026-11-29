@@ -33,6 +33,8 @@
 | [`project-internals.md`](./notes/project-internals.md) | 🟢 有效（11-18 复核） | **项目内部机制**：环境启动 / 模型配置 / 检索链路 / 向量库 / Agent 链路 / 已知半成品 / 跨模块教训。⚠️ 从 `MEMORY.md` 迁出（该文件超注入上限会被截断），**实现层的事实以本文件为准** |
 | [`deadcode-audit.md`](./notes/deadcode-audit.md) | ⚠️ 历史快照（勿当待办） | 2026-09-30 的死代码定义级审计（30 处 / 281 行 + 1 整模块 167 行）。**11-16 已清掉 20 处**，剩余项以 [`deadcode-cleanup-plan.md`](./decision-tracking/deadcode-cleanup-plan.md) 为准 |
 
+| [`work-log-2026-11-28-29.md`](./notes/work-log-2026-11-28-29.md) | 🟢 有效 | 11-28~29 两天的**过程记录与工作方式**（分步自检、指代先确认、「AI 味」的拆解、决策权归用户）。技术结论不在这里，只有「怎么做事」和「做了什么」 |
+
 ## ③ [`tools/`](./tools/) · 现行工具说明
 
 | 文档 | 状态 | 作用 |
