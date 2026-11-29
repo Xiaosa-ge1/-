@@ -100,9 +100,21 @@ export default function DailyReview() {
       setSelectedAnswer(null)
       setShowResult(false)
       setCurrentStats({ correct: 0, wrong: 0 })
-    } catch {
-      setQuizError('题目没生成出来，重试一次通常就好。')
-      toast.error('获取题目失败')
+    } catch (err) {
+      // 出题失败不弹 toast：页面上本来就有失败卡，重复弹窗只会一直打断
+      // （改版后自动出题，一次进页面可能连着几篇都失败，toast 会叠成一串）
+      console.error('[回顾出题] 失败', err)
+      const message = err instanceof Error ? err.message : ''
+      const timedOut =
+        /timeout/i.test(message) || (err as { code?: string } | null)?.code === 'ECONNABORTED'
+      setQuizError(
+        timedOut
+          ? '等出题等太久了，模型这次比较慢。点「重新生成」再试一次。'
+          : message
+            // 带上原始信息：下次再坏，用户直接把这句话念出来就能定位
+            ? `题目没生成出来（${message.slice(0, 60)}），重试一次通常就好。`
+            : '题目没生成出来，重试一次通常就好。',
+      )
     } finally {
       setQuestionLoading(false)
     }

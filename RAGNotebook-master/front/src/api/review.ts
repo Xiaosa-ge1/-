@@ -42,8 +42,18 @@ export const reviewApi = {
     return res.data
   },
 
+  /**
+   * 取一组回顾题。
+   *
+   * 🔴 单独给 90 秒超时（2026-11-29）：出题是一次完整的模型调用，
+   * 实测单篇 20-24 秒，遇上排队或长笔记就会压线；全局的 30 秒会把
+   * 「模型慢」误报成「生成失败」，而这期间后端其实已经成功返回了。
+   */
   getQuestion: async (noteId: string) => {
-    const res = await client.get<ApiResponse<ReviewQuestionSet>>(endpoints.reviewQuestion(noteId))
+    const res = await client.get<ApiResponse<ReviewQuestionSet>>(
+      endpoints.reviewQuestion(noteId),
+      { timeout: 90000 },
+    )
     return res.data.data
   },
 
