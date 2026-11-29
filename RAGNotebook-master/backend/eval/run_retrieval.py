@@ -61,6 +61,21 @@ def _rank_histogram(ranks: list[int | None]) -> dict:
     return buckets
 
 
+def _doc_coverage(rows: list[dict]) -> float:
+    """前 k 条**平均覆盖多少篇不同文档**（2026-11-29 加）。
+
+    这是「同篇多块占位」的直接观测量：去掉单篇限席后它从 4.70 掉到 3.39
+    （Recall@5 同步骤降 9 个点），重排后按文档收敛才回到 5.00。
+    召回率只看「有没有」，这个看「名额分给了几篇」，两者要一起读。
+    """
+    counts = []
+    for row in rows:
+        titles = {t for t in (row.get("got_titles") or []) if t}
+        if titles:
+            counts.append(len(titles))
+    return round(sum(counts) / len(counts), 2) if counts else 0.0
+
+
 def _summarize(rows: list[dict], top_k: int) -> dict:
     total = len(rows)
     if not total:
@@ -81,10 +96,16 @@ def _summarize(rows: list[dict], top_k: int) -> dict:
         "mrr": mrr,
         "rank_histogram": _rank_histogram(ranks),
         "avg_latency": sum(row["elapsed"] for row in rows) / total,
+        "doc_coverage": _doc_coverage(rows),
     }
 
 
-async def main(limit: int | None, top_k: int, use_rerank: bool) -> int:
+async def main(
+    limit: int | None,
+    top_k: int,
+    use_rerank: bool,
+    out_path: Path = OUTPUT_PATH,
+) -> int:
     # 🔴 关缓存必须在调用检索之前 —— 这两个开关都是运行时读 env
     os.environ["SEARCH_CACHE_TTL"] = "0"
     if not use_rerank:
@@ -96,10 +117,19 @@ async def main(limit: int | None, top_k: int, use_rerank: bool) -> int:
     from eval.metrics import expected_titles, first_relevant_rank, normalize_title
     from eval.precheck import run_precheck
 
-    # 3.5GB 的内存阈值是按「加载 2.27GB 重排模型」标定的 —— 不加载就别拿它拦
+    # 3.5GB 的内存阈值是按「加载 2.27GB 本地重排模型」标定的 —— 不加载就别拿它拦。
+    # 🔴 判据必须是「本地模型会不会被加载」，而不是「开不开重排」：
+    # RERANK_PROVIDER=api 走远程打分、=off 直接不排，两者都不吃这 2.27GB。
+    # 2026-11-29 实测被误拦：provider=api、可用 2.34GB，检查要求 3.5GB。
+    rerank_provider = os.getenv("RERANK_PROVIDER", "local").strip().lower()
+    rerank_local = use_rerank and rerank_provider == "local"
+    print(
+        f"重排后端：{rerank_provider}"
+        f"（{'本地模型，检查内存' if rerank_local else '不加载本地模型，跳过内存检查'}）"
+    )
     precheck = run_precheck(
         skip_judge=True,
-        skip_memory=not use_rerank,
+        skip_memory=not rerank_local,
         baseline_mem=_BASELINE_MEMORY,
     )
     if not precheck["ok"]:
@@ -188,13 +218,15 @@ async def main(limit: int | None, top_k: int, use_rerank: bool) -> int:
                 )},
             },
             "errors": sum(1 for r in rows if r["error"]),
+            # 对照实验用：同一轮代码 + 不同开关，靠这两个字段区分结果文件
+            "rerank_source_tag": os.getenv("RERANK_SOURCE_TAG", "0") == "1",
         },
         "summary": summary,
         "by_source": by_source,
         "misses": misses,
         "records": rows,
     }
-    OUTPUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("\n" + "=" * 56)
     print(f"Recall@{top_k:<2}      {summary['recall_at_k']:.1%}  ({summary['recall_hits']}/{summary['total']})")
@@ -203,9 +235,10 @@ async def main(limit: int | None, top_k: int, use_rerank: bool) -> int:
     print(f"MRR           {summary['mrr']:.3f}")
     print(f"平均耗时      {summary['avg_latency']:.2f}s")
     print(f"排名分布      {summary['rank_histogram']}")
+    print(f"文档覆盖      {summary['doc_coverage']:.2f} 篇/条（低于 top_k 说明同篇在占位）")
     print(f"分源          note {by_source['note']['recall_at_k']:.1%} / "
           f"kb {by_source['knowledge_base']['recall_at_k']:.1%}")
-    print(f"未命中        {len(misses)} 条 → 明细见 {OUTPUT_PATH.name}")
+    print(f"未命中        {len(misses)} 条 → 明细见 {out_path.name}")
     print("=" * 56)
     return 0
 
@@ -215,9 +248,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=None, help="只跑前 N 条（冒烟）")
     parser.add_argument("--top-k", type=int, default=5, help="返回条数，默认 5")
     parser.add_argument("--no-rerank", action="store_true", help="关重排做对照")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=OUTPUT_PATH,
+        help="结果写入路径，默认 retrieval_baseline.json（对照实验请另指文件）",
+    )
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    raise SystemExit(asyncio.run(main(args.limit, args.top_k, not args.no_rerank)))
+    raise SystemExit(
+        asyncio.run(main(args.limit, args.top_k, not args.no_rerank, args.out))
+    )
