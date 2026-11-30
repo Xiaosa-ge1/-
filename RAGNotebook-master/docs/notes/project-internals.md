@@ -58,18 +58,28 @@
 ## 三、检索链路（现行 = Agent 链路）
 
 链路：分块写入 → `_recall_k(5)=20` → 笔记侧抓 60 块（`NOTE_RECALL_EXPANSION=3`）
-→ 按 `note_id` 去重取最小距离块 → **距离过滤（拒答地基）** → reranker 重排 → 截 5。
+→ **不再按 note_id 去重** → **距离过滤（拒答地基）** → reranker 重排（输入首行补来源标签）
+→ `_take_diverse` 按 rerank 分一篇留一条 → 截 5。
 
 - 🔴 **阈值是分源的，不是单一 1.1**（2026-11-18 复核，`source_formatter.py:99-100`）：
   笔记 `NOTE_DISTANCE_CEILING = 1.155`、知识库 `KB_DISTANCE_CEILING = 1.09`。
-  另有一道**席位上限** `MAX_CHUNKS_PER_DOC = 2`（同篇最多占 2 块），
-  它是 Recall@5 从 80.3% 提到 82.0% 的那一刀，**删了会掉回去**。
+- 🔴 **席位上限已删除**（2026-11-29）。`MAX_CHUNKS_PER_DOC` 与 `cap_chunks_per_doc` 一起删掉。
+  原注释里那句「61 条样本 Recall 80.3%→82.0%，删了会掉回去」被复核推翻：逐样本是 ↑1/↓0，
+  纯噪声，拿 1 条差异支撑全局参数站不住。笔记侧那次调用更是空转（`_search_notes` 本就一篇一条）。
+  收敛改到**重排之后**按 rerank 分做（`_take_diverse`），因为用向量距离做多样性决策时信息太少，
+  rerank 看到的东西比距离多。实测 Recall@5 90.9%→97.0%，文档覆盖 4.70→5.00 篇/条。
+- 🔴 **重排输入补来源标签，默认开**（2026-11-30）。首行前加「【我的笔记】/【知识库文档】」，
+  因为候选只有「标题 + 正文」时 reranker 分不清来源，实测 11 条样本的第 1 位来源直接就是错的。
+  三方对照：关闭 P@1 41 / 只在第一人称开 43 / 全局开 44~45，取全局。回退设 `RERANK_SOURCE_TAG=0`。
 - ⚠️ **不能设块数上限**（静默截断会丢数据）。
 - ⚠️ **Markdown 小标题作分隔符已证伪**。
 - 🔴 **`_search_notes` 的 `top_k` 同时控制抓取量与返回量**（`items[:top_k]`）→
   用它**看不到「抓 60 块的真实覆盖」**；要数覆盖必须直调
   `notes_store.similarity_search_with_score(...)`（不过阈值、不截断）。
 - ⚠️ reranker **不改 `score`**，另加 `rerank_score`；`RERANK_ENABLED` 默认开。
+- 🔴 **候选不截断**：`RERANK_CANDIDATE_LIMIT = 40`（等于两源召回上限）。曾按「取前 10」截断，
+  三指标全面倒退（Recall 90.9%→81.8%）—— 候选按向量距离排序，同篇的相似块连在一起，
+  前 10 条往往只覆盖 3-4 篇。
 - 🔴 **两条链路**：长文链路（HyDE + `EnsembleRetriever` 加权融合）**前端不可达** = 阶段一遗产，
   **不是「坏掉」**；`EnsembleRetriever` **无分数**，与「按距离阈值过滤」的根本前提冲突。
   ⚠️ 旧版此处写「`vector_store.py:116` 未传 `preprocess_func` → BM25 中文空转」——
