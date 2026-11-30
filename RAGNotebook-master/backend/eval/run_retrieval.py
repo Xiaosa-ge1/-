@@ -219,7 +219,7 @@ async def main(
             },
             "errors": sum(1 for r in rows if r["error"]),
             # 对照实验用：同一轮代码 + 不同开关，靠这两个字段区分结果文件
-            "rerank_source_tag": os.getenv("RERANK_SOURCE_TAG", "0") == "1",
+            "rerank_source_tag": os.getenv("RERANK_SOURCE_TAG", "1").strip().lower(),
         },
         "summary": summary,
         "by_source": by_source,

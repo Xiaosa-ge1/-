@@ -733,16 +733,34 @@ def _recall_k(top_k: int) -> int:
     return max(top_k * RERANK_RECALL_MULTIPLIER, RERANK_MIN_RECALL)
 
 
-# ---- 重排输入是否带来源标签（2026-11-29 · 实验，默认关）----
+# ---- 重排输入补来源标签（2026-11-29 定稿，默认开）----
 #
 # 依据：基线里 22 条「命中但没排第 1」的查询，第 1 位**全部**是别的文档
 # （没有一条是同篇的另一个块）。按来源拆，其中 11 条的第 1 位来源就是错的 ——
 # 期望笔记却给出知识库 `.md`，或反之。而重排输入只有「标题 + 正文」，
 # reranker 没有任何线索能区分「我的笔记」和「知识库文档」。
 #
-# 默认关闭是刻意的：加标签会改变排序行为，必须跑前后对照确认净收益后
-# 才谈是否常开。开启后只作用于**排序输入**，不进 snippet、不影响喂给模型的证据。
-RERANK_SOURCE_TAG_ENABLED = os.getenv("RERANK_SOURCE_TAG", "0") == "1"
+# 🔴 **默认开，依据是 2026-11-29 的三方对照**（66 条金标，同轮代码）：
+#   关闭    P@1 41  MRR 0.754
+#   全局开  P@1 44~45  MRR 0.779~0.784   ← 取这个
+#   （中间试过「只在 query 含第一人称时开」：P@1 43、MRR 0.777，收益只拿到一半）
+#
+# 关键证据不是那 3 条绝对值，而是**关闭 → 全局没有任何一条样本掉出第 1 位
+# （0 损失 / 3 收益：q_006、q_052、q_073）**。McNemar p=0.25，n=3 统计上
+# 不显著，但「0 负」比 p 值更能说明方向。
+#
+# 代价已知且稳定复现：`q_050`「怎么查每步耗时和行数的笔记」第 2 → 第 4，
+# `q_043`/`q_072` 第 3 → 第 4。都在第 2-4 位，不动首位。
+# 这一层只作用于**排序输入**，不进 snippet、不影响喂给模型的证据。
+#
+# 回退：`RERANK_SOURCE_TAG=0` 即恢复无标签行为（对照数据留在
+# `eval/retrieval_baseline.source-tag-global*.json` 与 `.final.json`）。
+RERANK_SOURCE_TAG_ENABLED = os.getenv("RERANK_SOURCE_TAG", "1").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 
 _SOURCE_TAG_TEXT = {
     "note": "【我的笔记】",
@@ -767,8 +785,8 @@ def _rerank_text(item: dict) -> str:
 
     兼容：条目没有 `rerank_text` 时退回「标题 + snippet」，不破坏既有调用方。
 
-    `RERANK_SOURCE_TAG=1` 时在首行前补一个来源限定词（`【我的笔记】` /
-    `【知识库文档】`），与标题同行而不切断标题；默认关闭。
+    `RERANK_SOURCE_TAG=0` 时不补来源限定词；默认补（`【我的笔记】` /
+    `【知识库文档】`），与标题同行而不切断标题。
     """
     shared = item.get("rerank_text")
     if shared:
